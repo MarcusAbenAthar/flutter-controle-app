@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Abertura fria: só o fundo da marca (#0f1115). A coreografia
+     (ponto verde, logo se desenhando, assinatura) é do Flutter;
+     mostrar a logo aqui piscaria a marca pronta antes do ponto. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="#0f1115" />
+        </shape>
+    </item>
+</layer-list>

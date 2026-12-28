@@ -1,0 +1,4443 @@
+package br.com.marcusaben.controle;
+
+import android.accessibilityservice.AccessibilityService;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
+import android.graphics.ColorSpace;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.hardware.HardwareBuffer;
+import android.os.Build;
+import android.view.Display;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
+
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.Text;
+import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.TextRecognizer;
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Leitura de corrida aceita (v14; feedback visual na v19) —
+ * SOMENTE REGISTRO.
+ *
+ * Este servico apenas le textos da tela da Uber Driver e da 99
+ * Motorista. Ele NUNCA clica, aceita, recusa ou rola a tela.
+ * v44 (aprovado pelo Marcus 24/12): quando o card/lista aparece
+ * e a arvore vem SEM valor (lista da 99 e Flutter sem semantica,
+ * 0 textos), captura a tela UMA vez em memoria
+ * (takeScreenshot, Android 11+), le valor/km/tempo com OCR no
+ * aparelho (ML Kit) e descarta a imagem na hora — nunca salva,
+ * nunca envia, nunca loga imagem nem texto bruto. Chave
+ * "Ler valor do card pela tela" na Conta desliga e volta ao
+ * valor pendente editavel. Arvore com valor nao captura nada. Linhas com rua/numero e linhas que parecem nome de pessoa
+ * sao descartadas aqui, antes de qualquer gravacao: o que fica na
+ * fila local sao so linhas com valor/km/tempo/parada/status e
+ * bairro-cidade-UF, para o parser Dart registrar a corrida.
+ * Desativado por padrao: so funciona se o motorista ativar nas
+ * configuracoes de acessibilidade do Android.
+ *
+ * v21: log real de 23/12 8h26 provou que a tela da Uber durante
+ * a corrida nao mostra valor (so categoria/km/min e sinais de
+ * fase) e que "Destino de <nome>" vazava o nome do passageiro
+ * no log. Agora o nome e mascarado na coleta, as fases reais
+ * (Aguardando usuario, Destino de [nome], Solicitacoes
+ * pausadas, Entrega Comfort/UberX, Como foi a viagem?) sao
+ * reconhecidas e corrida sem valor tambem avisa/anota, sem
+ * inventar R$ 0,00 (v75: o aviso usa o valor do card; sem
+ * card capturado, declara a ausencia do card).
+ *
+ * v20: correcao do teste real de 23/12 — a cortina de
+ * notificacoes aberta sobre a Uber era lida como se fosse a tela
+ * da corrida (titulo de musica do Spotify virou destino, a
+ * propria notificacao do leitor e "Tendencias de ganhos" entraram
+ * no log, e saiu registro "Uber R$ 0,00"). Agora a janela lida tem
+ * que ser do proprio app de corrida, fase exige sinal forte
+ * combinado e aviso so sai com valor real.
+ *
+ * v22: depurador de tela TEMPORARIO (pedido do Marcus em
+ * 23/12, palavras dele: "Nao mascare nada, exiba tudo, e como
+ * se fosse um depurador, um dump. Deixa registrar, mas quando
+ * resolver o problema, a gente impede o registro. Nao registrar
+ * em banco, registrar em log."): dump completo da arvore da
+ * tela Uber/99 (hierarquia, posicoes, textos) SEM mascara,
+ * gravado SOMENTE em arquivo de log local no aparelho — nunca
+ * em banco, nunca sincronizado, nunca em backup. Maximo 100
+ * snapshots, retencao 48h, dedupe por assinatura da tela.
+ * Interruptor "Depurador de tela (temporario)" na Conta:
+ * desligar impede novos registros. O registro permanente de
+ * corridas NAO muda: sem nome, sem endereco completo.
+ *
+ * v23: interruptor principal "Monitoramento de corridas" na
+ * Conta. Desligado = zero leitura de tela: o servico ignora
+ * todos os eventos (nao coleta linhas, nao gera dump, nao
+ * anota, nao avisa), mas a permissao de acessibilidade do
+ * Android continua concedida — o portao e interno e imediato.
+ * A persistente vira "Monitoramento desligado — toque para
+ * religar". Sinal de vida: ultimo evento Uber/99 recebido
+ * (hora + app) gravado nas preferencias para a Conta mostrar,
+ * distinguindo "ativo sem tela nova" de "servico morto".
+ *
+ * v24: rua 23/12 11h37 — depurador ativo, corrida 99 feita,
+ * "Nenhuma tela registrada ainda" e religar nao resolveu.
+ * Causas possiveis eram todas silenciosas: filtro packageNames
+ * do XML escondia pacote real diferente, trava de janela v20
+ * descartava tudo com navegacao externa (Maps/Waze) na frente,
+ * servico habilitado nas configuracoes mas nao conectado
+ * (atualizacao fora da Play Store/HyperOS) e excecoes engolidas.
+ * Agora: sem packageNames no XML (evento de outro app so conta
+ * o nome do pacote, conteudo nunca e lido), contadores visiveis
+ * na Conta, todo descarte registra motivo, janela de outro app
+ * tenta subarvore do evento/janelas do pacote certo para o dump
+ * (registro permanente continua protegido pela trava v20) e o
+ * estado "conectado de fato" e exposto para a UI.
+ * Print 11h48: servico LIGADO com aviso do sistema "Este
+ * servico esta com problemas" — crashando/morrendo. Correcao
+ * estrutural: Throwable capturado em todos os pontos de
+ * entrada (Error nao caia no catch Exception), coleta
+ * iterativa com teto de profundidade (recursao em arvore de
+ * mapa = StackOverflowError), dump/fila fora da thread
+ * principal (executor dedicado; arquivo de ate 2MB a cada
+ * evento = ANR), onServiceConnected defensivo e icone de
+ * notificacao do sistema (mipmap adaptativo como small icon
+ * quebra em alguns aparelhos).
+ *
+ * v26: rua 23/12 16h43 — servico registra quando vivo (196
+ * dumps) e depois desliga sozinho ("sem sinal desde 16:32").
+ * A v24 sem packageNames gerou 17.976 eventos (17.699 de
+ * outros apps): carga/bateria e convite para o MIUI/HyperOS
+ * matar o processo. Agora: packageNames restaurado com os
+ * pacotes corretos, throttle serio (mesma janela/pacote em
+ * janela curta nao recoletada, teto de coletas por segundo,
+ * executor sem fila infinita), queda registrada em prefs
+ * (onUnbind/onDestroy com hora) e orientacao de bateria do
+ * HyperOS na Conta.
+ *
+ * v39: rua 24/12 — turno inteiro na 99 sem anotar NENHUMA
+ * corrida. Log so com [sem-fase]/[andamento-fraco] (km/h,
+ * aviso de gravacao): o overlay de gravacao/navegacao da 99
+ * e do MESMO pacote e, quando era a janela ativa, o servico
+ * lia so ele e nunca enumerava a janela principal da corrida
+ * (aceite/fim/valor vivem nela). Correcao: TODAS as janelas
+ * do pacote sao lidas a cada evento (getWindows), cada uma
+ * avaliada/enfileirada separada, com tipo/id/foco no dump;
+ * throttle por janela (overlay inundando nao bloqueia a
+ * principal); executor guarda a tarefa mais recente em vez
+ * de descartar; contadores de saude por fase/janela e ultimo
+ * sinal forte. XML: flagIncludeNotImportantViews e
+ * notificationTimeout 100ms.
+ *
+ * v19: enquanto ligado, mantem a notificacao persistente "Leitor
+ * de corridas ativo" e avisa "Corrida anotada" (dispensavel, sem
+ * duplicar) quando detecta tela de corrida aceita/em andamento/
+ * encerrada — feedback na rua, com outro app na frente, sem
+ * esperar o motorista reabrir o Controle. Sem foreground service:
+ * quem posta e o proprio servico de acessibilidade, que o sistema
+ * ja mantem ligado.
+ */
+public class CorridaAccessibilityService extends AccessibilityService {
+    static final String PREFS = "controle";
+    static final String KEY_FILA = "leitura_fila_v1";
+    static final String KEY_LOG = "leitura_log_v1";
+    // v22 depurador temporario: dump em ARQUIVO de log local,
+    // nunca em banco/SharedPreferences de registros. So o
+    // interruptor (configuracao) fica nas preferencias.
+    static final String KEY_DIAG_LIGADO = "leitura_diag_ligado";
+    // v23: portao principal do monitoramento (padrao ligado) e
+    // sinal de vida (ultimo evento Uber/99 recebido).
+    static final String KEY_MONITORAMENTO_LIGADO =
+            "leitura_monitoramento_ligado";
+    // v30: quem/quando mexeu no portao (app/notificacao), para a
+    // tela diferenciar "desligado por voce" de "sem sinal" e
+    // para toque acidental na notificacao ficar visivel.
+    static final String KEY_MONITORAMENTO_ALTERADO_MS =
+            "leitura_monitoramento_alterado_ms";
+    static final String KEY_MONITORAMENTO_ORIGEM =
+            "leitura_monitoramento_origem";
+    static final String KEY_ULTIMO_EVENTO_MS = "leitura_ultimo_evento_ms";
+    static final String KEY_ULTIMO_EVENTO_PACOTE =
+            "leitura_ultimo_evento_pacote";
+    // v24 contadores de diagnostico (sem dado pessoal: so
+    // contagens, horas e nomes de pacote).
+    static final String KEY_CONT_EVENTOS = "leitura_cont_eventos";
+    static final String KEY_CONT_UBER = "leitura_cont_uber";
+    static final String KEY_CONT_99 = "leitura_cont_99";
+    static final String KEY_CONT_OUTROS = "leitura_cont_outros";
+    static final String KEY_CONT_DUMPS = "leitura_cont_dumps";
+    static final String KEY_DESCARTE_MOTIVO = "leitura_descarte_motivo";
+    static final String KEY_DESCARTE_MS = "leitura_descarte_ms";
+    static final String KEY_DESCARTE_PACOTE = "leitura_descarte_pacote";
+    static final String KEY_ULTIMO_ERRO = "leitura_ultimo_erro";
+    static final String KEY_ULTIMO_ERRO_MS = "leitura_ultimo_erro_ms";
+    static final String KEY_CONECTADO = "leitura_conectado";
+    static final String KEY_CONECTADO_MS = "leitura_conectado_ms";
+    // v25: heartbeat persistido (60s + cada evento) e ultimo
+    // evento por app. Flag estatico mente apos forcar parada.
+    static final String KEY_HEARTBEAT_MS = "leitura_heartbeat_ms";
+    static final String KEY_ULTIMO_UBER_MS = "leitura_ultimo_uber_ms";
+    static final String KEY_ULTIMO_99_MS = "leitura_ultimo_99_ms";
+    // v26: ultima queda do servico (onUnbind/onDestroy) com hora,
+    // para a Conta dizer quando e como ele caiu.
+    static final String KEY_MORTE_MOTIVO = "leitura_morte_motivo";
+    static final String KEY_MORTE_MS = "leitura_morte_ms";
+    // v39 contadores de saude: janelas lidas por tipo, fases
+    // reconhecidas e ultimo sinal forte (aceita/andamento/
+    // encerrada/espera) com hora — conferir no fim do turno
+    // onde o fluxo parou, sem depender de log.
+    static final String KEY_CONT_JANELAS_APP = "leitura_cont_janelas_app";
+    static final String KEY_CONT_JANELAS_OVERLAY =
+            "leitura_cont_janelas_overlay";
+    static final String KEY_CONT_FASE_ACEITA = "leitura_cont_fase_aceita";
+    static final String KEY_CONT_FASE_ANDAMENTO =
+            "leitura_cont_fase_andamento";
+    static final String KEY_CONT_FASE_ENCERRADA =
+            "leitura_cont_fase_encerrada";
+    static final String KEY_CONT_FASE_ESPERA = "leitura_cont_fase_espera";
+    static final String KEY_CONT_FASE_FRACA = "leitura_cont_fase_fraca";
+    static final String KEY_CONT_FASE_SEM = "leitura_cont_fase_sem";
+    // v40: registros nascidos com valor do primeiro card.
+    static final String KEY_CONT_VALOR_CARD = "leitura_cont_valor_card";
+    // v44: chave da leitura do card pela tela (captura + OCR,
+    // padrao ligada) e registros nascidos com valor lido dela.
+    static final String KEY_LER_TELA_LIGADO =
+            "leitura_ler_tela_ligado";
+    static final String KEY_CONT_VALOR_TELA =
+            "leitura_cont_valor_tela";
+    // v56: oferta vista/capturada/motivo — provar na rua, sem
+    // dump, se o card foi visto e por que o valor nao veio.
+    static final String KEY_CONT_FASE_OFERTA =
+            "leitura_cont_fase_oferta";
+    static final String KEY_CONT_OFERTA_VISTA =
+            "leitura_cont_oferta_vista";
+    static final String KEY_CONT_OFERTA_ARVORE =
+            "leitura_cont_oferta_arvore";
+    static final String KEY_CONT_OFERTA_OCR =
+            "leitura_cont_oferta_ocr";
+    static final String KEY_CONT_OFERTA_OCR_VALOR =
+            "leitura_cont_oferta_ocr_valor";
+    static final String KEY_CONT_OFERTA_SEM_CAPTURA =
+            "leitura_cont_oferta_sem_captura";
+    static final String KEY_OFERTA_MOTIVO =
+            "leitura_oferta_motivo";
+    static final String KEY_OFERTA_MOTIVO_MS =
+            "leitura_oferta_motivo_ms";
+    static final String KEY_CONT_OFERTA_EXCLUSIVA =
+            "leitura_cont_oferta_exclusiva";
+    static final String KEY_CONT_OFERTA_RADAR =
+            "leitura_cont_oferta_radar";
+    static final String KEY_CONT_OFERTA_AGENDADA =
+            "leitura_cont_oferta_agendada";
+    static final String KEY_CONT_OFERTA_LISTA =
+            "leitura_cont_oferta_lista";
+    static final String KEY_ULTIMO_SINAL_FORTE_MS =
+            "leitura_ultimo_sinal_forte_ms";
+    static final String KEY_ULTIMO_SINAL_FORTE =
+            "leitura_ultimo_sinal_forte";
+
+    // Servico conectado DE FATO (onServiceConnected), nao so
+    // habilitado nas configuracoes: atualizacao fora da Play
+    // Store pode deixar habilitado sem vincular.
+    private static volatile boolean conectado = false;
+    private static volatile CorridaAccessibilityService instancia;
+
+    static boolean servicoConectado() {
+        return conectado;
+    }
+
+    /** v69: vinculo real agora (instancia viva neste processo).
+     *  Habilitado nas configuracoes nao prova vinculo. */
+    static boolean vinculadoAgora() {
+        return conectado && instancia != null;
+    }
+
+    /** v69: recuperacao quando possivel. Instancia viva mas
+     *  heartbeat parado (looper ocupado/congelado): grava
+     *  heartbeat novo, rearma o relogio de 60s e republica a
+     *  persistente honesta. Instancia morta: Android nao deixa
+     *  religar servico de acessibilidade por codigo — quem
+     *  avisa e o vigia (LeitorWatchdogJobService), com um
+     *  toque pra tela certa. */
+    static boolean tentarRecuperar(Context ctx) {
+        CorridaAccessibilityService s = instancia;
+        if (s == null || !conectado) return false;
+        try {
+            s.gravarHeartbeat();
+            s.heartbeatHandler.removeCallbacks(s.heartbeatRunnable);
+            s.heartbeatHandler.postDelayed(s.heartbeatRunnable, 60000);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** v25: zera contadores de diagnostico (nao apaga log/dump). */
+    static void zerarContadores(Context ctx) {
+        SharedPreferences.Editor e = ctx.getSharedPreferences(
+                PREFS, Context.MODE_PRIVATE).edit();
+        e.putLong(KEY_CONT_EVENTOS, 0).putLong(KEY_CONT_UBER, 0)
+                .putLong(KEY_CONT_99, 0).putLong(KEY_CONT_OUTROS, 0)
+                .putLong(KEY_CONT_DUMPS, 0)
+                .putLong(KEY_CONT_JANELAS_APP, 0)
+                .putLong(KEY_CONT_JANELAS_OVERLAY, 0)
+                .putLong(KEY_CONT_FASE_ACEITA, 0)
+                .putLong(KEY_CONT_FASE_ANDAMENTO, 0)
+                .putLong(KEY_CONT_FASE_ENCERRADA, 0)
+                .putLong(KEY_CONT_FASE_ESPERA, 0)
+                .putLong(KEY_CONT_FASE_FRACA, 0)
+                .putLong(KEY_CONT_FASE_SEM, 0)
+                .putLong(KEY_CONT_VALOR_CARD, 0)
+                .putLong(KEY_CONT_VALOR_TELA, 0)
+                .putLong(KEY_CONT_FASE_OFERTA, 0)
+                .putLong(KEY_CONT_OFERTA_VISTA, 0)
+                .putLong(KEY_CONT_OFERTA_ARVORE, 0)
+                .putLong(KEY_CONT_OFERTA_OCR, 0)
+                .putLong(KEY_CONT_OFERTA_OCR_VALOR, 0)
+                .putLong(KEY_CONT_OFERTA_SEM_CAPTURA, 0)
+                .putLong(KEY_CONT_OFERTA_EXCLUSIVA, 0)
+                .putLong(KEY_CONT_OFERTA_RADAR, 0)
+                .putLong(KEY_CONT_OFERTA_LISTA, 0)
+                .putLong(KEY_CONT_OFERTA_AGENDADA, 0)
+                .remove(KEY_OFERTA_MOTIVO)
+                .remove(KEY_OFERTA_MOTIVO_MS)
+                .remove(KEY_ULTIMO_SINAL_FORTE)
+                .remove(KEY_ULTIMO_SINAL_FORTE_MS)
+                .remove(KEY_DESCARTE_MOTIVO).remove(KEY_DESCARTE_MS)
+                .remove(KEY_DESCARTE_PACOTE).apply();
+        CorridaAccessibilityService s = instancia;
+        if (s != null) {
+            s.contEventos = 0; s.contUber = 0; s.cont99 = 0;
+            s.contOutros = 0; s.contDumps = 0;
+            s.contJanelasApp = 0; s.contJanelasOverlay = 0;
+            s.contFaseAceita = 0; s.contFaseAndamento = 0;
+            s.contFaseEncerrada = 0; s.contFaseEspera = 0;
+            s.contFaseFraca = 0; s.contFaseSem = 0;
+            s.contFaseOferta = 0; s.contOfertaVista = 0;
+            s.contOfertaArvore = 0; s.contOfertaOcr = 0;
+            s.contOfertaOcrValor = 0; s.contOfertaSemCaptura = 0;
+            s.contOfertaExclusiva = 0; s.contOfertaRadar = 0;
+            s.contOfertaLista = 0; s.contOfertaAgendada = 0; s.ultimoTipoOferta = "";
+            s.ultimoSinalForte = ""; s.ultimoSinalForteMs = 0;
+        }
+    }
+
+    /** v44 chave da captura + OCR do card. Padrao ligada
+     *  (aprovado pelo Marcus); desligada = nenhuma captura. */
+    static boolean lerTelaLigado(Context ctx) {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_LER_TELA_LIGADO, true);
+    }
+
+    /** Portao interno do monitoramento (v23). Padrao ligado:
+     *  comportamento das versoes anteriores. */
+    static boolean monitoramentoLigado(Context ctx) {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_MONITORAMENTO_LIGADO, true);
+    }
+
+    /** Define o portao do monitoramento gravando na hora
+     *  (commit, nao apply): apply e assincrono e uma atualizacao
+     *  ou morte do processo logo depois de religar podia perder
+     *  a escolha e voltar o estado anterior (v30). Registra
+     *  quem/quando para a tela mostrar. Atualizacao por cima
+     *  preserva SharedPreferences: a escolha anterior fica. */
+    static void definirMonitoramento(Context ctx, boolean ligado,
+            String origem) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(KEY_MONITORAMENTO_LIGADO, ligado)
+                .putLong(KEY_MONITORAMENTO_ALTERADO_MS,
+                        System.currentTimeMillis())
+                .putString(KEY_MONITORAMENTO_ORIGEM, origem)
+                .commit();
+    }
+
+    /** Materializa os padroes (monitoramento + depurador ligados)
+     *  nas preferencias, para o estado inicial nao depender de
+     *  desligar/religar na mao. Chamado ao abrir o app. So
+     *  escreve o que falta: nunca sobrescreve a escolha do
+     *  motorista numa atualizacao. */
+    static void sincronizarPadroes(Context ctx) {
+        SharedPreferences prefs =
+                ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        SharedPreferences.Editor editor = prefs.edit();
+        boolean mudou = false;
+        if (!prefs.contains(KEY_MONITORAMENTO_LIGADO)) {
+            editor.putBoolean(KEY_MONITORAMENTO_LIGADO, true);
+            mudou = true;
+        }
+        if (!prefs.contains(KEY_DIAG_LIGADO)) {
+            editor.putBoolean(KEY_DIAG_LIGADO, true);
+            mudou = true;
+        }
+        if (!prefs.contains(KEY_LER_TELA_LIGADO)) {
+            editor.putBoolean(KEY_LER_TELA_LIGADO, true);
+            mudou = true;
+        }
+        if (mudou) editor.commit();
+        registrarBaseContadoresSeTrocouVersao(ctx);
+    }
+
+    /** v70: contador que atravessa atualizacao nao mistura
+     *  versoes sem identificacao. Na primeira abertura de uma
+     *  versao nova, congela a base (contadores acumulados ate
+     *  aqui, capturados nas versoes anteriores); o feedback
+     *  mostra total acumulado + delta desde a troca. */
+    static void registrarBaseContadoresSeTrocouVersao(Context ctx) {
+        try {
+            SharedPreferences prefs = ctx.getSharedPreferences(
+                    PREFS, Context.MODE_PRIVATE);
+            int atual = MarcaVersao.codigo(ctx);
+            int base = prefs.getInt(KEY_CONT_BASE_VERSAO, 0);
+            if (atual <= 0 || base == atual) return;
+            org.json.JSONObject json = new org.json.JSONObject();
+            String[] chaves = {
+                KEY_CONT_EVENTOS, KEY_CONT_UBER, KEY_CONT_99,
+                KEY_CONT_DUMPS, KEY_CONT_FASE_ACEITA,
+                KEY_CONT_FASE_ANDAMENTO, KEY_CONT_FASE_ENCERRADA,
+                KEY_CONT_FASE_OFERTA, KEY_CONT_VALOR_CARD,
+                KEY_CONT_VALOR_TELA, KEY_CONT_OFERTA_VISTA,
+                KEY_CONT_OFERTA_OCR, KEY_CONT_OFERTA_OCR_VALOR,
+            };
+            for (String k : chaves) {
+                json.put(k, prefs.getLong(k, 0));
+            }
+            prefs.edit()
+                    .putInt(KEY_CONT_BASE_VERSAO, atual)
+                    .putString(KEY_CONT_BASE_JSON, json.toString())
+                    .commit();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Delta dos contadores desde a troca para a versao
+     *  atual, etiquetado. Vazio sem base registrada. */
+    static String contadoresDeltaVersao(Context ctx) {
+        try {
+            SharedPreferences prefs = ctx.getSharedPreferences(
+                    PREFS, Context.MODE_PRIVATE);
+            int base = prefs.getInt(KEY_CONT_BASE_VERSAO, 0);
+            String bruto = prefs.getString(KEY_CONT_BASE_JSON, "");
+            if (base <= 0 || bruto == null || bruto.isEmpty()) {
+                return "";
+            }
+            org.json.JSONObject json =
+                    new org.json.JSONObject(bruto);
+            java.util.Map<String, String> rotulos =
+                    new java.util.LinkedHashMap<>();
+            rotulos.put(KEY_CONT_EVENTOS, "eventos");
+            rotulos.put(KEY_CONT_FASE_OFERTA, "ofertas");
+            rotulos.put(KEY_CONT_FASE_ACEITA, "aceites");
+            rotulos.put(KEY_CONT_FASE_ENCERRADA, "encerradas");
+            rotulos.put(KEY_CONT_VALOR_CARD, "valor do card");
+            rotulos.put(KEY_CONT_VALOR_TELA, "valor da tela");
+            rotulos.put(KEY_CONT_OFERTA_VISTA, "cards vistos");
+            rotulos.put(KEY_CONT_OFERTA_OCR_VALOR, "OCR com valor");
+            StringBuilder b = new StringBuilder();
+            b.append("total acumulado atravessa versoes; desde a "
+                    + "troca para v").append(base).append(": ");
+            boolean primeiro = true;
+            for (java.util.Map.Entry<String, String> e
+                    : rotulos.entrySet()) {
+                long d = prefs.getLong(e.getKey(), 0)
+                        - json.optLong(e.getKey(), 0);
+                if (!primeiro) b.append(", ");
+                primeiro = false;
+                b.append(e.getValue()).append(' ').append(d);
+            }
+            b.append('.');
+            return b.toString();
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+    static final String ARQUIVO_LOG_DEPURADOR = "depurador_tela.log";
+    // v65 (Marcus 11:33, confirmado sabendo do sensivel):
+    // ultima imagem coletada pelo OCR fica SO local e
+    // temporaria pro botao de feedback (anexada ao toque,
+    // sem previa). Expira em 30 min; apagada apos montar o
+    // pacote de envio. Nunca nuvem/banco sem o toque dele.
+    static final String ARQUIVO_IMAGEM_FEEDBACK =
+            "feedback/ultima_imagem_ocr.jpg";
+    static final long VALIDADE_IMAGEM_FEEDBACK_MS =
+            30L * 60 * 1000;
+
+    static java.io.File arquivoImagemFeedback(Context ctx) {
+        return new java.io.File(ctx.getFilesDir(),
+                ARQUIVO_IMAGEM_FEEDBACK);
+    }
+
+    static void apagarImagemFeedbackExpirada(Context ctx) {
+        try {
+            java.io.File f = arquivoImagemFeedback(ctx);
+            if (f.exists() && System.currentTimeMillis()
+                    - f.lastModified()
+                    > VALIDADE_IMAGEM_FEEDBACK_MS) {
+                java.nio.file.Files.deleteIfExists(f.toPath());
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void guardarImagemFeedback(Bitmap bitmap) {
+        try {
+            java.io.File destino = arquivoImagemFeedback(this);
+            java.io.File dir = destino.getParentFile();
+            if (dir != null && !dir.exists()) dir.mkdirs();
+            java.io.File tmp = new java.io.File(dir,
+                    "ultima_imagem_ocr.tmp.jpg");
+            try (java.io.FileOutputStream saida =
+                    new java.io.FileOutputStream(tmp)) {
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 85, saida);
+            }
+            java.nio.file.Files.move(tmp.toPath(), destino.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            destino.setLastModified(System.currentTimeMillis());
+            // v70: versao de origem da imagem (marca d'agua);
+            // a faixa visual entra so no pacote, abaixo da
+            // imagem, sem cobrir o card.
+            getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(KEY_IMAGEM_VERSAO,
+                            MarcaVersao.etiqueta(this))
+                    .putLong(KEY_IMAGEM_MS,
+                            System.currentTimeMillis())
+                    .apply();
+        } catch (Throwable e) {
+            registrarErro(e);
+        }
+    }
+    static final String KEY_DIAG_COBERTURA = "leitura_diag_cobertura";
+    // v70 marca d'agua de versao: base dos contadores na
+    // troca de versao (delta por versao) e versao de origem
+    // da imagem de feedback.
+    static final String KEY_CONT_BASE_VERSAO =
+            "leitura_cont_base_versao";
+    static final String KEY_CONT_BASE_JSON =
+            "leitura_cont_base_json";
+    static final String KEY_IMAGEM_VERSAO =
+            "leitura_imagem_feedback_versao";
+    static final String KEY_IMAGEM_MS =
+            "leitura_imagem_feedback_ms";
+    private long contDiagRepetidas = 0;
+    // v71 capacidade triplicada (Marcus 22:05): depurador
+    // 300 -> 900 snapshots, retencao 48h -> 144h,
+    // 6 MiB -> 18 MiB. Custo maximo em disco: ~18 MiB de
+    // dump local temporario + 36 mil caracteres de log.
+    static final int DIAG_MAX_SNAPSHOTS = 900;
+    static final long DIAG_RETENCAO_MS = 144L * 60 * 60 * 1000;
+    static final int DIAG_MAX_BYTES = 18 * 1024 * 1024;
+
+    private static final Set<String> PACOTES = new HashSet<>();
+    static {
+        PACOTES.add("com.ubercab.driver");
+        // v25: pacote REAL do 99 Motorista e Entregador.
+        PACOTES.add("com.app99.driver");
+        PACOTES.add("com.taxis99.driver");
+        PACOTES.add("com.didiglobal.driver");
+    }
+
+    private static final Pattern RE_RUA = Pattern.compile(
+            "(?i)(\\b(rua|avenida|av\\.|rodovia|estrada|alameda|travessa)\\b"
+            + "|^(r\\.|rod\\.|av\\.)\\s"
+            + "|^(sa[ií]da|embarque|destino|coleta|entrega)\\s*:\\s*\\S)");
+    private static final Pattern RE_NUMERO_ENDERECO =
+            Pattern.compile(",\\s*\\d{1,6}\\b");
+    private static final Pattern RE_NOME = Pattern.compile(
+            "^[A-ZÀ-Ú][a-zà-ú]+( [A-ZÀ-Ú][a-zà-ú]+){1,2}$");
+    // v19: vocabulario ampliado — telas reais da Uber/99 variam
+    // ("Ganhos da viagem", "Cheguei ao local", "Finalizar", tarifa,
+    // preco, total...). Linha sem palavra de interesse era descartada
+    // aqui e o parser Dart nunca via a tela.
+    private static final Pattern RE_INTERESSE = Pattern.compile(
+            "(?i)(r\\$|\\br[§s5]\\s*\\d|\\bkm\\b|\\bmin\\b|parada|aceitar|recusar|"
+            + "a caminho|embarque|destino|passageiro|corrida|viagem|"
+            + "conclu[ií]da|finaliz|encerrar|iniciar|cheguei|chegando|"
+            + "ganho|recebid|coleta|entrega|solicita|tarifa|pre[çc]o|"
+            + "total|aguardando|confirmar|resumo|avalie|obrigado|"
+            + "solicita[çc][õo]es pausadas|interromper|comfort|uberx|"
+            + "99pop|99plus|[úu]ltima viagem|atualizando ganhos|"
+            + "como foi a viagem|destino de|"
+            // v27: sinais reais do log 23/12 a noite.
+            + "corrida aceita|viagem aceita|km/h|grava|encontro com|"
+            // v40 pesquisa motoristas: card Radar/lista, fases
+            // 99 exatas e tela de detalhes final.
+            + "selecionar|escolher|radar de viagens|"
+            + "embarcando passageiro|chegue antes de|"
+            + "detalhes da corrida|seus ganhos|duracao|distancia|"
+            + "op[çc][õo]es de corridas|definir meu destino|"
+            + "prefer[êe]ncias de solicita[çc][õo]es|status da solicita[çc][ãa]o|"
+            + "pico de ganhos|pre[çc]o din[âa]mico|conclua|ganhe|"
+            // v61 agendada: reserva/agendamento/fique online.
+            + "reserva|agendada|agendamento|fique online|"
+            // v62: nota/selos so pra casar candidato x aceite
+            // na fila transitoria; fora do log/registro.
+            + "verificado|★)");
+
+    // Fases (espelho simplificado do parser Dart, so para o aviso
+    // visual imediato; o registro final e sempre do parser Dart).
+    private static final String[] FASE_ENCERRADA = {
+            "corrida concluida", "viagem concluida",
+            "corrida finalizada", "viagem finalizada",
+            "corrida encerrada", "viagem encerrada", "voce ganhou",
+            "valor recebido", "pagamento recebido",
+            "resumo da corrida", "resumo da viagem",
+            "ganhos da viagem", "ganhos da corrida",
+            "total da viagem", "tarifa da viagem",
+            "obrigado por dirigir", "avalie o passageiro",
+            "como foi a viagem", "corrida completa", "viagem completa",
+            "ultima viagem", "ultima corrida", "atualizando ganhos",
+            "detalhes da corrida", "detalhes da viagem",
+            "seus ganhos"};
+    // v20: so frases fortes. "finalizar"/"encerrar"/"iniciar" como
+    // substring e "embarque"/"coleta" soltos disparavam fase em
+    // menu/notificacao sem corrida; botao exato e tratado a parte.
+    private static final String[] FASE_ANDAMENTO = {
+            "a caminho do destino", "encerrar corrida",
+            "finalizar corrida", "finalizar viagem",
+            "encerrar viagem", "confirmar chegada",
+            "chegando ao destino", "destino final",
+            "passageiro a bordo", "viagem em andamento",
+            "corrida em andamento", "em corrida"};
+    private static final String[] FASE_ACEITA = {
+            // v27: texto real da 99 ao aceitar.
+            "corrida aceita", "viagem aceita",
+            "a caminho do passageiro", "ir ate o passageiro",
+            "buscar o passageiro", "buscar passageiro",
+            "iniciar corrida", "iniciar viagem",
+            "aguardando passageiro",
+            "passageiro aguardando", "confirmar embarque",
+            "aguardando usuario", "aguardando o passageiro",
+            "a caminho do local de embarque", "chegou ao local",
+            "embarcando passageiro", "chegue antes de",
+            // v61: "Encontro com [nome]" (Uber, nome mascarado
+            // na coleta) e embarque/aceita.
+            "encontro com [nome]",
+            // v61: aceite/cancelamento de agendada grava
+            // agendamento (parser Dart), nao corrida feita.
+            "reserva aceita", "agendamento confirmado",
+            "reserva confirmada", "reserva cancelada",
+            "agendamento cancelado",
+            "solicitacoes pausadas",
+            "interromper novas solicitacoes"};
+    // Telas que nunca sao corrida (cortina de notificacoes,
+    // tendencias, compartilhamento): nem fila, so log.
+    private static final String[] TELA_IGNORADA = {
+            "leitor de corridas ativo",
+            "monitoramento desligado",
+            "esperando a proxima corrida", "corrida anotada",
+            "tendencias de ganhos",
+            "status da viagem compartilhado", "compartilhado com",
+            "compartilhar status", "compartilhar viagem",
+            // v27: espera/online da 99 e demanda da Uber.
+            // v42 (rua 24/12 15:57): "opcoes de corridas" saiu
+            // daqui — e a lista onde o primeiro card mora na
+            // 99; ignorada aqui, nunca entrava na fila e a
+            // corrida nascia so do toast, sem valor/km.
+            "definir meu destino",
+            "pico de ganhos", "preco dinamico"};
+
+    // v59 (rua 26/12): OCR le o "R$" grande do card como RS, R5
+    // ou R§, e o decimal com ponto. O Dart ja normalizava, mas
+    // o filtro nativo descartava a linha ANTES — valor nunca
+    // chegava. Padrao degradado vale nos dois lados agora.
+    private static final Pattern RE_VALOR = Pattern.compile(
+            "(?i)(?<![a-z])r\\s*(?:\\$|§|s|5)\\s*"
+            + "(\\d{1,3}(?:\\.\\d{3})+,\\d{2}|\\d+,\\d{2}"
+            + "|\\d+\\.\\d{2}|\\d+)");
+    private static final Pattern RE_DECIMAL_SOLTO = Pattern.compile(
+            "^\\+?(\\d{1,3})[.,](\\d{2})$");
+    private static final Pattern RE_SIMBOLO_SOLTO = Pattern.compile(
+            "(?i)^r\\s*(?:\\$|§|s|5)?$");
+    private static final Pattern RE_KM =
+            Pattern.compile("(?i)([\\d]+(?:[.,]\\d+)?)\\s*km\\b");
+
+    // v24: dump/fila fora da thread principal.
+    private final java.util.concurrent.ExecutorService executor =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private long ultimaPersistenteMs = 0;
+    private long contEventos = -1;
+    private long contUber = 0;
+    private long cont99 = 0;
+    private long contOutros = 0;
+    private long contDumps = 0;
+    private long contJanelasApp = 0;
+    private long contJanelasOverlay = 0;
+    private long contFaseAceita = 0;
+    private long contFaseAndamento = 0;
+    private long contFaseEncerrada = 0;
+    private long contFaseEspera = 0;
+    private long contFaseFraca = 0;
+    private long contFaseSem = 0;
+    private long contFaseOferta = 0;
+    private long contOfertaVista = 0;
+    private long contOfertaArvore = 0;
+    private long contOfertaOcr = 0;
+    private long contOfertaOcrValor = 0;
+    private long contOfertaSemCaptura = 0;
+    private long contOfertaExclusiva = 0;
+    private long contOfertaRadar = 0;
+    private long contOfertaLista = 0;
+    private long contOfertaAgendada = 0;
+    private String ultimoTipoOferta = "";
+    private String ultimoSinalForte = "";
+    private long ultimoSinalForteMs = 0;
+    private long ultimoFlushContadoresMs = 0;
+    private String ultimoDescarteChave = "";
+    private long ultimoDescarteMs = 0;
+
+    // v26 throttle: ultima coleta por pacote + teto por segundo
+    // + executor sem fila infinita (ocupado = descarta o evento,
+    // a proxima mudanca de tela recoletada).
+    private final java.util.Map<String, Long> ultimaColetaPacote =
+            new java.util.HashMap<>();
+    private final java.util.Map<String, String> ultimaChaveJanela =
+            new java.util.HashMap<>();
+    // v82 (feedback id2: teto-coletas 34 no Uber): teto POR
+    // PACOTE — inundacao da 99 nao consome o teto da Uber
+    // (nem o contrario). 3/s por pacote continua teto serio.
+    private final java.util.Map<String, Long> janelaTetoInicioMs =
+            new java.util.HashMap<>();
+    private final java.util.Map<String, Integer> coletasNaJanela =
+            new java.util.HashMap<>();
+    private final java.util.concurrent.atomic.AtomicBoolean
+            executorOcupado =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+    private String ultimoHash = "";
+    private long ultimoEventoMs = 0;
+    // v61 (rua 26/12 08:23): a fila "so a mais recente"
+    // sobrescrevia tarefa forte ainda nao executada quando o
+    // executor estava ocupado (dump/OCR) — encerrada-forte
+    // podia sumir antes de enfileirar. Forte entra em fila
+    // FIFO e nunca e sobrescrita; so fraca/sem-fase coalesce
+    // (a mais recente vence, teto de 1 pendente).
+    private static class TarefaProcessamento {
+        final Runnable tarefa;
+        final boolean forte;
+        final boolean oferta;
+        final long sequencia;
+        TarefaProcessamento(Runnable tarefa, boolean forte,
+                            boolean oferta, long sequencia) {
+            this.tarefa = tarefa;
+            this.forte = forte;
+            this.oferta = oferta;
+            this.sequencia = sequencia;
+        }
+    }
+    // v70 duas filas, dois relogios: oferta (segundos,
+    // descartavel) separada do ciclo (aceite->fim). Drenagem
+    // pela sequencia global: separacao nunca reordena a ponto
+    // de aceite passar na frente do retrato da oferta. Fraca
+    // coalesce so dentro da propria fila; forte nunca cai.
+    private final java.util.ArrayDeque<TarefaProcessamento>
+            filaOferta = new java.util.ArrayDeque<>();
+    private final java.util.ArrayDeque<TarefaProcessamento>
+            filaCiclo = new java.util.ArrayDeque<>();
+    private long sequenciaTarefa = 0;
+
+    private void agendarProcessamento(Runnable tarefa, boolean forte) {
+        agendarProcessamento(tarefa, forte, false);
+    }
+
+    private void agendarProcessamento(Runnable tarefa, boolean forte,
+                                      boolean oferta) {
+        synchronized (filaCiclo) {
+            java.util.ArrayDeque<TarefaProcessamento> fila =
+                    oferta ? filaOferta : filaCiclo;
+            if (!forte) {
+                fila.removeIf(t -> !t.forte);
+            }
+            fila.add(new TarefaProcessamento(
+                    tarefa, forte, oferta, sequenciaTarefa++));
+            if (executorOcupado.get()) return;
+            executorOcupado.set(true);
+        }
+        try {
+            executor.execute(() -> {
+                try {
+                    while (true) {
+                        TarefaProcessamento t;
+                        synchronized (filaCiclo) {
+                            TarefaProcessamento o = filaOferta.peek();
+                            TarefaProcessamento ciclo = filaCiclo.peek();
+                            if (o == null && ciclo == null) {
+                                executorOcupado.set(false);
+                                return;
+                            }
+                            if (ciclo == null || (o != null
+                                    && o.sequencia < ciclo.sequencia)) {
+                                t = filaOferta.poll();
+                            } else {
+                                t = filaCiclo.poll();
+                            }
+                        }
+                        try {
+                            t.tarefa.run();
+                        } catch (Throwable e) {
+                            registrarErro(e);
+                        }
+                    }
+                } catch (Throwable e) {
+                    synchronized (filaCiclo) {
+                        executorOcupado.set(false);
+                    }
+                    registrarErro(e);
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException e) {
+            // A flag foi armada antes do submit. Se o executor rejeitar,
+            // ela precisa voltar a false; caso contrário nenhuma captura
+            // futura tentará drenar as filas novamente.
+            synchronized (filaCiclo) {
+                executorOcupado.set(false);
+            }
+            registrarErro(e);
+        }
+    }
+
+    private static String nomeEvento(int tipo) {
+        switch (tipo) {
+            case AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED:
+                return "window-state";
+            case AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED:
+                return "window-content";
+            case AccessibilityEvent.TYPE_WINDOWS_CHANGED:
+                return "windows-changed";
+            default:
+                return "evento-" + tipo;
+        }
+    }
+
+    /** v39: identidade da janela para o dump provar onde a
+     *  tela de aceite/fim vive (tipo/id/foco/camada/limites). */
+    private static String descricaoJanela(
+            AccessibilityWindowInfo janela, AccessibilityEvent event) {
+        String tipo;
+        switch (janela.getType()) {
+            case AccessibilityWindowInfo.TYPE_APPLICATION:
+                tipo = "app"; break;
+            case AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY:
+                tipo = "overlay"; break;
+            case AccessibilityWindowInfo.TYPE_SYSTEM:
+                tipo = "sistema"; break;
+            case AccessibilityWindowInfo.TYPE_INPUT_METHOD:
+                tipo = "teclado"; break;
+            default:
+                tipo = "tipo-" + janela.getType(); break;
+        }
+        Rect limites = new Rect();
+        janela.getBoundsInScreen(limites);
+        return "janela tipo=" + tipo + " id=" + janela.getId()
+                + (janela.isActive() ? " ativa" : "")
+                + (janela.isFocused() ? " focada" : "")
+                + " camada=" + janela.getLayer()
+                + " limites=" + limites.width() + "x"
+                + limites.height()
+                + " evento=" + nomeEvento(event.getEventType())
+                + " janela-do-evento=" + event.getWindowId();
+    }
+    // v23: throttle da gravacao do sinal de vida.
+    private long ultimoSinalVidaMs = 0;
+    // v75: estado do aviso "corrida anotada" mora em prefs
+    // por app (identidade app+quandoMs do card ou do aceite,
+    // snapshot do card, sem-valor/corrigido) — sobrevive a
+    // restart do servico. Campos em memoria da v60 removidos:
+    // eram escritos e nunca lidos (auditoria 28/12).
+    private final java.util.Map<String, Long> ultimoAndamentoFilaMs =
+            new java.util.HashMap<>();
+    private BroadcastReceiver receptorTela;
+    // v65: rechecagem curta apos evento alvo — card Uber pode
+    // nascer como overlay/contentChanged entre eventos e o
+    // throttle cego o perdia (dump 26/12 11:17-11:18: espera
+    // Uber, oferta 99, embarque Uber sem nenhuma oferta Uber).
+    // v82: rechecagem POR PACOTE (antes global 1/2s: evento
+    // da 99 consumia a vaga e o card Uber bloqueado no
+    // throttle nunca era recoletado — feedback id2,
+    // throttle-sem-sinal-forte 112 no Uber).
+    private final java.util.Map<String, Long> ultimaRechecagemMs =
+            new java.util.HashMap<>();
+    private final java.util.Set<String> rechecagemPendente =
+            new java.util.HashSet<>();
+    // v22: assinatura da ultima tela fotografada por pacote
+    // (textos mascarados com digitos normalizados): km/min
+    // contando nao gera snapshot novo, tela nova gera.
+    private final java.util.Map<String, String> ultimaAssinaturaDiag =
+            new java.util.HashMap<>();
+    private final java.util.Map<String, Long> ultimaAmostraDiag =
+            new java.util.HashMap<>();
+
+    private final android.os.Handler heartbeatHandler =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable heartbeatRunnable = new Runnable() {
+        @Override public void run() {
+            gravarHeartbeat();
+            heartbeatHandler.postDelayed(this, 60000);
+        }
+    };
+
+    private void gravarHeartbeat() {
+        try {
+            getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                    .putLong(KEY_HEARTBEAT_MS,
+                            System.currentTimeMillis())
+                    .apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
+    protected void onServiceConnected() {
+        super.onServiceConnected();
+        conectado = true;
+        instancia = this;
+        try {
+            carregarContadores();
+            apagarImagemFeedbackExpirada(this);
+            getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                    .putBoolean(KEY_CONECTADO, true)
+                    .putLong(KEY_CONECTADO_MS,
+                            System.currentTimeMillis())
+                    .putLong(KEY_HEARTBEAT_MS,
+                            System.currentTimeMillis())
+                    .apply();
+            heartbeatHandler.removeCallbacks(heartbeatRunnable);
+            heartbeatHandler.postDelayed(heartbeatRunnable, 60000);
+            // v71 observabilidade: fecha episodio aberto do
+            // vigia (linha do tempo), sem mudar aviso/regra.
+            LinhaTempoWatchdog.registrarVolta(this);
+            // v69: religou de verdade — some o aviso de sem
+            // sinal e o vigia volta a conferir em segundo plano.
+            NotificacoesLeitor.cancelarSemSinal(this);
+            LeitorWatchdogJobService.agendarPeriodico(this);
+            NotificacoesLeitor.mostrarPersistente(this);
+            // v60 desenho final (Marcus 26/12 07:23):
+            // "cronometro + acorda com a tela". Tela ligando e
+            // gatilho real de observacao: limpa o throttle de
+            // andamento pra primeira tela apos acordar entrar
+            // na fila na hora (embarque/oferta encadeada/fim).
+            // Fora das janelas, andamento nao processa nem
+            // notifica; acessibilidade nao hiberna de verdade.
+            if (receptorTela == null) {
+                receptorTela = new BroadcastReceiver() {
+                    @Override
+                    public void onReceive(Context c, Intent i) {
+                        ultimoAndamentoFilaMs.clear();
+                    }
+                };
+                registerReceiver(receptorTela,
+                        new IntentFilter(Intent.ACTION_SCREEN_ON));
+            }
+        } catch (Throwable t) {
+            // Conectar nunca pode derrubar o servico.
+            registrarErro(t);
+        }
+    }
+
+    private void marcarDesconectado(String motivo) {
+        conectado = false;
+        // v71 observabilidade: abre episodio na linha do
+        // tempo do vigia (causa fechada), sem mudar aviso.
+        LinhaTempoWatchdog.registrarQueda(this, motivo);
+        // v69: caiu — verificacao em 2 min. Se o sistema
+        // religar sozinho, silencio; se nao, aviso de um toque
+        // em vez de turno perdido sem saber.
+        LeitorWatchdogJobService.agendarVerificacao(this, 120000);
+        LeitorWatchdogJobService.agendarPeriodico(this);
+        heartbeatHandler.removeCallbacks(heartbeatRunnable);
+        if (instancia == this) instancia = null;
+        try {
+            flushContadores(true);
+            // v26: registra a queda (motivo provavel + hora) para
+            // a Conta mostrar; morte sem onUnbind/onDestroy (kill
+            // do sistema) aparece como heartbeat velho.
+            getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                    .putBoolean(KEY_CONECTADO, false)
+                    .putLong(KEY_CONECTADO_MS,
+                            System.currentTimeMillis())
+                    .putString(KEY_MORTE_MOTIVO, motivo)
+                    .putLong(KEY_MORTE_MS,
+                            System.currentTimeMillis())
+                    .apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void carregarContadores() {
+        if (contEventos >= 0) return;
+        SharedPreferences prefs =
+                getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        contEventos = prefs.getLong(KEY_CONT_EVENTOS, 0);
+        contUber = prefs.getLong(KEY_CONT_UBER, 0);
+        cont99 = prefs.getLong(KEY_CONT_99, 0);
+        contOutros = prefs.getLong(KEY_CONT_OUTROS, 0);
+        contDumps = prefs.getLong(KEY_CONT_DUMPS, 0);
+        contJanelasApp = prefs.getLong(KEY_CONT_JANELAS_APP, 0);
+        contJanelasOverlay = prefs.getLong(KEY_CONT_JANELAS_OVERLAY, 0);
+        contFaseAceita = prefs.getLong(KEY_CONT_FASE_ACEITA, 0);
+        contFaseAndamento = prefs.getLong(KEY_CONT_FASE_ANDAMENTO, 0);
+        contFaseEncerrada = prefs.getLong(KEY_CONT_FASE_ENCERRADA, 0);
+        contFaseEspera = prefs.getLong(KEY_CONT_FASE_ESPERA, 0);
+        contFaseFraca = prefs.getLong(KEY_CONT_FASE_FRACA, 0);
+        contFaseSem = prefs.getLong(KEY_CONT_FASE_SEM, 0);
+        contFaseOferta = prefs.getLong(KEY_CONT_FASE_OFERTA, 0);
+        contOfertaVista = prefs.getLong(KEY_CONT_OFERTA_VISTA, 0);
+        contOfertaArvore = prefs.getLong(KEY_CONT_OFERTA_ARVORE, 0);
+        contOfertaOcr = prefs.getLong(KEY_CONT_OFERTA_OCR, 0);
+        contOfertaOcrValor =
+                prefs.getLong(KEY_CONT_OFERTA_OCR_VALOR, 0);
+        contOfertaSemCaptura =
+                prefs.getLong(KEY_CONT_OFERTA_SEM_CAPTURA, 0);
+        contOfertaExclusiva =
+                prefs.getLong(KEY_CONT_OFERTA_EXCLUSIVA, 0);
+        contOfertaRadar = prefs.getLong(KEY_CONT_OFERTA_RADAR, 0);
+        contOfertaLista = prefs.getLong(KEY_CONT_OFERTA_LISTA, 0);
+        contOfertaAgendada =
+                prefs.getLong(KEY_CONT_OFERTA_AGENDADA, 0);
+        ultimoSinalForte = prefs.getString(KEY_ULTIMO_SINAL_FORTE, "");
+        ultimoSinalForteMs = prefs.getLong(KEY_ULTIMO_SINAL_FORTE_MS, 0);
+    }
+
+    /** v39: registra fase reconhecida numa janela lida. Sinal
+     *  forte = aceita/andamento/encerrada/espera (o que cria,
+     *  atualiza ou fecha corrida); fraco/sem-fase so conta. */
+    private void registrarFase(String fase, String pacote, long quando) {
+        carregarContadores();
+        switch (fase) {
+            case "aceita": case "embarque": contFaseAceita++; break;
+            case "andamento": contFaseAndamento++; break;
+            case "encerrada": contFaseEncerrada++; break;
+            case "espera": contFaseEspera++; break;
+            case "andamento-fraco": contFaseFraca++; break;
+            case "oferta": contFaseOferta++; break;
+            default: contFaseSem++; break;
+        }
+        if ("aceita".equals(fase) || "embarque".equals(fase)
+                || "andamento".equals(fase)
+                || "encerrada".equals(fase) || "espera".equals(fase)) {
+            // Marca no proprio evento, antes da fila assincrona:
+            // uma oferta seguinte nao pode herdar o cooldown da
+            // captura anterior enquanto o executor ainda processa
+            // o aceite/andamento.
+            faseForteDesdeCaptura = true;
+            ultimoSinalForte = fase + " (" + pacote + ")";
+            ultimoSinalForteMs = quando;
+        }
+        flushContadores(false);
+    }
+
+    private void flushContadores(boolean forcar) {
+        long agora = System.currentTimeMillis();
+        if (!forcar && agora - ultimoFlushContadoresMs < 2000) return;
+        ultimoFlushContadoresMs = agora;
+        carregarContadores();
+        getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putLong(KEY_CONT_EVENTOS, contEventos)
+                .putLong(KEY_CONT_UBER, contUber)
+                .putLong(KEY_CONT_99, cont99)
+                .putLong(KEY_CONT_OUTROS, contOutros)
+                .putLong(KEY_CONT_DUMPS, contDumps)
+                .putLong(KEY_CONT_JANELAS_APP, contJanelasApp)
+                .putLong(KEY_CONT_JANELAS_OVERLAY, contJanelasOverlay)
+                .putLong(KEY_CONT_FASE_ACEITA, contFaseAceita)
+                .putLong(KEY_CONT_FASE_ANDAMENTO, contFaseAndamento)
+                .putLong(KEY_CONT_FASE_ENCERRADA, contFaseEncerrada)
+                .putLong(KEY_CONT_FASE_ESPERA, contFaseEspera)
+                .putLong(KEY_CONT_FASE_FRACA, contFaseFraca)
+                .putLong(KEY_CONT_FASE_SEM, contFaseSem)
+                .putLong(KEY_CONT_FASE_OFERTA, contFaseOferta)
+                .putLong(KEY_CONT_OFERTA_VISTA, contOfertaVista)
+                .putLong(KEY_CONT_OFERTA_ARVORE, contOfertaArvore)
+                .putLong(KEY_CONT_OFERTA_OCR, contOfertaOcr)
+                .putLong(KEY_CONT_OFERTA_OCR_VALOR,
+                        contOfertaOcrValor)
+                .putLong(KEY_CONT_OFERTA_SEM_CAPTURA,
+                        contOfertaSemCaptura)
+                .putLong(KEY_CONT_OFERTA_EXCLUSIVA,
+                        contOfertaExclusiva)
+                .putLong(KEY_CONT_OFERTA_RADAR, contOfertaRadar)
+                .putLong(KEY_CONT_OFERTA_LISTA, contOfertaLista)
+                .putLong(KEY_CONT_OFERTA_AGENDADA, contOfertaAgendada)
+                .putString(KEY_ULTIMO_SINAL_FORTE, ultimoSinalForte)
+                .putLong(KEY_ULTIMO_SINAL_FORTE_MS, ultimoSinalForteMs)
+                .apply();
+    }
+
+    /** Todo descarte do caminho do depurador registra motivo
+     *  (com throttle para nao inundar as preferencias). */
+    private void registrarDescarte(String motivo, String pacote) {
+        long agora = System.currentTimeMillis();
+        String chave = motivo + "|" + pacote;
+        if (chave.equals(ultimoDescarteChave)
+                && agora - ultimoDescarteMs < 5000) {
+            flushContadores(false);
+            return;
+        }
+        ultimoDescarteChave = chave;
+        ultimoDescarteMs = agora;
+        // v71 ENT: descarte de entrega ja existente ganha
+        // sigla; descarte de escolha/dedupe nao vira falha.
+        switch (motivo) {
+            case "janela-de-outro-app":
+            case "arvore-vazia":
+            case "sem-pacote":
+            case "erro-interno":
+            case "erro-ao-gravar":
+                TaxonomiaFalha.registrar(this, "ENT", pacote,
+                        false,
+                        "erro-ao-gravar".equals(motivo)
+                                ? "erro-interno" : motivo,
+                        chave);
+                break;
+            default:
+                break;
+        }
+        getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(KEY_DESCARTE_MOTIVO, motivo)
+                .putLong(KEY_DESCARTE_MS, agora)
+                .putString(KEY_DESCARTE_PACOTE,
+                        pacote == null ? "" : pacote)
+                .apply();
+        flushContadores(true);
+    }
+
+    private void registrarErro(Throwable e) {
+        String detalhe = e.getClass().getSimpleName()
+                + (e.getMessage() == null ? "" : ": " + e.getMessage());
+        if (detalhe.length() > 200) detalhe = detalhe.substring(0, 200);
+        try {
+            getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                    .putString(KEY_ULTIMO_ERRO, detalhe)
+                    .putLong(KEY_ULTIMO_ERRO_MS,
+                            System.currentTimeMillis())
+                    .apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    @Override
+    public boolean onUnbind(Intent intent) {
+        marcarDesconectado("onUnbind");
+        NotificacoesLeitor.cancelarPersistente(this);
+        return super.onUnbind(intent);
+    }
+
+    @Override
+    public void onDestroy() {
+        marcarDesconectado("onDestroy");
+        NotificacoesLeitor.cancelarPersistente(this);
+        super.onDestroy();
+    }
+
+    @Override
+    public void onAccessibilityEvent(AccessibilityEvent event) {
+        try {
+            // v25 PORTAO NA PRIMEIRA LINHA (bateria): desligado =
+            // retorno imediato, sem coleta, dump, contador pesado
+            // nem escrita em disco por evento. Heartbeat de 60s
+            // continua so para provar que o servico esta vivo.
+            if (!monitoramentoLigado(this)) return;
+            carregarContadores();
+            if (event == null || event.getPackageName() == null) {
+                registrarDescarte("sem-pacote", "");
+                return;
+            }
+            String pacote = event.getPackageName().toString();
+            contEventos++;
+            if (pacote.equals(getPackageName())) {
+                // Proprio app: conta, mas nao e descarte do leitor.
+                contOutros++;
+                flushContadores(false);
+                return;
+            }
+            if (!PACOTES.contains(pacote)) {
+                // v24: sem packageNames no XML, evento de outro
+                // app chega aqui. So o NOME do pacote e contado
+                // (revela pacote real diferente do esperado);
+                // conteudo de outro app NUNCA e lido.
+                contOutros++;
+                registrarDescarte("pacote-fora-da-lista", pacote);
+                return;
+            }
+            boolean ehUber = pacote.contains("uber");
+            if (ehUber) contUber++; else cont99++;
+            long agoraEvento = System.currentTimeMillis();
+            // v26 THROTTLE: mesma janela do mesmo pacote em janela
+            // curta nao recoletada (contentChanged dispara sem
+            // parar em tela de mapa); teto de coletas por segundo;
+            // mudanca de janela (fase nova) sempre passa. Contador
+            // em memoria continua; escrita segue com throttle.
+            boolean mudancaJanela = event.getEventType()
+                    == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
+            String chaveJanela = pacote + "|" + event.getWindowId()
+                    + "|" + event.getClassName();
+            // v39: throttle POR JANELA. Antes era por pacote: o
+            // overlay de gravacao/km/h inundando eventos fazia a
+            // janela principal (aceite/fim) cair no throttle.
+            Long ultimaColeta = ultimaColetaPacote.get(chaveJanela);
+            // v65 causa do card Uber sem valor (dump 11:31):
+            // nenhuma tela de oferta Uber entre espera 11:17:35
+            // e embarque 11:18:03. O card transitorio podia cair
+            // no throttle cego de 1 s da mesma janela (bottom
+            // sheet = contentChanged, nao window-state) ou
+            // nascer como overlay enquanto a 99 estava na frente
+            // (evento de um app so lia janelas dele). Sinal forte
+            // na subarvore do evento fura throttle/teto; a coleta
+            // abaixo varre janelas dos DOIS alvos.
+            boolean sinalForteEvento = eventoTemSinalForte(event);
+            if (!mudancaJanela && !sinalForteEvento
+                    && ultimaColeta != null
+                    && agoraEvento - ultimaColeta < 1000) {
+                // v71 ENT: etiqueta o bloqueio ja existente.
+                TaxonomiaFalha.registrar(this, "ENT", pacote,
+                        false, "throttle-sem-sinal-forte",
+                        chaveJanela);
+                agendarRechecagem(pacote);
+
+                flushContadores(false);
+                return;
+            }
+            long tetoInicio = janelaTetoInicioMs
+                    .getOrDefault(pacote, 0L);
+            int coletasPacote = coletasNaJanela
+                    .getOrDefault(pacote, 0);
+            if (agoraEvento - tetoInicio >= 1000) {
+                janelaTetoInicioMs.put(pacote, agoraEvento);
+                coletasPacote = 0;
+            }
+            if (!mudancaJanela && !sinalForteEvento
+                    && coletasPacote >= 3) {
+                TaxonomiaFalha.registrar(this, "ENT", pacote,
+                        false, "teto-de-coletas", chaveJanela);
+                agendarRechecagem(pacote);
+                flushContadores(false);
+                return;
+            }
+            coletasNaJanela.put(pacote, coletasPacote + 1);
+            // Window IDs/classes podem mudar ao longo da sessão. O throttle
+            // só consulta o último segundo; retenção maior que 60 s não agrega
+            // precisão e deixa o mapa crescer sem necessidade.
+            java.util.Iterator<java.util.Map.Entry<String, Long>> coletasIt =
+                    ultimaColetaPacote.entrySet().iterator();
+            while (coletasIt.hasNext()) {
+                if (agoraEvento - coletasIt.next().getValue() >= 60000L) {
+                    coletasIt.remove();
+                }
+            }
+            if (ultimaColetaPacote.size() >= 128
+                    && !ultimaColetaPacote.containsKey(chaveJanela)) {
+                String chaveMaisAntiga = null;
+                long menorMs = Long.MAX_VALUE;
+                for (java.util.Map.Entry<String, Long> entrada
+                        : ultimaColetaPacote.entrySet()) {
+                    if (entrada.getValue() < menorMs) {
+                        menorMs = entrada.getValue();
+                        chaveMaisAntiga = entrada.getKey();
+                    }
+                }
+                if (chaveMaisAntiga != null) {
+                    ultimaColetaPacote.remove(chaveMaisAntiga);
+                }
+            }
+            ultimaColetaPacote.put(chaveJanela, agoraEvento);
+            ultimaChaveJanela.put(pacote, chaveJanela);
+            if (agoraEvento - ultimoSinalVidaMs >= 5000) {
+                ultimoSinalVidaMs = agoraEvento;
+                getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                        .edit()
+                        .putLong(KEY_ULTIMO_EVENTO_MS, agoraEvento)
+                        .putString(KEY_ULTIMO_EVENTO_PACOTE, pacote)
+                        .putLong(ehUber ? KEY_ULTIMO_UBER_MS
+                                : KEY_ULTIMO_99_MS, agoraEvento)
+                        .putLong(KEY_HEARTBEAT_MS, agoraEvento)
+                        .apply();
+            }
+            coletarEProcessarJanelas(pacote, event);
+            agendarRechecagem(pacote);
+        } catch (Throwable e) {
+            registrarErro(e);
+            registrarDescarte("erro-interno", "");
+        }
+    }
+
+    /** v65: varredura curta (450 ms) depois de evento alvo,
+     *  no maximo 1 pendente e 1 a cada 2 s. Pega card que
+     *  assentou depois do evento/throttle sem vigiar a tela
+     *  o turno todo. So janelas Uber/99, nunca outro app. */
+    private void agendarRechecagem(String pacoteEvento) {
+        long agora = System.currentTimeMillis();
+        if (rechecagemPendente.contains(pacoteEvento)
+                || agora - ultimaRechecagemMs
+                        .getOrDefault(pacoteEvento, 0L) < 1000) {
+            return;
+        }
+        rechecagemPendente.add(pacoteEvento);
+        heartbeatHandler.postDelayed(() -> {
+            rechecagemPendente.remove(pacoteEvento);
+            ultimaRechecagemMs.put(pacoteEvento,
+                    System.currentTimeMillis());
+            try {
+                if (!monitoramentoLigado(this)) return;
+                coletarEProcessarJanelas(pacoteEvento, null);
+            } catch (Throwable e) {
+                registrarErro(e);
+            }
+        }, 450);
+    }
+
+    /** Sinal forte na subarvore do evento (oferta/aceite/
+     *  embarque/fim), leitura em memoria com teto — so para
+     *  furar throttle, nada e gravado daqui. */
+    private boolean eventoTemSinalForte(AccessibilityEvent event) {
+        try {
+            List<String> linhas = new ArrayList<>();
+            for (CharSequence t : event.getText()) {
+                if (t != null) linhas.add(t.toString());
+            }
+            if (event.getContentDescription() != null) {
+                linhas.add(event.getContentDescription().toString());
+            }
+            AccessibilityNodeInfo fonte = event.getSource();
+            if (fonte != null) {
+                java.util.ArrayDeque<AccessibilityNodeInfo> pilha =
+                        new java.util.ArrayDeque<>();
+                List<AccessibilityNodeInfo> reciclar = new ArrayList<>();
+                pilha.push(fonte);
+                int visitados = 0;
+                while (!pilha.isEmpty() && visitados < 300) {
+                    AccessibilityNodeInfo no = pilha.pop();
+                    visitados++;
+                    if (no.getText() != null) {
+                        linhas.add(no.getText().toString());
+                    }
+                    if (no.getContentDescription() != null) {
+                        linhas.add(no.getContentDescription().toString());
+                    }
+                    for (int i = no.getChildCount() - 1; i >= 0; i--) {
+                        AccessibilityNodeInfo filho = no.getChild(i);
+                        if (filho != null) {
+                            reciclar.add(filho);
+                            pilha.push(filho);
+                        }
+                    }
+                }
+                for (AccessibilityNodeInfo n : reciclar) {
+                    try { n.recycle(); } catch (Throwable ignored) {}
+                }
+                try { fonte.recycle(); } catch (Throwable ignored) {}
+            }
+            // v70 detector barato isolado: farejo de oferta
+            // provavel ou ciclo forte fura throttle; sem
+            // farejo, a leitura pesada dorme neste evento.
+            return DetectorOferta.furaThrottle(linhas);
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
+    private void coletarEProcessarJanelas(String pacote,
+            AccessibilityEvent event) {
+        try {
+            // v39: le TODAS as janelas do pacote, nao so a ativa.
+            // Rua 24/12: a janela ativa era o overlay de
+            // navegacao/gravacao da propria 99 (mesmo pacote,
+            // 19 nos, km/h) e a janela principal da corrida
+            // (aceite/fim/valor) nunca era enumerada — turno
+            // inteiro sem anotar. Cada janela e coletada,
+            // avaliada e enfileirada SEPARADA: oferta numa
+            // janela nao contamina a principal e vice-versa.
+            // Pacote continua exigido em toda raiz (trava v20).
+            boolean diagLigado = getSharedPreferences(PREFS,
+                    Context.MODE_PRIVATE)
+                    .getBoolean(KEY_DIAG_LIGADO, true);
+            long agora = System.currentTimeMillis();
+            List<Object[]> janelas = new ArrayList<>();
+            // {raiz, descricao}
+            java.util.Set<Integer> idsVistos = new java.util.HashSet<>();
+            try {
+                for (AccessibilityWindowInfo janela : getWindows()) {
+                    AccessibilityNodeInfo r = janela.getRoot();
+                    if (r == null) continue;
+                    CharSequence pj = r.getPackageName();
+                    // v65: evento de um alvo varre janelas dos
+                    // DOIS alvos — card Uber sobre a 99 (e vice-
+                    // versa) nao depende de evento do dono.
+                    // Outro app continua nunca lido.
+                    if (pj == null
+                            || !PACOTES.contains(pj.toString())) {
+                        r.recycle();
+                        continue;
+                    }
+                    idsVistos.add(janela.getId());
+                    Rect limitesJanela = new Rect();
+                    janela.getBoundsInScreen(limitesJanela);
+                    janelas.add(new Object[]{r,
+                            event == null
+                                    ? "rechecagem janela tipo="
+                                            + janela.getType()
+                                            + " id=" + janela.getId()
+                                    : descricaoJanela(janela, event),
+                            limitesJanela, janela.getType(),
+                            pj.toString()});
+                }
+            } catch (Throwable e) {
+                registrarErro(e);
+            }
+            if (janelas.isEmpty()) {
+                AccessibilityNodeInfo raiz = getRootInActiveWindow();
+                CharSequence pr = raiz == null ? null
+                        : raiz.getPackageName();
+                if (raiz != null && pr != null
+                        && pacote.equals(pr.toString())) {
+                    janelas.add(new Object[]{raiz,
+                            "janela-ativa evento="
+                                    + (event == null ? "rechecagem"
+                                            : nomeEvento(
+                                                    event.getEventType())),
+                            null,
+                            AccessibilityWindowInfo.TYPE_APPLICATION,
+                            pacote});
+                } else {
+                    if (raiz != null) raiz.recycle();
+                    AccessibilityNodeInfo fonte = event == null
+                            ? null : event.getSource();
+                    CharSequence pf = fonte == null ? null
+                            : fonte.getPackageName();
+                    if (fonte != null && pf != null
+                            && pacote.equals(pf.toString())) {
+                        janelas.add(new Object[]{fonte,
+                                "subarvore-do-evento evento="
+                                        + nomeEvento(
+                                                event.getEventType()),
+                                null,
+                                AccessibilityWindowInfo
+                                        .TYPE_APPLICATION,
+                                pacote});
+                    } else {
+                        if (fonte != null) fonte.recycle();
+                        registrarDescarte("janela-de-outro-app",
+                                pr == null ? pacote : pr.toString());
+                        return;
+                    }
+                }
+            }
+            // Coleta na thread do servico (arvore morre se
+            // adiar); dump/fila vao para o executor.
+            final List<Object[]> lidas = new ArrayList<>();
+            for (Object[] item : janelas) {
+                AccessibilityNodeInfo raiz =
+                        (AccessibilityNodeInfo) item[0];
+                String descricao = (String) item[1];
+                Rect limitesJanela = item.length > 2
+                        ? (Rect) item[2] : null;
+                int tipoJanela = item.length > 3
+                        ? (Integer) item[3]
+                        : AccessibilityWindowInfo.TYPE_APPLICATION;
+                List<String> linhas = new ArrayList<>();
+                List<String> arvore = new ArrayList<>();
+                List<String> textosArvore = new ArrayList<>();
+                Rect[] boundsCard = new Rect[1];
+                String pacoteJanela = item.length > 4
+                        ? (String) item[4] : pacote;
+                coletar(raiz, linhas, new int[]{0}, 0,
+                        diagLigado ? arvore : null, textosArvore,
+                        boundsCard,
+                        pacoteJanela.contains("uber")
+                                && tipoJanela
+                                        == AccessibilityWindowInfo
+                                                .TYPE_SYSTEM);
+                raiz.recycle();
+                if (linhas.isEmpty() && arvore.isEmpty()) continue;
+                if (descricao.contains("tipo=overlay")) {
+                    contJanelasOverlay++;
+                } else {
+                    contJanelasApp++;
+                }
+                String fase = faseDaTela(linhas);
+                // Janela do outro alvo so entra com fase forte
+                // (oferta/aceite/embarque/fim): espera/andamento
+                // em segundo plano nao duplica nem contamina.
+                if (!pacoteJanela.equals(pacote)
+                        && !"oferta".equals(fase)
+                        && !"aceita".equals(fase)
+                        && !"embarque".equals(fase)
+                        && !"encerrada".equals(fase)) {
+                    continue;
+                }
+                registrarFase(fase, pacoteJanela, agora);
+                lidas.add(new Object[]{linhas, arvore, textosArvore,
+                        descricao, fase, boundsCard[0],
+                        limitesJanela, tipoJanela, pacoteJanela});
+            }
+            if (lidas.isEmpty()) {
+                registrarDescarte("arvore-vazia", pacote);
+                // v82 (feedback id2: arvore-vazia 18 no Uber):
+                // transicao de janela nao e fim — recheca em
+                // 450 ms. So de evento real: rechecagem nao
+                // reagenda a si mesma (sem loop de coleta).
+                if (event != null) agendarRechecagem(pacote);
+                return;
+            }
+            if (!diagLigado) {
+                registrarDescarte("depurador-desligado", pacote);
+            }
+            // v44: arvore primeiro — captura + OCR so quando o
+            // card/lista aparece e a arvore vem sem valor.
+            // v56: rede de seguranca — "Aceitar" sem valor na
+            // arvore dispara OCR mesmo se a fase nao fechou
+            // como oferta (layout novo nao pode esconder o
+            // valor de novo). Card visto conta 1x por aparicao
+            // (assinatura estavel), com o destino do valor.
+            java.util.Set<String> ofertaTratada =
+                    new java.util.HashSet<>();
+            for (Object[] item : lidas) {
+                @SuppressWarnings("unchecked")
+                List<String> linhasC = (List<String>) item[0];
+                String pacoteOferta = item.length > 8
+                        ? (String) item[8] : pacote;
+                boolean oferta = "oferta".equals(item[4])
+                        && ofertaTratada.add(pacoteOferta);
+                // v62 arquitetura: foto/OCR SO onde a arvore
+                // vem vazia de dados do card (lista/exclusiva
+                // 99 desenhadas, Radar desenhado) — oferta
+                // reconhecida sem valor exposto. Arvore com
+                // valor nunca fotografa; escrever a arvore e
+                // o caminho leve padrao.
+                DetectorOferta.Farejo farejo =
+                        DetectorOferta.farejar(linhasC);
+                if (!oferta) {
+                    // v82 diagnostico: farejo de oferta sem
+                    // fase oferta era invisivel (nenhum motivo
+                    // registrado) — proxima corrida sem valor
+                    // prova em qual portao parou.
+                    if (farejo == DetectorOferta.Farejo
+                            .OFERTA_PROVAVEL) {
+                        registrarPortaoOferta(pacoteOferta,
+                                linhasC, (Rect) item[5],
+                                "farejo-oferta-sem-fase-oferta:"
+                                        + item[4]);
+                    }
+                    continue;
+                }
+                // v70: foto+OCR (leitura pesada) so com farejo
+                // de oferta provavel do detector barato.
+                if (farejo != DetectorOferta.Farejo
+                        .OFERTA_PROVAVEL) {
+                    registrarPortaoOferta(pacoteOferta, linhasC,
+                            (Rect) item[5],
+                            "fase-oferta-sem-farejo:" + farejo);
+                    continue;
+                }
+                // v67: gap ANTES de registrar a vista — registrar
+                // zerava ultimaOfertaVistaMs e toda lista nova da
+                // 99 (14:55, 15:06) caia em mesma-aparicao sem OCR.
+                long gapOferta = registrarOfertaVista(pacoteOferta,
+                        linhasC, (Rect) item[5], agora);
+                if (maiorValor(linhasC) <= 0) {
+                    tentarCapturarCard(pacoteOferta, linhasC,
+                            (Rect) item[5], agora, gapOferta,
+                            item.length > 6 ? (Rect) item[6] : null,
+                            item.length > 7 ? (Integer) item[7]
+                                    : AccessibilityWindowInfo
+                                            .TYPE_APPLICATION);
+                } else {
+                    registrarMotivoOferta(pacoteOferta,
+                            "valor-na-arvore", agora, false);
+                }
+            }
+            // v39: executor ocupado nao descarta mais a tela —
+            // guarda a tarefa mais recente e roda em seguida.
+            // Aceite/fim sao transitorios; descartar era perder
+            // a corrida.
+            // v70: cada janela entra na fila do seu relogio —
+            // oferta na fila da oferta, resto na fila do ciclo
+            // — drenando na ordem global (sequencia).
+            for (Object[] item : lidas) {
+                String f = (String) item[4];
+                boolean forteItem = !f.equals("sem-fase")
+                        && !f.equals("ignorada")
+                        && !f.equals("andamento-fraco");
+                boolean ofertaItem = f.equals("oferta");
+                final Object[] itemFila = item;
+                agendarProcessamento(() -> {
+                    Object[] itemUm = itemFila;
+                    @SuppressWarnings("unchecked")
+                    List<String> linhasF = (List<String>) itemUm[0];
+                    @SuppressWarnings("unchecked")
+                    List<String> arvoreF = (List<String>) itemUm[1];
+                    @SuppressWarnings("unchecked")
+                    List<String> textosF = (List<String>) itemUm[2];
+                    String descricaoF = (String) itemUm[3];
+                    String pacoteF = itemUm.length > 8
+                            ? (String) itemUm[8] : pacote;
+                    if (diagLigado && !arvoreF.isEmpty()) {
+                        String resultado = capturarDiagnostico(pacoteF,
+                                linhasF, arvoreF, textosF, agora,
+                                descricaoF);
+                        if ("gravado".equals(resultado)) {
+                            contDumps++;
+                            flushContadores(true);
+                        } else if ("repetida".equals(resultado)) {
+                            registrarDescarte("tela-repetida", pacoteF);
+                        }
+                    }
+                    enfileirar(pacoteF, linhasF, agora);
+                }, forteItem, ofertaItem);
+            }
+            flushContadores(false);
+        } catch (Throwable e) {
+            // v24: nada some em silencio — erro vira contador/ultimo
+            // erro visivel na Conta. Leitura nunca quebra o app de
+            // corrida nem este.
+            registrarErro(e);
+            registrarDescarte("erro-interno", "");
+        }
+    }
+
+    /** Coleta ITERATIVA com teto de profundidade (v24): a
+     *  recursao em arvore profunda de mapa podia estourar a
+     *  pilha (StackOverflowError, fora do catch Exception) e
+     *  matar o servico — "este servico esta com problemas". */
+    private void coletar(AccessibilityNodeInfo raiz,
+                         List<String> linhas, int[] visitados,
+                         int profundidadeInicial, List<String> arvore,
+                         List<String> textosArvore, Rect[] boundsCard,
+                         boolean janelaSistemaUber) {
+        final int PROFUNDIDADE_MAX = 60;
+        java.util.ArrayDeque<Object[]> pilha =
+                new java.util.ArrayDeque<>();
+        List<AccessibilityNodeInfo> paraReciclar = new ArrayList<>();
+        // Lens (Marcus 10:54): posicao de cada texto; linhas
+        // saem ordenadas como na tela (topo->baixo), nao na
+        // ordem de travessia da arvore.
+        List<Object[]> posicoes = new ArrayList<>();
+        pilha.push(new Object[]{raiz, profundidadeInicial});
+        while (!pilha.isEmpty()) {
+            Object[] item = pilha.pop();
+            AccessibilityNodeInfo no = (AccessibilityNodeInfo) item[0];
+            int profundidade = (Integer) item[1];
+            if (no == null || visitados[0] > 2000
+                    || profundidade > PROFUNDIDADE_MAX) {
+                continue;
+            }
+            CharSequence pacoteNo = no.getPackageName();
+            if (pacoteNo != null
+                    && !PACOTES.contains(pacoteNo.toString())) {
+                continue;
+            }
+            visitados[0]++;
+            // v43 (dump 24/12 18:04:47): a lista de corridas da
+            // 99 e Flutter (broad_order_container) sem semantica
+            // exposta — 0 textos na arvore, valor/km nao existem
+            // para a acessibilidade. O id estrutural vira sinal
+            // de card pendente sem valor (presenca registrada,
+            // valor pendente editavel, nunca inventado).
+            String idNo = no.getViewIdResourceName();
+            CharSequence classeNo = no.getClassName();
+            // Assinatura estreita do overlay Uber observada no dump:
+            // CardView + primary_touch_area + clicavel desabilitado,
+            // dentro de janela SYSTEM. Nao depende do depurador estar
+            // ligado e nao fotografa janelas comuns do app.
+            if (janelaSistemaUber && idNo != null
+                    && idNo.endsWith("primary_touch_area")
+                    && classeNo != null
+                    && classeNo.toString().contains("CardView")
+                    && no.isClickable() && !no.isEnabled()
+                    && !linhas.contains(
+                            "Card Uber sem texto exposto")) {
+                linhas.add("Card Uber sem texto exposto");
+                // Mantem linhas e posicoes alinhadas para que a
+                // ordenacao visual da arvore continue funcionando.
+                Rect posicaoMarcador = new Rect();
+                no.getBoundsInScreen(posicaoMarcador);
+                posicoes.add(new Object[]{posicaoMarcador.top,
+                        posicaoMarcador.left});
+            }
+            if (idNo != null && idNo.endsWith("broad_order_container")
+                    && !linhas.contains(
+                            "Lista de corridas sem texto exposto")) {
+                linhas.add("Lista de corridas sem texto exposto");
+                Rect bp = new Rect();
+                no.getBoundsInScreen(bp);
+                posicoes.add(new Object[]{bp.top, bp.left});
+                // v44: regiao do card para recortar a captura.
+                if (boundsCard != null && boundsCard[0] == null) {
+                    Rect b = new Rect();
+                    no.getBoundsInScreen(b);
+                    if (b.width() > 0 && b.height() > 0) {
+                        boundsCard[0] = b;
+                    }
+                }
+            }
+            // v62 (Marcus 09:22): coleta BRUTA, tela inteira
+            // sem mascarar/filtrar antes de classificar e
+            // extrair. Mascara e regra de saida (fila/log/
+            // registro), aplicada em linhasParaSaida().
+            if (linhas.size() < 300) {
+                int antes = linhas.size();
+                adicionarBruta(no.getText(), linhas);
+                adicionarBruta(no.getContentDescription(), linhas);
+                if (linhas.size() > antes) {
+                    Rect bp = new Rect();
+                    no.getBoundsInScreen(bp);
+                    for (int k = antes; k < linhas.size(); k++) {
+                        posicoes.add(new Object[]{bp.top, bp.left});
+                    }
+                }
+            }
+            if (arvore != null && arvore.size() < 2000) {
+                arvore.add(linhaArvore(no, profundidade, textosArvore));
+            }
+            // Filhos em ordem reversa para manter a ordem da tela.
+            for (int i = no.getChildCount() - 1; i >= 0; i--) {
+                AccessibilityNodeInfo filho = no.getChild(i);
+                if (filho != null) {
+                    paraReciclar.add(filho);
+                    pilha.push(new Object[]{filho, profundidade + 1});
+                }
+            }
+        }
+        for (AccessibilityNodeInfo n : paraReciclar) {
+            try {
+                n.recycle();
+            } catch (Throwable ignored) {
+            }
+        }
+        if (posicoes.size() == linhas.size()
+                && linhas.size() > 1) {
+            List<Integer> ordem = new ArrayList<>();
+            for (int i = 0; i < linhas.size(); i++) ordem.add(i);
+            ordem.sort((a, b) -> {
+                int ta = (Integer) posicoes.get(a)[0];
+                int tb = (Integer) posicoes.get(b)[0];
+                // Mesma faixa visual (40px): esquerda->direita.
+                if (Math.abs(ta - tb) > 40) {
+                    return Integer.compare(ta, tb);
+                }
+                return Integer.compare(
+                        (Integer) posicoes.get(a)[1],
+                        (Integer) posicoes.get(b)[1]);
+            });
+            List<String> ordenadas = new ArrayList<>();
+            for (int i : ordem) ordenadas.add(linhas.get(i));
+            linhas.clear();
+            linhas.addAll(ordenadas);
+        }
+    }
+
+    /** Uma linha do "desenho" da tela: indentacao pela
+     *  profundidade, classe, posicao/tamanho, flags, id e textos
+     *  mascarados. */
+    private String linhaArvore(AccessibilityNodeInfo no, int profundidade,
+                               List<String> textosArvore) {
+        String classe = no.getClassName() == null
+                ? "?" : no.getClassName().toString();
+        int ponto = classe.lastIndexOf('.');
+        if (ponto >= 0) classe = classe.substring(ponto + 1);
+        Rect r = new Rect();
+        no.getBoundsInScreen(r);
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < profundidade; i++) b.append("  ");
+        b.append(classe).append(" [").append(r.left).append(",")
+                .append(r.top).append(" ").append(r.width())
+                .append("x").append(r.height()).append("]");
+        if (no.isClickable()) b.append(" clicavel");
+        if (!no.isEnabled()) b.append(" desabilitado");
+        String id = no.getViewIdResourceName();
+        if (id != null && !id.isEmpty()) {
+            int barra = id.lastIndexOf('/');
+            b.append(" id=").append(barra >= 0
+                    ? id.substring(barra + 1) : id);
+        }
+        // Dump sem mascara (autorizacao expressa do Marcus para
+        // o depurador temporario; vale so para este log local).
+        String texto = no.getText() == null ? ""
+                : no.getText().toString().trim().replaceAll("\\s+", " ");
+        String desc = no.getContentDescription() == null ? ""
+                : no.getContentDescription().toString().trim()
+                        .replaceAll("\\s+", " ");
+        if (!texto.isEmpty()) {
+            b.append(" texto=\"").append(texto.replace("\"", "'"))
+                    .append("\"");
+            textosArvore.add(texto);
+        }
+        if (!desc.isEmpty() && !desc.equals(texto)) {
+            b.append(" desc=\"").append(desc.replace("\"", "'"))
+                    .append("\"");
+            textosArvore.add(desc);
+        }
+        return b.toString();
+    }
+
+    /** Guarda o dump no arquivo de log se a tela e nova
+     *  (assinatura diferente da ultima do mesmo pacote), com
+     *  rotacao: retencao 144h (v71 3x), maximo de snapshots e de tamanho.
+     *  Arquivo local apenas: nunca banco, nunca sincroniza. */
+    /** Retorna "gravado", "repetida" ou "erro". */
+    private String capturarDiagnostico(String pacote, List<String> linhas,
+                                     List<String> arvore,
+                                     List<String> textosArvore,
+                                     long quando, String origemRaiz) {
+        try {
+            java.util.TreeSet<String> assinatura = new java.util.TreeSet<>();
+            for (String t : textosArvore) {
+                assinatura.add(t.replaceAll("\\d", "#"));
+            }
+            String chave = String.join("|", assinatura);
+            String chaveJanelaDiag = pacote + "|" + origemRaiz;
+            if (chave.equals(ultimaAssinaturaDiag.get(chaveJanelaDiag))) {
+                return "repetida";
+            }
+            String fase = faseDaTela(linhas);
+            // v59 (dump 26/12: 33 andamento-fraco + 57 sem-fase
+            // em 100 telas): repeticao nao lota o depurador nem
+            // expulsa card/encerramento. Fraca/sem-fase/
+            // ignorada: no maximo 1 por minuto por pacote;
+            // oferta/aceita/andamento/encerrada/espera sempre.
+            // v61: andamento forte repetido tambem amostra
+            // 1/min (como na fila) — km/min descendo nao lota
+            // o depurador nem expulsa oferta/fim.
+            if (fase.equals("andamento")
+                    || fase.equals("andamento-fraco")
+                    || fase.equals("sem-fase")
+                    || fase.equals("ignorada")) {
+                String chaveAmostra = pacote + "|" + fase;
+                Long ultima = ultimaAmostraDiag.get(chaveAmostra);
+                if (ultima != null && quando - ultima < 60000) {
+                    contDiagRepetidas++;
+                    return "repetida";
+                }
+                ultimaAmostraDiag.put(chaveAmostra, quando);
+            }
+            // A assinatura diagnóstica é apenas cache de dedupe. IDs de
+            // raiz/janela transitórios não podem acumular indefinidamente.
+            if (ultimaAssinaturaDiag.size() >= 128
+                    && !ultimaAssinaturaDiag.containsKey(chaveJanelaDiag)) {
+                java.util.Iterator<String> assinaturasIt =
+                        ultimaAssinaturaDiag.keySet().iterator();
+                if (assinaturasIt.hasNext()) {
+                    assinaturasIt.next();
+                    assinaturasIt.remove();
+                }
+            }
+            ultimaAssinaturaDiag.put(chaveJanelaDiag, chave);
+            // v65: contador de oferta NAO mora mais aqui —
+            // depurador amostrado/repetido fazia fase oferta=8
+            // com cards vistos=1. Fonte unica e enfileirar
+            // (mesmo ponto do log com sufixo card).
+            String carimbo = new SimpleDateFormat(
+                    "dd/MM HH:mm:ss", Locale.getDefault())
+                    .format(new Date(quando));
+            // v70 marca d'agua: snapshot etiquetado com a
+            // versao da captura; snapshot antigo sem etiqueta
+            // e anterior a v70 (sem carimbo retroativo).
+            String bloco = "=== " + quando + " " + carimbo + " "
+                    + MarcaVersao.etiqueta(this) + " " + pacote
+                    + " [" + fase + "] (" + arvore.size() + " nos, "
+                    + origemRaiz + ") ===\n"
+                    + String.join("\n", arvore);
+            java.io.File arquivo = new java.io.File(
+                    getFilesDir(), ARQUIVO_LOG_DEPURADOR);
+            List<String> blocos = lerBlocosLog(arquivo);
+            blocos.add(bloco);
+            List<String> antesDaPoda = new ArrayList<>(blocos);
+            blocos = podarBlocosLog(blocos, quando);
+            // v71: truncamento nunca silencioso — conta os
+            // snapshots que a poda derrubou e o periodo deles.
+            {
+                java.util.Map<String, Integer> restantes =
+                        new java.util.HashMap<>();
+                for (String b : blocos) {
+                    restantes.merge(b, 1, Integer::sum);
+                }
+                int descartados = 0;
+                long inicioDesc = 0;
+                long fimDesc = 0;
+                for (String b : antesDaPoda) {
+                    Integer n = restantes.get(b);
+                    if (n != null && n > 0) {
+                        restantes.put(b, n - 1);
+                    } else {
+                        descartados++;
+                        long q = quandoDoBloco(b);
+                        if (q > 0 && (inicioDesc == 0
+                                || q < inicioDesc)) {
+                            inicioDesc = q;
+                        }
+                        if (q > fimDesc) fimDesc = q;
+                    }
+                }
+                CapacidadeDiagnostico
+                        .registrarSnapshotsDescartados(
+                                this, descartados,
+                                inicioDesc, fimDesc);
+            }
+            escreverBlocosLog(arquivo, blocos);
+            // v59: resumo de cobertura por fase — a proxima rua
+            // mostra de relance se oferta/aceite/fim entraram,
+            // sem abrir o dump. Repetidas colapsadas contam.
+            java.util.Map<String, Integer> porFase =
+                    new java.util.TreeMap<>();
+            for (String b : blocos) {
+                java.util.regex.Matcher mf = Pattern.compile(
+                        "\\[([a-z-]+)\\]").matcher(b);
+                if (mf.find()) {
+                    porFase.merge(mf.group(1), 1, Integer::sum);
+                }
+            }
+            StringBuilder cob = new StringBuilder()
+                    .append(blocos.size()).append("/" + DIAG_MAX_SNAPSHOTS + " telas");
+            for (java.util.Map.Entry<String, Integer> e
+                    : porFase.entrySet()) {
+                cob.append(", ").append(e.getKey()).append(' ')
+                        .append(e.getValue());
+            }
+            cob.append(", repetidas colapsadas ")
+                    .append(contDiagRepetidas);
+            getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit().putString(KEY_DIAG_COBERTURA,
+                            cob.toString()).apply();
+            return "gravado";
+        } catch (Throwable e) {
+            registrarErro(e);
+            registrarDescarte("erro-ao-gravar", pacote);
+            return "erro";
+        }
+    }
+
+    /** Blocos do log separados pelo cabecalho "=== <epochMs> ...". */
+    static List<String> lerBlocosLog(java.io.File arquivo)
+            throws java.io.IOException {
+        List<String> blocos = new ArrayList<>();
+        if (!arquivo.exists()) return blocos;
+        String conteudo = new String(java.nio.file.Files
+                .readAllBytes(arquivo.toPath()),
+                java.nio.charset.StandardCharsets.UTF_8);
+        for (String parte : conteudo.split("(?m)(?=^=== \\d+ )")) {
+            String bloco = parte.trim();
+            if (!bloco.isEmpty()) blocos.add(bloco);
+        }
+        return blocos;
+    }
+
+    static long quandoDoBloco(String bloco) {
+        try {
+            String[] partes = bloco.split("\\s+");
+            return Long.parseLong(partes[1]);
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    /** Rotacao: fora blocos com mais de 144h, no maximo
+     *  DIAG_MAX_SNAPSHOTS e DIAG_MAX_BYTES (os mais recentes). */
+    static List<String> podarBlocosLog(List<String> blocos, long agora) {
+        long corte = agora - DIAG_RETENCAO_MS;
+        List<String> recentes = new ArrayList<>();
+        for (String bloco : blocos) {
+            if (quandoDoBloco(bloco) >= corte) recentes.add(bloco);
+        }
+        // v39: rotacao preserva sinal forte — o teto de 100
+        // apagou o inicio do turno 24/12 (so sobrou overlay e
+        // Abastece). Evicta fraco/sem-fase/ignorada primeiro.
+        // v59: cota por fase fraca — mesmo abaixo do teto,
+        // repeticao nao ocupa o log inteiro.
+        // v71: cotas por fase tambem triplicadas.
+        recentes = podarCota(recentes, "[andamento]", 45);
+        recentes = podarCota(recentes, "[andamento-fraco]", 45);
+        recentes = podarCota(recentes, "[sem-fase]", 90);
+        recentes = podarCota(recentes, "[ignorada]", 15);
+        while (recentes.size() > DIAG_MAX_SNAPSHOTS) {
+            int idx = 0;
+            for (int i = 0; i < recentes.size(); i++) {
+                String b = recentes.get(i);
+                if (b.contains("[andamento]")
+                        || b.contains("[andamento-fraco]")
+                        || b.contains("[sem-fase]")
+                        || b.contains("[ignorada]")) {
+                    idx = i;
+                    break;
+                }
+            }
+            recentes.remove(idx);
+        }
+        int total = 0;
+        for (String bloco : recentes) total += bloco.length() + 2;
+        while (total > DIAG_MAX_BYTES && recentes.size() > 1) {
+            total -= recentes.remove(0).length() + 2;
+        }
+        return recentes;
+    }
+
+
+    /** Mantem no maximo {@code cota} blocos da fase (os mais
+     *  recentes); o resto sai, do mais antigo pro mais novo. */
+    static List<String> podarCota(List<String> blocos,
+            String marca, int cota) {
+        int total = 0;
+        for (String b : blocos) if (b.contains(marca)) total++;
+        if (total <= cota) return blocos;
+        List<String> saida = new ArrayList<>();
+        int remover = total - cota;
+        for (String b : blocos) {
+            if (remover > 0 && b.contains(marca)) {
+                remover--;
+                continue;
+            }
+            saida.add(b);
+        }
+        return saida;
+    }
+
+    static void escreverBlocosLog(java.io.File arquivo,
+                                  List<String> blocos)
+            throws java.io.IOException {
+        java.nio.file.Files.write(arquivo.toPath(),
+                String.join("\n\n", blocos)
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    /** v62: linha bruta da tela, so em memoria para
+     *  classificar/extrair. Nunca vai direto pra fila/log. */
+    private void adicionarBruta(CharSequence texto,
+            List<String> linhas) {
+        if (texto == null) return;
+        String linha = texto.toString().trim()
+                .replaceAll("\\s+", " ");
+        if (linha.isEmpty() || linha.length() > 500) return;
+        if (!linhas.contains(linha)) linhas.add(linha);
+    }
+
+    /** v62: trecho final "Bairro, Cidade - UF" de endereco
+     *  completo — extrai o util e descarta rua/numero. */
+    static String extrairLocalTrecho(String linha) {
+        java.util.regex.Matcher m = Pattern.compile(
+                "([^,;|]{2,60}),\\s*([^,;|]{2,60}) - ([A-Z]{2})\\b")
+                .matcher(linha);
+        String achado = null;
+        while (m.find()) {
+            String bairro = m.group(1).trim()
+                    .replaceAll("^.*[-•|]\\s*", "").trim();
+            String cidade = m.group(2).trim();
+            if (bairro.matches(".*\\d.*")
+                    || RE_RUA.matcher(bairro).find()
+                    || cidade.matches(".*\\d.*")) {
+                continue;
+            }
+            achado = bairro + ", " + cidade + " - " + m.group(3);
+        }
+        if (achado != null) return achado;
+        // v75 (Marcus 28/12): endereco completo e usado no
+        // processo e descartado em seguida. Card da 99 traz
+        // endereco sem UF ("Rua X, 123 - Centro, Campinas" ou
+        // "Rua X, 123, Centro, Campinas") e o bairro morria na
+        // mascara. So de linha com cara de endereco (rua e/ou
+        // numero) sai o trecho "Local: Bairro, Cidade" — o
+        // prefixo marca pro parser Dart que veio de endereco,
+        // nao de texto livre (anti-lixo da v20 preservado).
+        // Rua/numero nunca saem daqui.
+        boolean caraEndereco = RE_RUA.matcher(linha).find()
+                || linha.matches(".*\\d.*")
+                || linha.toLowerCase().contains("s/n");
+        if (!caraEndereco) return null;
+        java.util.regex.Matcher semUf = Pattern.compile(
+                "([^,;|]{2,40}),\\s*([^,;|]{2,40})$")
+                .matcher(linha.trim());
+        if (semUf.find()) {
+            String bairro = semUf.group(1).trim()
+                    .replaceAll("^.*[-•|]\\s*", "").trim();
+            String cidade = semUf.group(2).trim()
+                    .replaceAll("\\s*[-•|].*$", "").trim();
+            if (localPlausivel(bairro) && localPlausivel(cidade)) {
+                return "Local: " + bairro + ", " + cidade;
+            }
+        }
+        // So bairro apos o numero: "Rua X, 123 - Centro".
+        java.util.regex.Matcher soBairro = Pattern.compile(
+                "\\d\\s*-\\s*([^,;|]{2,40})$").matcher(linha.trim());
+        if (soBairro.find()) {
+            String bairro = soBairro.group(1).trim();
+            if (localPlausivel(bairro)) return "Local: " + bairro;
+        }
+        return null;
+    }
+
+    private static boolean localPlausivel(String trecho) {
+        if (trecho.isEmpty() || trecho.matches(".*\\d.*")) return false;
+        if (RE_RUA.matcher(trecho).find()) return false;
+        if (trecho.split("\\s+").length > 5) return false;
+        String l = trecho.toLowerCase();
+        return !l.contains("aceitar") && !l.contains("cancelar")
+                && !l.contains("corrida") && !l.contains("passageiro")
+                && !l.contains("min") && !l.contains("km");
+    }
+
+    /** v62 mascara de SAIDA: o que vai pra fila/log/registro
+     *  passa pelo filtro+mascara (adicionar) e ganha so o
+     *  trecho bairro/cidade/UF extraido do endereco bruto.
+     *  Nome/endereco completo morrem aqui, apos o uso. */
+    private List<String> linhasParaSaida(List<String> brutas) {
+        List<String> saida = new ArrayList<>();
+        boolean ocr = brutas.contains("Valor lido da tela");
+        if (ocr) saida.add("Valor lido da tela");
+        for (String l : brutas) {
+            if ("Valor lido da tela".equals(l)) continue;
+            adicionar(l, saida, ocr);
+            String local = extrairLocalTrecho(l);
+            if (local != null && !saida.contains(local)) {
+                saida.add(local);
+            }
+        }
+        return saida;
+    }
+
+    private void adicionar(CharSequence texto, List<String> linhas) {
+        adicionar(texto, linhas, false);
+    }
+
+    /** v59: no OCR, parcial monetario ("R$" solto, "18,50" sem
+     *  simbolo, "RS 18,50") nao pode cair no filtro de
+     *  interesse — era assim que o valor do card sumia antes
+     *  do parser. Privacidade igual: rua/nome continuam fora. */
+    /** v61: linha composta com valor/km/min ("R$ 37,08,
+     *  16.6 km Comfort", card real Uber 26/12 07:53) nao pode
+     *  cair no filtro anti-endereco: ", 16" casava com numero
+     *  de endereco e a oferta inteira virava sem-fase. Mesmo
+     *  padrao de furo ja mordeu em "hoje", banner e degradado:
+     *  filtro de privacidade nao decide sobre linha monetaria;
+     *  ele mascara o trecho pessoal e preserva o sinal. */
+    private static boolean linhaComSinalCorrida(String linha) {
+        return RE_VALOR.matcher(linha).find()
+                || RE_KM.matcher(linha).find()
+                || Pattern.compile("(?i)\\d+\\s*min\\b")
+                        .matcher(linha).find();
+    }
+
+    /** Remove trecho de rua/numero de linha composta,
+     *  preservando valor/km/min e categoria. Sem sinal, o
+     *  chamador descarta a linha inteira como antes. */
+    private static String sanitizarComposta(String linha) {
+        String saida = linha;
+        // Endereco antes do sinal: corta ate o sinal.
+        Matcher sinal = Pattern.compile(
+                "(?i)(r\\s*(?:\\$|§|s|5)\\s*\\d|\\d+(?:[.,]\\d+)?\\s*(?:km|min)\\b)")
+                .matcher(saida);
+        if (RE_RUA.matcher(saida).find() && sinal.find()
+                && sinal.start() > 0) {
+            saida = saida.substring(sinal.start()).trim();
+        }
+        // Endereco depois do sinal: corta a partir da rua.
+        Matcher rua = Pattern.compile(
+                "(?i)\\b(rua|avenida|av\\.|rodovia|estrada|alameda|travessa)\\b")
+                .matcher(saida);
+        if (rua.find() && rua.start() > 0
+                && linhaComSinalCorrida(saida.substring(0, rua.start()))) {
+            saida = saida.substring(0, rua.start())
+                    .replaceAll("[\\s,•|\\-]+$", "").trim();
+        }
+        // Rotulo com endereco ("Embarque: Rua X, 2 min"):
+        // fica so o sinal, sem rotulo nem endereco.
+        if (Pattern.compile(
+                "(?i)^(saida|embarque|destino|coleta|entrega)\\s*:")
+                .matcher(saida).find()) {
+            Matcher s2 = Pattern.compile(
+                    "(?i)(r\\s*(?:\\$|§|s|5)\\s*\\d.*|\\d+(?:[.,]\\d+)?\\s*(?:km|min)\\b.*)")
+                    .matcher(saida);
+            if (s2.find()) saida = s2.group(1).trim();
+        }
+        return saida;
+    }
+
+    private void adicionar(CharSequence texto, List<String> linhas,
+                           boolean ocr) {
+        if (texto == null) return;
+        String linha = texto.toString().trim().replaceAll("\\s+", " ");
+        if (linha.isEmpty()) return;
+        boolean sinalCorrida = linhaComSinalCorrida(linha);
+        if (linha.length() > 140) {
+            // v61 auditoria: no composto longo com valor/km
+            // nao some inteiro; janela em torno do sinal.
+            if (!sinalCorrida) return;
+            Matcher sinal = Pattern.compile(
+                    "(?i)(r\\s*(?:\\$|§|s|5)\\s*\\d|\\d+(?:[.,]\\d+)?\\s*(?:km|min)\\b)")
+                    .matcher(linha);
+            if (!sinal.find()) return;
+            int ini = Math.max(0, sinal.start() - 40);
+            int fim = Math.min(linha.length(), sinal.start() + 100);
+            linha = linha.substring(ini, fim).trim();
+            sinalCorrida = linhaComSinalCorrida(linha);
+        }
+        // v21 PRIVACIDADE: "Destino de <nome>" e afins sao
+        // mascarados AQUI, na origem — o nome nunca entra na
+        // fila, no log nem em qualquer exibicao. v61: tambem
+        // "Encontro com <nome>" (Uber); sufixo com km/min/R$
+        // sobrevive a mascara.
+        linha = linha.replaceAll(
+                "(?i)^(destino|embarque|coleta|entrega)\\s+de\\s+"
+                + ".+?(?=\\s*[•|]\\s*(?:\\d|R\\$)|$)",
+                "$1 de [nome]");
+        linha = linha.replaceAll(
+                "(?i)^(encontro)\\s+com\\s+"
+                + ".+?(?=\\s*[•|]\\s*(?:\\d|R\\$)|$)",
+                "$1 com [nome]");
+        linha = linha.replaceAll(
+                "(?i)(compartilhad[oa] com)\\s+.+?(?=\\s*[•|]\\s*(?:\\d|R\\$)|$)",
+                "$1 [nome]");
+        linha = linha.replaceAll(
+                "(?i)^passageiro\\s*:\\s*.+?(?=\\s*[•|]\\s*(?:\\d|R\\$)|$)",
+                "Passageiro: [nome]");
+        sinalCorrida = linhaComSinalCorrida(linha);
+        // Privacidade: endereco completo e nome nunca sao gravados.
+        // v28: abreviacao (R./Rod.), rotulo de saida com endereco e
+        // padrao "rua, bairro, cidade" (2+ virgulas) tambem caem;
+        // so "Bairro, Cidade - UF" validado fica.
+        // v61: linha com R$/km/min e isenta da queda — o trecho
+        // de endereco e sanitizado e o sinal fica.
+        boolean localValidado = linha.matches("^[^,]+,\\s*[^,]+ - [A-Z]{2}$");
+        long virgulas = linha.chars().filter(c -> c == ',').count();
+        String ln = norm(linha);
+        // v68 (feedback 16:39): endereco OCR "<logradouro>,
+        // s/n - <bairro>" escapava da mascara — sem prefixo
+        // de rua e "parada" no nome casava palavra de
+        // interesse. s/n apos virgula e endereco.
+        boolean pareceEndereco = RE_RUA.matcher(linha).find()
+                || RE_NUMERO_ENDERECO.matcher(linha).find()
+                || Pattern.compile("(?i),\\s*s/n\\b")
+                        .matcher(linha).find()
+                || (virgulas >= 2 && !ln.contains("r$")
+                        && !ln.contains("km") && !ln.contains("min"));
+        if (!localValidado && pareceEndereco) {
+            if (!sinalCorrida) return;
+            linha = sanitizarComposta(linha);
+            if (linha.isEmpty() || !linhaComSinalCorrida(linha)) return;
+            // Sanitizada ainda com rua/numero solto nao entra:
+            // privacidade vence sinal parcial.
+            if (RE_RUA.matcher(linha).find()
+                    || Pattern.compile(",\\s+\\d{1,6}\\s*$")
+                            .matcher(linha).find()) return;
+            localValidado = linha.matches("^[^,]+,\\s*[^,]+ - [A-Z]{2}$");
+        }
+        if (!RE_INTERESSE.matcher(linha).find()) {
+            boolean parcialMonetario = ocr
+                    && (RE_SIMBOLO_SOLTO.matcher(linha).matches()
+                        || RE_DECIMAL_SOLTO.matcher(linha).matches());
+            boolean possivelLocal = localValidado;
+            if (!possivelLocal && !parcialMonetario) return;
+        }
+        if (RE_NOME.matcher(linha).matches()
+                && !RE_INTERESSE.matcher(linha).find()) return;
+        if (!linhas.contains(linha)) linhas.add(linha);
+    }
+
+    private static String norm(String s) {
+        return s.toLowerCase(Locale.getDefault())
+                .replaceAll("[áàâã]", "a").replaceAll("[éê]", "e")
+                .replaceAll("[í]", "i").replaceAll("[óôõ]", "o")
+                .replaceAll("[ú]", "u").replace("ç", "c").trim();
+    }
+
+    private static boolean contem(List<String> linhasNorm, String[] chaves) {
+        for (String l : linhasNorm) {
+            for (String c : chaves) if (l.contains(c)) return true;
+        }
+        return false;
+    }
+
+    private static final Pattern RE_MIN =
+            Pattern.compile("(?i)\\d+\\s*min\\b");
+    private static final Pattern RE_MIN_KM = Pattern.compile(
+            "(?i)(\\d+\\s*min\\b.*\\d+(?:[.,]\\d+)?\\s*km\\b"
+            + "|\\d+(?:[.,]\\d+)?\\s*km\\b.*\\d+\\s*min\\b)");
+
+    static boolean temAceitar(List<String> linhas) {
+        // v60 (dump 26/12 06:47): "Aceitar dinheiro" e
+        // interruptor da tela de preferencias/filtros da Uber,
+        // nao botao de aceite — virava oferta exclusiva e o
+        // OCR pescava valor que nao era card. Botao e
+        // "Aceitar" seco ou aceitar viagem/corrida/solicitacao.
+        for (String l : linhas) {
+            String n = norm(l);
+            if (n.equals("aceitar")
+                    || n.startsWith("aceitar viagem")
+                    || n.startsWith("aceitar corrida")
+                    || n.startsWith("aceitar solicitacao")
+                    // v61: botao da reserva "Aceitar • R$ X".
+                    || n.matches("^aceitar\\s*[•|\\-]\\s*r\\$.*")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** v56: sinal de card alem do botao — valor, "N min (M km)",
+     *  R$/km ou categoria. Espelho do Dart (ehCard). */
+    static boolean sinalDeCard(List<String> linhas) {
+        if (maiorValor(linhas) > 0) return true;
+        boolean temMin = false, temKm = false;
+        for (String l : linhas) {
+            String n = norm(l);
+            if ((n.contains("/km") || n.contains("por km"))
+                    && n.contains("r$")) return true;
+            if (RE_MIN_KM.matcher(l).find()) return true;
+            if (RE_MIN.matcher(l).find()) temMin = true;
+            if (RE_KM.matcher(l).find()) temKm = true;
+        }
+        if (temMin && temKm) return true;
+        return !categoriaDaTela(linhas).isEmpty();
+    }
+
+    /** v62 mapa de cards (oficial 99): exclusiva 99 NAO tem
+     *  botao Aceitar — tocar no cartao aceita, recusar e o X.
+     *  Sinal sem botao: valor + "por km" + tempo/km colado
+     *  ("5Min (2,5km)"). Aceite confirma na fase seguinte. */
+    static boolean temMinKm(List<String> linhas) {
+        boolean min = false, km = false;
+        for (String l : linhas) {
+            if (RE_MIN_KM.matcher(l).find()) return true;
+            if (RE_MIN.matcher(l).find()) min = true;
+            if (RE_KM.matcher(l).find()) km = true;
+        }
+        return min && km;
+    }
+
+    static boolean card99SemBotao(List<String> linhas) {
+        if (maiorValor(linhas) <= 0) return false;
+        boolean porKm = false;
+        int padroes = 0;
+        for (String l : linhas) {
+            String n = norm(l);
+            if (n.contains("por km") && n.contains("r$")) {
+                porKm = true;
+            }
+            java.util.regex.Matcher m = RE_MIN_KM.matcher(l);
+            while (m.find()) padroes++;
+        }
+        return porKm && (padroes >= 1);
+    }
+
+    /** v66: discriminador de card sem botao — selo
+     *  Exclusivo/Radar, R$/km, padrao colado "N min (M km)",
+     *  agendada/lista. Espelho do Dart. */
+    static boolean discriminadorCard(List<String> linhas) {
+        for (String l : linhas) {
+            String n = norm(l);
+            if ((n.contains("/km") || n.contains("por km"))
+                    && n.contains("r$")) return true;
+            if (RE_MIN_KM.matcher(l).find()) return true;
+            if (n.contains("exclusivo")
+                    || n.contains("radar de viagens")
+                    || n.contains("opcoes de corridas")
+                    || n.contains("toque para selecionar")
+                    || n.contains("lista de corridas sem texto")
+                    || n.contains("valor lido da tela")
+                    || n.contains("nova solicitacao")
+                    || n.contains("solicitacao de corrida")
+                    || n.contains("viagem encontrada")
+                    || n.contains("corrida encontrada")
+                    || n.contains("solicitacao de agendamento")
+                    || n.contains("solicitacao de reserva")
+                    || n.contains("corridas agendadas")
+                    || n.contains("fique online ate")
+                    || n.contains("uber reserve")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** v66: valor da secao ultima viagem/voce ganhou — o
+     *  primeiro R$ DEPOIS do rotulo, nunca o total do dia que
+     *  vem antes dele na tela (R$ 82,23 total x R$ 28,95
+     *  ultima viagem, feedback 13:58). Espelho do Dart. */
+    static double valorSecaoUltimaViagem(List<String> linhas) {
+        boolean secao = false;
+        for (String l : linhas) {
+            String n = norm(l);
+            if (n.contains("ultima viagem")
+                    || n.contains("ultima corrida")
+                    || n.contains("voce ganhou")
+                    || n.contains("ganhos da viagem")
+                    || n.contains("ganhos da corrida")
+                    || n.contains("total da viagem")) {
+                secao = true;
+            } else if (n.contains("ganhos do dia")
+                    || n.contains("total do dia")
+                    || n.contains("ganhos de hoje")
+                    || n.contains("total de hoje")
+                    || n.contains("atualizando ganhos")
+                    || n.contains("viagens concluidas")) {
+                secao = false;
+            }
+            if (!secao) continue;
+            java.util.regex.Matcher m = RE_VALOR.matcher(l);
+            while (m.find()) {
+                String depois = l.substring(m.end())
+                        .trim().toLowerCase();
+                if (depois.startsWith("/km")
+                        || depois.startsWith("por km")
+                        || depois.startsWith("/min")
+                        || depois.startsWith("por min")
+                        || depois.startsWith("/hora")) continue;
+                double v = parseValor(m.group(1));
+                if (v > 0 && v <= 2000) return v;
+            }
+        }
+        return 0;
+    }
+
+    /** v56: exclusiva (Aceitar) x radar (Uber Selecionar —
+     *  selecionar nao e aceitar) x lista (99 Escolher/opcoes). */
+    static String tipoOferta(List<String> linhas) {
+        List<String> n = new ArrayList<>();
+        for (String l : linhas) n.add(norm(l));
+        // v61: agendada e tipo proprio, separado de
+        // exclusiva/radar/lista.
+        for (String l : n) {
+            if (l.contains("solicitacao de agendamento")
+                    || l.contains("nova solicitacao de agendamento")
+                    || l.contains("solicitacao de reserva")
+                    || l.contains("corridas agendadas")
+                    || l.contains("corrida agendada")
+                    || l.contains("fique online ate")
+                    || l.contains("uber reserve")
+                    || l.matches("^aceitar\\s*[•|\\-]\\s*r\\$.*")) {
+                return "agendada";
+            }
+        }
+        for (String l : n) {
+            if (l.contains("card uber sem texto exposto")) {
+                return "estrutural";
+            }
+        }
+        for (String l : n) {
+            if (l.equals("selecionar")
+                    || l.contains("radar de viagens")) {
+                return "radar";
+            }
+        }
+        for (String l : n) {
+            if (l.equals("escolher") || l.startsWith("escolher ")
+                    || l.contains("opcoes de corridas")
+                    || l.contains("toque para selecionar")
+                    || l.contains("lista de corridas sem texto")) {
+                return "lista";
+            }
+        }
+        return "exclusiva";
+    }
+
+    /** v56 assinatura estavel da aparicao: contagem regressiva
+     *  ("0:12", "12 s", numero solto) nao muda a assinatura —
+     *  mesmo card nao recaptura; card novo (valor/km/destino
+     *  diferentes) muda e captura. */
+    static String assinaturaCard(String pacote, List<String> linhas) {
+        return assinaturaCard(pacote, linhas, null);
+    }
+
+    /** v61: lista 99 tem linhas identicas entre aparicoes
+     *  (so o marcador estrutural) — bounds da janela entram
+     *  na assinatura quando conhecidos. */
+    static String assinaturaCard(String pacote, List<String> linhas,
+                                 Rect bounds) {
+        StringBuilder b = new StringBuilder(pacote);
+        if (bounds != null) {
+            b.append("|b=").append(bounds.left).append(',')
+                    .append(bounds.top).append(',')
+                    .append(bounds.width()).append('x')
+                    .append(bounds.height());
+        }
+        for (String l : linhas) {
+            // v62 mapa de cards: contagem regressiva (barra
+            // amarela 99 / preenchimento do botao Uber) muda
+            // a foto a cada instante — fora da assinatura.
+            String n = norm(l)
+                    .replaceAll("\\b\\d{1,2}:\\d{2}\\b", "")
+                    .replaceAll("\\b\\d+\\s*(s|seg|segundos)\\b", "")
+                    .replaceAll("\\b(expira|restam?|faltam?)\\s*(em\\s*)?\\d*\\b", "")
+                    .trim();
+            if (n.isEmpty() || n.matches("\\d+")) continue;
+            b.append('|').append(n);
+        }
+        // v62: assinatura e hash — texto bruto (nome/
+        // endereco) nao fica retido em campo do servico.
+        return Integer.toHexString(b.toString().hashCode())
+                + "-" + b.length();
+    }
+
+    /** "oferta"|"aceita"|"andamento"|"encerrada"|"sem-fase"|"ignorada". */
+    static String faseDaTela(List<String> linhas) {
+        List<String> n = new ArrayList<>();
+        for (String l : linhas) n.add(norm(l));
+        boolean aceitar = false, recusar = false, selecionar = false;
+        for (String l : n) {
+            if (l.equals("aceitar")
+                    || l.startsWith("aceitar viagem")
+                    || l.startsWith("aceitar corrida")
+                    || l.startsWith("aceitar solicitacao")
+                    || l.matches("^aceitar\\s*[•|\\-]\\s*r\\$.*")) {
+                aceitar = true;
+            }
+            if (l.equals("recusar") || l.startsWith("recusar ")) recusar = true;
+            // Radar de Viagens ("Selecionar") e lista 99
+            // ("Escolher"): primeiro card, nao aceite.
+            if (l.equals("selecionar") || l.equals("escolher")
+                    || l.startsWith("escolher ")) selecionar = true;
+        }
+        // v28: retorno a espera (menu 99 real) fecha corrida aberta
+        // no parser Dart; aqui so entra na fila, sem aviso visual.
+        if (contem(n, new String[]{"preferencias de solicitacoes"})
+                && contem(n, new String[]{"definir meu destino"})
+                && contem(n, new String[]{"status da solicitacao"})) {
+            return "espera";
+        }
+        // v55 (rua 25/12 20:00): "Ultima viagem R$ X" na tela
+        // inicial vem junto do carrossel "Tendencias de ganhos"
+        // — encerramento forte vence a tela ignorada, senao o
+        // valor real da ultima corrida nunca entra na fila.
+        if (contem(n, new String[]{"ultima viagem", "ultima corrida",
+                "voce ganhou", "como foi a viagem"})) {
+            return "encerrada";
+        }
+        // v68 (feedback 16:39, campanha 99): tela "Ganho
+        // Garantido" traz "Detalhes da corrida" + valores das
+        // fases e virava encerrada. Campanha nao e fase.
+        if (contem(n, new String[]{"ganho garantido",
+                "proxima fase", "taxa de finalizacao"})) {
+            return "ignorada";
+        }
+        if (contem(n, TELA_IGNORADA)) return "ignorada";
+        // v62 tela inteira bruta: preferencias/filtros com
+        // interruptor "Aceitar dinheiro" nao e oferta.
+        if (contem(n, new String[]{"filtros de viagem"})
+                || (contem(n, new String[]{"preferencias"})
+                        && contem(n, new String[]{
+                                "aceitar dinheiro"}))) {
+            return "sem-fase";
+        }
+        // v66 (feedback 26/12 13:58): embarque/andamento Uber
+        // mostra TOTAL DO DIA no topo + min/km de navegacao —
+        // "Encontro com <nome>", "Aguardando o usuario",
+        // "Destino de <nome>", "Solicitacoes pausadas" viravam
+        // oferta exclusiva com o total como valor. Sem botao
+        // Aceitar, essas telas sao aceite/andamento, nunca
+        // oferta. ("encontro com [nome]" literal nao casava o
+        // nome real; prefixo casa.)
+        if (!aceitar && !selecionar) {
+            for (String l : n) {
+                if (l.startsWith("encontro com ")
+                        || l.contains("aguardando o usuario")
+                        || l.contains("aguardando usuario")
+                        || l.contains("solicitacoes pausadas")
+                        || l.contains(
+                                "interromper novas solicitacoes")) {
+                    return "aceita";
+                }
+                if (l.startsWith("destino de ")) {
+                    return "andamento";
+                }
+            }
+        }
+        // v56: card azul Uber / card individual 99 so tem
+        // "Aceitar" (recusa e o X). Aceitar + sinal de card ja
+        // e oferta; card sozinho nunca vira corrida (parser
+        // Dart so confirma no aceite).
+        if ((aceitar && recusar)
+                || (aceitar && sinalDeCard(linhas))
+                // v62 arquitetura (Marcus 09:29): escrever
+                // tudo que a arvore expoe, sem portao de
+                // fase — candidato guardado; aceite extrai o
+                // util. v66: sem botao exige discriminador de
+                // card (selo/R$/km/padrao colado/agendada);
+                // valor+min+km soltos sao total do dia +
+                // navegacao.
+                || (maiorValor(linhas) > 0 && sinalDeCard(linhas)
+                        && temMinKm(linhas)
+                        && discriminadorCard(linhas)
+                        && !contem(n, FASE_ACEITA)
+                        && !contem(n, FASE_ANDAMENTO)
+                        && !contem(n, FASE_ENCERRADA))
+                // v62: 99 exclusiva sem botao (toque no cartao).
+                || card99SemBotao(linhas)
+                || selecionar
+                || contem(n, new String[]{"nova solicitacao",
+                        "solicitacao de corrida",
+                        "viagem encontrada", "corrida encontrada",
+                        "radar de viagens",
+                        // v42: lista real da 99.
+                        "opcoes de corridas",
+                        "toque para selecionar",
+                        // v43: container Flutter sem texto.
+                        "lista de corridas sem texto",
+                        "card uber sem texto exposto",
+                        // v44: card lido por captura + OCR.
+                        "valor lido da tela",
+                        // v61/v62: card agendado (reserva/aba
+                        // 99/notificacao real 08:31).
+                        "solicitacao de agendamento",
+                        "nova solicitacao de agendamento",
+                        "solicitacao de reserva",
+                        "corridas agendadas",
+                        "fique online ate",
+                        "uber reserve"})) {
+            return "oferta";
+        }
+        if (contem(n, FASE_ENCERRADA)) return "encerrada";
+        if (contem(n, FASE_ANDAMENTO)) return "andamento";
+        for (String l : n) {
+            if (l.startsWith("destino de ")) return "andamento";
+        }
+        for (String l : n) {
+            if (l.equals("finalizar") || l.equals("encerrar")) {
+                return "andamento";
+            }
+        }
+        if (contem(n, FASE_ACEITA)) return "aceita";
+        // v27: sinal fraco de corrida ativa (km/h, aviso de
+        // gravacao). Entra na fila e o parser Dart decide: so
+        // atualiza registro aberto, nunca cria sozinho. Sem
+        // aviso visual proprio.
+        if (contem(n, new String[]{"km/h", "a gravacao inicia",
+                "pode gravar por seguranca",
+                "gravacao por seguranca"})) {
+            return "andamento-fraco";
+        }
+        // v43: "Cheguei" e embarque da corrida ja aceita, nao
+        // aceite novo — fase propria no log/fila.
+        for (String l : n) {
+            if (l.equals("cheguei") || l.startsWith("cheguei ")
+                    || l.contains("embarcando passageiro")
+                    || l.startsWith("encontro com ")
+                    || l.contains("chegue antes de")) {
+                return "embarque";
+            }
+        }
+        for (String l : n) {
+            if (l.equals("iniciar")
+                    || l.startsWith("iniciar uber")
+                    || l.startsWith("iniciar comfort")
+                    || l.startsWith("iniciar 99")) {
+                return "aceita";
+            }
+        }
+        return "sem-fase";
+    }
+
+    private static double maiorValor(List<String> linhas) {
+        double maior = 0;
+        for (String l : linhas) {
+            String n = norm(l);
+            if (n.contains("taxa") || n.contains("desconto")
+                    || n.contains("pedagio") || n.contains("saldo")
+                    || n.contains("meta") || n.contains("semana")
+                    || n.contains("bonus") || n.contains("tendencia")
+                    || n.contains("promocao")
+                    // v60: banner "R$ 96 garantidos" da campanha
+                    // 99 nao e valor de corrida; "hoje" solto
+                    // saiu — "R$ 13,39 Hoje as 6:53" (Ultima
+                    // viagem) caia inteiro no filtro.
+                    || n.contains("garantid")
+                    || n.contains("campanha")
+                    || n.contains("banner")
+                    || n.contains("ganhos de hoje")
+                    || n.contains("total de hoje")
+                    || n.contains("ganhos hoje")
+                    // v27: promocao/demanda nao e valor de corrida.
+                    || n.contains("ganhe") || n.contains("conclua")
+                    || n.contains("a mais") || n.contains("dinamico")
+                    // v56: R$/km do card e taxa/tarifa nao sao o
+                    // valor — sem isto, card so com R$/km na
+                    // arvore parecia "com valor" e o OCR nao
+                    // disparava.
+                    || n.contains("taxa99")
+                    || n.contains("tarifa base")
+                    // v82 (28/12 16:40/16:55, 2 Uber sem valor
+                    // com km/tempo): alinhar com o parser Dart
+                    // — "ganhos do dia/total do dia/ultima
+                    // viagem" na arvore faziam maiorValor>0,
+                    // o OCR nao disparava ("valor-na-arvore")
+                    // e o parser descartava esse R$: sobrava
+                    // km/tempo sem valor. R$ que o parser nao
+                    // aceita como valor do card nao pode
+                    // bloquear a foto.
+                    || n.contains("ganhos do dia")
+                    || n.contains("total do dia")
+                    || n.contains("seus ganhos")
+                    || n.contains("atualizando ganhos")
+                    || n.contains("viagens concluidas")
+                    || n.contains("ultima viagem")
+                    || n.contains("ultima corrida")
+                    || n.contains("voce ganhou")
+                    || n.contains("dinheiro recebido")
+                    || n.contains("pago pelo passageiro")
+                    || n.contains("pago por esta corrida")
+                    || n.contains("metodo de pagamento")
+                    || n.contains("deslocamento")
+                    || n.contains("dinamica incl")
+                    || n.contains("semanal")
+                    || n.contains("indicacao")
+                    || n.contains("adicional de")
+                    || n.contains("pico de ganhos")) {
+                continue;
+            }
+            Matcher m = RE_VALOR.matcher(l);
+            while (m.find()) {
+                // "+R$ 2" e bonus/tendencia, nao valor de corrida.
+                if (m.start() > 0 && l.charAt(m.start() - 1) == '+') {
+                    continue;
+                }
+                // v62 mapa de cards: R$/km ("R$4,28/km aprox."
+                // Uber, "R$2,20 por km" 99) exclui so este
+                // numero — a linha pode trazer o valor junto.
+                String depois = norm(l.substring(m.end())).trim();
+                // v67: taxa R$/min (Ganhos de R$0,69/min) nao
+                // e valor de corrida.
+                if (depois.startsWith("/km")
+                        || depois.startsWith("por km")
+                        || depois.startsWith("/min")
+                        || depois.startsWith("por min")
+                        || depois.startsWith("/hora")) {
+                    continue;
+                }
+                double v = parseValor(m.group(1));
+                if (v > 0 && v <= 2000 && v > maior) maior = v;
+            }
+        }
+        return maior;
+    }
+
+
+    /** v59: "1.234,56" | "18,50" | "18.50" (ponto decimal do
+     *  OCR) | "18" -> double; 0 se nao parsear. */
+    static double parseValor(String bruto) {
+        try {
+            String t = bruto.trim();
+            if (t.contains(",")) {
+                t = t.replace(".", "").replace(",", ".");
+            }
+            return Double.parseDouble(t);
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private static double maiorKm(List<String> linhas) {
+        double maior = 0;
+        for (String l : linhas) {
+            Matcher m = RE_KM.matcher(l);
+            while (m.find()) {
+                // v27: "32 km/h" e velocidade, nao distancia.
+                if (l.substring(m.end()).startsWith("/h")) continue;
+                try {
+                    double v = Double.parseDouble(
+                            m.group(1).replace(",", "."));
+                    if (v > 0 && v <= 500 && v > maior) maior = v;
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        return maior;
+    }
+
+    private static String categoriaDaTela(List<String> linhas) {
+        for (String l : linhas) {
+            String n = norm(l);
+            if (n.contains("99plus") || n.contains("99 plus")) return "99Plus";
+            if (n.contains("99pop") || n.contains("99 pop")) return "99Pop";
+            if (n.contains("comfort")) return "Comfort";
+            if (n.contains("uberx") || n.contains("uber x")) return "UberX";
+            if (n.contains("black")) return "Black";
+            if (n.contains("entrega")) return "Entrega";
+        }
+        return "";
+    }
+
+    private static String brl(double v) {
+        return String.format(Locale.forLanguageTag("pt-BR"),
+                "R$ %.2f", v).replace(".", ",");
+    }
+
+    private final java.util.Map<String, Long> ultimoEnfileirado =
+            new java.util.HashMap<>();
+
+    // v42: fila lida/escrita sob a mesma trava do drenar
+    // atomico (LeituraCorridaChannel) — evento nao some entre
+    // drenar e limpar.
+    static final Object TRAVA_FILA = new Object();
+
+    private void enfileirar(String pacote, List<String> linhas, long quando) {
+        synchronized (TRAVA_FILA) {
+            enfileirarInterno(pacote, linhas, quando);
+        }
+    }
+
+    private int prioridadeEventoFila(JSONObject evento) {
+        JSONArray textos = evento.optJSONArray("textos");
+        List<String> linhas = new ArrayList<>();
+        if (textos != null) {
+            for (int i = 0; i < textos.length(); i++) {
+                String texto = textos.optString(i, "");
+                if (!texto.isEmpty()) linhas.add(texto);
+            }
+        }
+        String fase = faseDaTela(linhas);
+        if ("andamento".equals(fase)) return 1;
+        if ("oferta".equals(fase) || "aceita".equals(fase)
+                || "embarque".equals(fase) || "encerrada".equals(fase)
+                || "espera".equals(fase)) return 2;
+        return 0;
+    }
+
+    private void enfileirarInterno(String pacote, List<String> linhas,
+                                   long quando) {
+        // v39: varias janelas x eventos repetidos nao podem
+        // inundar a fila (300) e expulsar o aceite antes de o
+        // app abrir. Mesma tela/fase em 8s entra uma vez.
+        // v60 cronometro (Marcus 26/12 07:18): andamento e so
+        // confirmacao — na fila entra no maximo 1 por minuto
+        // por app. Oferta/aceite/embarque/encerrada sempre
+        // entram (janelas do embarque e dos ~7 min finais,
+        // quando a oferta encadeada aparece). O servico de
+        // acessibilidade nao "dorme" de verdade: eventos
+        // continuam chegando e a arvore e coletada; a economia
+        // real e fila/parser/log/notificacao, nao a coleta.
+        String faseAtual = faseDaTela(linhas);
+        // v72 (item B): aceite/fase forte entre capturas marca
+        // aparicao nova — proximo card fotografa mesmo com
+        // assinatura igual (lista 99 sem texto).
+        if ("aceita".equals(faseAtual) || "andamento".equals(faseAtual)
+                || "encerrada".equals(faseAtual)
+                || "espera".equals(faseAtual)) {
+            faseForteDesdeCaptura = true;
+        }
+        // v75 (Marcus 28/12): snapshot do card ao enfileirar a
+        // oferta — o aviso de aceite usa valor/km DO CARD, sem
+        // trabalho duplicado e sem ler valor da tela do aceite
+        // (que normalmente nao mostra valor). So oferta
+        // exclusiva: radar/lista nao sao aceite e o card da
+        // lista pode nao ser o escolhido; agendada e compromisso
+        // futuro. Sem PII: valor, km, categoria, quandoMs, app.
+        // OCR atrasado tambem passa aqui (quando = hora do card)
+        // e pode corrigir um aviso ja postado sem valor.
+        if ("oferta".equals(faseAtual)
+                && "exclusiva".equals(tipoOferta(linhas))) {
+            salvarSnapshotCard(pacote, linhas, quando);
+        }
+        // v65 fonte unica de verdade: conta a oferta onde o
+        // log registra o card (aqui), por tipo, 1x por
+        // aparicao. Arvore sem valor -> OCR com valor da
+        // mesma aparicao (mesmo pacote/tipo em 10 s) nao
+        // conta duas vezes; valor diferente conta de novo.
+        if ("oferta".equals(faseAtual)) {
+            String tipoContado = tipoOferta(linhas);
+            double valorContado = maiorValor(linhas);
+            String assinaturaContada = assinaturaCard(pacote, linhas);
+            boolean mesmaAparicao =
+                    assinaturaContada.equals(ultimaAssinaturaContada)
+                    || (pacote.equals(ultimoPacoteContado)
+                            && tipoContado.equals(ultimoTipoContado)
+                            && quando - ultimaContagemOfertaMs
+                                    < SILENCIO_NOVA_APARICAO_MS
+                            && (ultimoValorContado <= 0
+                                    || valorContado <= 0
+                                    || Math.abs(ultimoValorContado
+                                            - valorContado) < 0.01));
+            if (!mesmaAparicao) {
+                carregarContadores();
+                contOfertaVista++;
+                if ("agendada".equals(tipoContado)) {
+                    contOfertaAgendada++;
+                } else if ("radar".equals(tipoContado)) {
+                    contOfertaRadar++;
+                } else if ("lista".equals(tipoContado)) {
+                    contOfertaLista++;
+                } else if ("estrutural".equals(tipoContado)) {
+                    // Candidato estrutural não confirmado: conta
+                    // como vista, sem inflar exclusiva.
+                } else {
+                    contOfertaExclusiva++;
+                }
+                if (valorContado > 0
+                        && !linhas.contains("Valor lido da tela")) {
+                    contOfertaArvore++;
+                }
+                ultimaAssinaturaContada = assinaturaContada;
+                ultimoTipoContado = tipoContado;
+                ultimoPacoteContado = pacote;
+                ultimoValorContado = valorContado;
+                ultimaContagemOfertaMs = quando;
+                flushContadores(true);
+            } else if (valorContado > 0) {
+                ultimoValorContado = valorContado;
+            }
+        }
+        // v62 arquitetura: escrita continua sem portao de
+        // fase — sem-fase/ignorada tambem sao escritas
+        // (saida mascarada), amostradas 1/min por app pra
+        // continuar leve; parser decide e descarta.
+        String chaveAmostraPendente = null;
+        if ("andamento".equals(faseAtual)
+                || "andamento-fraco".equals(faseAtual)
+                || "sem-fase".equals(faseAtual)
+                || "ignorada".equals(faseAtual)) {
+            chaveAmostraPendente = pacote + "|" + faseAtual;
+            Long ultimo = ultimoAndamentoFilaMs.get(chaveAmostraPendente);
+            if (ultimo != null && quando - ultimo < 60000) return;
+        }
+        // v62: classificacao/extracao acima usaram a tela
+        // bruta; daqui pra frente (fila/log/aviso) so saida
+        // mascarada — sensivel descartado apos o uso.
+        List<String> saida = linhasParaSaida(linhas);
+        String chaveDedupe = pacote + "|" + faseAtual + "|"
+                + saida.hashCode();
+        Long ultimo = ultimoEnfileirado.get(chaveDedupe);
+        if (ultimo != null && quando - ultimo < 8000) {
+            // v61: desfecho da encerrada-forte no log mascarado
+            // (so app/valor) — dedupe nao some em silencio.
+            if ("encerrada".equals(faseAtual)
+                    && valorSecaoUltimaViagem(linhas) > 0) {
+                registrarLogMascarado("encerrada-forte ("
+                        + appCurto(pacote) + ") "
+                        + brl(valorSecaoUltimaViagem(linhas))
+                        + ": dedupe-8s, ja enfileirada");
+            }
+            return;
+        }
+        // A deduplicação só precisa reter chaves durante a janela de 8 s.
+        // Sem poda, cada tela inédita acrescentava uma entrada permanente
+        // ao serviço, mesmo depois de a chave deixar de ter utilidade.
+        java.util.Iterator<java.util.Map.Entry<String, Long>> it =
+                ultimoEnfileirado.entrySet().iterator();
+        while (it.hasNext()) {
+            if (quando - it.next().getValue() >= 8000) it.remove();
+        }
+        if (ultimoEnfileirado.size() >= 512) {
+            String maisAntiga = null;
+            long menorTimestamp = Long.MAX_VALUE;
+            for (java.util.Map.Entry<String, Long> entrada
+                    : ultimoEnfileirado.entrySet()) {
+                if (entrada.getValue() < menorTimestamp) {
+                    menorTimestamp = entrada.getValue();
+                    maisAntiga = entrada.getKey();
+                }
+            }
+            if (maisAntiga != null) ultimoEnfileirado.remove(maisAntiga);
+        }
+        SharedPreferences prefs =
+                getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String sufixoEncerradaForte = "";
+        try {
+            String fase = faseDaTela(linhas);
+            JSONArray fila = new JSONArray(
+                    prefs.getString(KEY_FILA, "[]"));
+            // v40: o primeiro card (oferta) entra na fila como
+            // pendente — valor/km/tempo/destino vem dele; so o
+            // aceite/fase seguinte confirma corrida no parser
+            // Dart, card recusado/expirado e descartado la.
+            // v62: escrita continua; parser Dart guarda
+            // candidato e descarta o que nao for aceito.
+            if (true) { // v62: sem portao de fase na escrita
+                JSONObject evento = new JSONObject();
+                // ID estavel durante a vida do evento na fila:
+                // timestamp/pacote/textos nao distinguem duas
+                // ocorrencias identicas recebidas em paralelo.
+                evento.put("id", java.util.UUID.randomUUID().toString());
+                evento.put("quando", quando);
+                evento.put("pacote", pacote);
+                evento.put("textos", new JSONArray(saida));
+                fila.put(evento);
+                if ("encerrada".equals(fase)
+                        && valorSecaoUltimaViagem(linhas) > 0) {
+                    // Gravado junto com a fila abaixo via log:
+                    // marca no resumo mascarado o desfecho.
+                    // v66: valor da secao, nao o total do dia.
+                    sufixoEncerradaForte = " || encerrada-forte "
+                            + brl(valorSecaoUltimaViagem(linhas))
+                            + " enfileirada";
+                }
+                // Fila limitada: guarda os 300 eventos mais recentes.
+                // Descarte por capacidade precisa ficar visivel no log:
+                // sem isso, o motorista/a auditoria nao distinguem
+                // ausencia de captura de perda por saturacao da fila.
+                int descartadosFracos = 0;
+                int descartadosAndamento = 0;
+                int descartadosFortes = 0;
+                while (fila.length() > 300) {
+                    // Primeiro expulsa a captura mais antiga sem fase
+                    // reconhecida/fraca. Oferta, aceite, embarque,
+                    // andamento e encerramento são preservados enquanto
+                    // houver qualquer evento de baixa prioridade.
+                    int menorPrioridade = Integer.MAX_VALUE;
+                    int indiceRemover = 0;
+                    for (int i = 0; i < fila.length(); i++) {
+                        JSONObject candidato = fila.optJSONObject(i);
+                        int prioridade = candidato == null
+                                ? 0 : prioridadeEventoFila(candidato);
+                        if (prioridade < menorPrioridade) {
+                            menorPrioridade = prioridade;
+                            indiceRemover = i;
+                            if (prioridade == 0) break;
+                        }
+                    }
+                    fila.remove(indiceRemover);
+                    if (menorPrioridade == 0) {
+                        descartadosFracos++;
+                    } else if (menorPrioridade == 1) {
+                        descartadosAndamento++;
+                    } else {
+                        // Só perde oferta/aceite/embarque/espera/fim
+                        // quando não resta evento de prioridade inferior.
+                        descartadosFortes++;
+                    }
+                }
+                if (descartadosFracos > 0) {
+                    sufixoEncerradaForte += " || fila-capacidade-descartou-fraco="
+                            + descartadosFracos;
+                }
+                if (descartadosAndamento > 0) {
+                    sufixoEncerradaForte += " || fila-capacidade-descartou-andamento="
+                            + descartadosAndamento;
+                }
+                if (descartadosFortes > 0) {
+                    sufixoEncerradaForte += " || fila-capacidade-descartou-forte="
+                            + descartadosFortes;
+                }
+            }
+            String carimbo = new SimpleDateFormat(
+                    "dd/MM HH:mm:ss", Locale.getDefault())
+                    .format(new Date(quando));
+            // v19: log com veredito — da pra ver se a tela foi
+            // reconhecida, era oferta ou nao casou com nenhuma fase.
+            // v42: captura do card visivel no log mascarado
+            // (so valor/km, sem nome/endereco) pra conferir.
+            // v43: sufixo montado antes e protegido do corte de
+            // 600 — em tela com muitas linhas ele caia fora.
+            String sufixoCard = "";
+            if ("oferta".equals(fase)) {
+                double v = maiorValor(linhas);
+                double km = maiorKm(linhas);
+                boolean lidoTela = linhas.contains(
+                        "Valor lido da tela");
+                sufixoCard = " || card " + tipoOferta(linhas) + " "
+                        + (lidoTela ? "lido da tela" : "capturado")
+                        + (v > 0 ? " " + brl(v)
+                                : lidoTela
+                                        ? " sem valor reconhecido"
+                                        : " sem valor exposto")
+                        + (km > 0 ? ", " + String.format(
+                                Locale.forLanguageTag("pt-BR"),
+                                "%.1f km", km).replace(".", ",") : "");
+            }
+            // Nota/selos nao entram no log (comparacao so).
+            List<String> saidaLog = new ArrayList<>();
+            for (String l : saida) {
+                String nl = norm(l);
+                if (l.contains("★") || nl.contains("verificado")) {
+                    continue;
+                }
+                saidaLog.add(l);
+            }
+            String resumo = MarcaVersao.etiqueta(this) + " "
+                    + carimbo + " " + pacote + " [" + fase + "] ("
+                    + saidaLog.size() + " linhas): "
+                    + String.join(" | ", saidaLog);
+            sufixoCard += sufixoEncerradaForte;
+            int teto = 600 - sufixoCard.length();
+            if (resumo.length() > teto) {
+                resumo = resumo.substring(0, Math.max(0, teto));
+            }
+            resumo += sufixoCard;
+            // A fila e a fonte de verdade para reprocessamento.
+            // apply() retorna antes da gravacao em disco; se o processo
+            // morrer logo depois, o callback pode desaparecer. commit()
+            // torna a entrada duravel antes de notificar/seguir.
+            if (!prefs.edit()
+                    .putString(KEY_FILA, fila.toString())
+                    .commit()) {
+                throw new IllegalStateException(
+                        "Nao foi possivel persistir a fila de leitura");
+            }
+            // Só marca as assinaturas como enfileiradas depois do commit.
+            // Se a gravação falhar, uma captura repetida precisa poder tentar
+            // novamente em vez de ser bloqueada pelo dedupe/amostrador.
+            ultimoEnfileirado.put(chaveDedupe, quando);
+            if (chaveAmostraPendente != null) {
+                ultimoAndamentoFilaMs.put(chaveAmostraPendente, quando);
+            }
+            // v71: log mascarado 36 mil caracteres com poda
+            // prioritaria e truncamento declarado.
+            CapacidadeDiagnostico.anexarLog(this, resumo);
+            avisarSeCorrida(pacote, saida, fase, quando);
+            // Persistente fresca, com throttle (repostar a cada
+            // evento pesava na thread do servico).
+            if (quando - ultimaPersistenteMs >= 30000) {
+                ultimaPersistenteMs = quando;
+                NotificacoesLeitor.mostrarPersistente(this);
+            }
+        } catch (Throwable e) {
+            registrarErro(e);
+        }
+    }
+
+    // ---- v75 aviso "corrida anotada": uma dona, uma
+    // identidade, uma notificacao por corrida ----------------
+    // Identidade = app + quandoMs do card consumido no aceite
+    // (ou do aceite, sem card). Dedupe por identidade/corrida
+    // aberta substitui a janela cega de 25 min: encadeada curta
+    // com card novo avisa; embarque tardio da mesma corrida nao
+    // renotifica; encerrada e silenciosa (so fecha o estado).
+    // Espelho puro da decisao em Dart: decidirAvisoAnotada
+    // (lib/services/leitura_filas.dart), testado em v75_test.
+    static final long JANELA_CARD_AVISO_MS = 10 * 60 * 1000L;
+    static final long JANELA_CORRIDA_ABERTA_MS =
+            4 * 60 * 60 * 1000L;
+
+    /** Km do card: soma das ate duas pernas distintas (ida +
+     *  destino), como o parser Dart; perna repetida nao dobra.
+     *  Limitacao declarada: ida == destino em km colapsa numa
+     *  perna so no snapshot; o registro Dart continua mandando. */
+    private static double kmDoCard(List<String> linhas) {
+        java.util.List<Double> pernas = new java.util.ArrayList<>();
+        for (String l : linhas) {
+            Matcher m = RE_KM.matcher(l);
+            while (m.find()) {
+                if (l.substring(m.end()).startsWith("/h")) continue;
+                try {
+                    double v = Double.parseDouble(
+                            m.group(1).replace(",", "."));
+                    if (v <= 0 || v > 500) continue;
+                    boolean repetida = false;
+                    for (double p : pernas) {
+                        if (Math.abs(p - v) < 0.05) repetida = true;
+                    }
+                    if (!repetida && pernas.size() < 2) pernas.add(v);
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        double soma = 0;
+        for (double p : pernas) soma += p;
+        return soma;
+    }
+
+    /** Tempo total do card (ida + viagem): soma os dois
+     *  primeiros "N min" plausíveis, como o parser Dart sem
+     *  contexto. Um só = ele mesmo. Zero = sem tempo no card. */
+    private static int tempoTotalDoCard(List<String> linhas) {
+        java.util.List<Integer> tempos = new java.util.ArrayList<>();
+        Pattern reMin = Pattern.compile("(?i)(\\d+)\\s*min\\b");
+        for (String l : linhas) {
+            Matcher m = reMin.matcher(l);
+            while (m.find() && tempos.size() < 2) {
+                try {
+                    int v = Integer.parseInt(m.group(1));
+                    if (v > 0 && v <= 360) tempos.add(v);
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        int soma = 0;
+        for (int v : tempos) soma += v;
+        return soma;
+    }
+
+    private void salvarSnapshotCard(String pacote,
+            List<String> linhas, long quando) {
+        String app = appCurto(pacote);
+        double valor = maiorValor(linhas);
+        double km = kmDoCard(linhas);
+        int tempoTotal = tempoTotalDoCard(linhas);
+        String categoria = categoriaDaTela(linhas);
+        SharedPreferences prefs = getSharedPreferences(
+                PREFS, Context.MODE_PRIVATE);
+        long snapQuando = prefs.getLong(
+                "aviso_card_quando_ms_" + app, 0);
+        double snapValor = prefs.getFloat(
+                "aviso_card_valor_" + app, 0);
+        String snapCategoria = prefs.getString(
+                "aviso_card_categoria_" + app, "");
+        // Mesma aparicao reenfileirada (contagem regressiva,
+        // arvore sem valor -> OCR com valor): mantem o quandoMs
+        // original pra identidade nao mudar no meio do card.
+        boolean mesmaAparicao = snapQuando > 0
+                && Math.abs(quando - snapQuando)
+                        < JANELA_CARD_AVISO_MS
+                && (snapValor <= 0 || valor <= 0
+                        || Math.abs(snapValor - valor) < 0.01)
+                && (snapCategoria == null || snapCategoria.isEmpty()
+                        || categoria.isEmpty()
+                        || snapCategoria.equals(categoria));
+        long quandoEfetivo = mesmaAparicao ? snapQuando : quando;
+        SharedPreferences.Editor ed = prefs.edit()
+                .putLong("aviso_card_quando_ms_" + app, quandoEfetivo);
+        // Valor/km/categoria so enriquecem: captura posterior
+        // sem valor nao apaga o que o card ja mostrou.
+        if (valor > 0 || !mesmaAparicao) {
+            ed.putFloat("aviso_card_valor_" + app, (float) valor);
+        }
+        if (km > 0 || !mesmaAparicao) {
+            ed.putFloat("aviso_card_km_" + app, (float) km);
+        }
+        if (tempoTotal > 0 || !mesmaAparicao) {
+            ed.putInt("aviso_card_tempo_" + app, tempoTotal);
+        }
+        if (!categoria.isEmpty() || !mesmaAparicao) {
+            ed.putString("aviso_card_categoria_" + app, categoria);
+        }
+        ed.apply();
+        // OCR atrasado: aviso ja postado sem valor e o card
+        // pousa depois — atualiza o MESMO id uma unica vez, em
+        // silencio (onlyAlertOnce), com valor/km do card.
+        if (valor > 0) corrigirAvisoSemValor(app, quandoEfetivo);
+    }
+
+    private void corrigirAvisoSemValor(String app, long cardQuandoMs) {
+        SharedPreferences prefs = getSharedPreferences(
+                PREFS, Context.MODE_PRIVATE);
+        if (!prefs.getBoolean("aviso_sem_valor_" + app, false)
+                || prefs.getBoolean("aviso_corrigido_" + app, false)) {
+            return;
+        }
+        long aceiteMs = prefs.getLong("aviso_aceita_ms_" + app, 0);
+        // O card corrigido tem que ser o da corrida avisada:
+        // capturado ate 10 min antes do aceite (OCR pousa
+        // depois, mas o quandoMs e o do card).
+        if (aceiteMs <= 0
+                || aceiteMs - cardQuandoMs > JANELA_CARD_AVISO_MS
+                || cardQuandoMs - aceiteMs > 5000) {
+            return;
+        }
+        double valor = prefs.getFloat("aviso_card_valor_" + app, 0);
+        double km = prefs.getFloat("aviso_card_km_" + app, 0);
+        String categoria = prefs.getString(
+                "aviso_card_categoria_" + app, "");
+        String texto = textoAviso(app,
+                categoria == null ? "" : categoria, valor, km);
+        if (!NotificacoesLeitor.mostrarAnotada(
+                this, "Corrida anotada", texto)) {
+            return; // bloqueada: nao consome a correcao
+        }
+        prefs.edit()
+                .putBoolean("aviso_sem_valor_" + app, false)
+                .putBoolean("aviso_corrigido_" + app, true)
+                .putString("aviso_id_" + app,
+                        app + "|" + cardQuandoMs)
+                // Snapshot consumido: nao vaza pra proxima corrida.
+                .remove("aviso_card_quando_ms_" + app)
+                .remove("aviso_card_valor_" + app)
+                .remove("aviso_card_km_" + app)
+                    .remove("aviso_card_tempo_" + app)
+                .remove("aviso_card_categoria_" + app)
+                .apply();
+        registrarLogMascarado("aviso corrigido pelo card (" + app
+                + ") " + brl(valor));
+    }
+
+    private static String textoAviso(String app, String categoria,
+            double valor, double km) {
+        StringBuilder texto = new StringBuilder(app);
+        if (categoria != null && !categoria.isEmpty()) {
+            texto.append(" ").append(categoria);
+        }
+        if (valor > 0) {
+            texto.append(" \u2022 ").append(brl(valor));
+        } else {
+            // Honesto: o valor nasce no card; sem card capturado
+            // nao ha promessa de valor no fim.
+            texto.append(" \u2022 valor do card n\u00e3o capturado"
+                    + " \u2014 conferir");
+        }
+        if (km > 0) {
+            texto.append(" \u2022 ").append(String.format(
+                    Locale.forLanguageTag("pt-BR"), "%.1f km", km)
+                    .replace(".", ","));
+            if (valor > 0) {
+                texto.append(" \u2022 ").append(brl(valor / km))
+                        .append("/km");
+            }
+        }
+        texto.append(" \u2022 em andamento");
+        return texto.toString();
+    }
+
+    private void avisarSeCorrida(String pacote, List<String> linhas,
+                                 String fase, long quando) {
+        // v75: encerrada silenciosa — so fecha o estado da
+        // corrida aberta pra proxima nao herdar o dedupe.
+        // Andamento/espera/oferta nunca notificam.
+        String app = appCurto(pacote);
+        SharedPreferences prefs = getSharedPreferences(
+                PREFS, Context.MODE_PRIVATE);
+        if ("encerrada".equals(fase)) {
+            // Ganhos/ultima viagem da corrida ANTERIOR revisitado
+            // logo apos um aceite encadeado nao fecha o estado da
+            // corrida nova (senao o embarque dela renotifica).
+            long aceiteAbertoMs = prefs.getLong(
+                    "aviso_aceita_ms_" + app, 0);
+            boolean recemAceita = aceiteAbertoMs > 0
+                    && quando - aceiteAbertoMs < 3 * 60 * 1000L
+                    && !"encerrada".equals(prefs.getString(
+                            "aviso_fase_" + app, ""));
+            if (!recemAceita) {
+                DespertarTelaReceiver.cancelar(this, app);
+            }
+            if (!recemAceita && !"encerrada".equals(prefs.getString(
+                    "aviso_fase_" + app, ""))) {
+                prefs.edit()
+                        .putString("aviso_fase_" + app, "encerrada")
+                        .apply();
+            }
+            return;
+        }
+        if (!"aceita".equals(fase) && !"embarque".equals(fase)) {
+            return;
+        }
+        // Aceite de agendada e compromisso futuro, nao corrida
+        // anotada — sem heads-up de corrida feita.
+        for (String l : linhas) {
+            String n = norm(l);
+            if (n.contains("reserva aceita")
+                    || n.contains("agendamento confirmado")
+                    || n.contains("reserva confirmada")
+                    || n.contains("reserva cancelada")
+                    || n.contains("agendamento cancelado")) {
+                return;
+            }
+        }
+        String categoriaTela = categoriaDaTela(linhas);
+        boolean faseForte = false;
+        for (String l : linhas) {
+            String n = norm(l);
+            if (n.contains("corrida aceita")
+                    || n.contains("viagem aceita")
+                    || n.contains("aguardando usuario")
+                    || n.startsWith("destino de ")) faseForte = true;
+        }
+        // Snapshot do card compativel: mesmo app (chave por app),
+        // <=10 min, categoria compativel (ausente nao bloqueia).
+        long snapQuando = prefs.getLong(
+                "aviso_card_quando_ms_" + app, 0);
+        double snapValor = prefs.getFloat(
+                "aviso_card_valor_" + app, 0);
+        double snapKm = prefs.getFloat("aviso_card_km_" + app, 0);
+        String snapCategoria = prefs.getString(
+                "aviso_card_categoria_" + app, "");
+        if (snapCategoria == null) snapCategoria = "";
+        boolean cardCompativel = snapQuando > 0
+                && quando - snapQuando <= JANELA_CARD_AVISO_MS
+                && snapQuando - quando <= 5000
+                && (snapCategoria.isEmpty()
+                        || categoriaTela.isEmpty()
+                        || snapCategoria.equals(categoriaTela));
+        // Sem card e sem evidencia de corrida real: nao avisa.
+        if (!cardCompativel && maiorValor(linhas) <= 0
+                && maiorKm(linhas) <= 0 && categoriaTela.isEmpty()
+                && !faseForte) {
+            return;
+        }
+        String identidade = app + "|"
+                + (cardCompativel ? snapQuando : quando);
+        String idAnterior = prefs.getString("aviso_id_" + app, "");
+        long aceiteAnteriorMs = prefs.getLong(
+                "aviso_aceita_ms_" + app, 0);
+        boolean aberta = !"encerrada".equals(prefs.getString(
+                        "aviso_fase_" + app, ""))
+                && aceiteAnteriorMs > 0
+                && quando - aceiteAnteriorMs
+                        < JANELA_CORRIDA_ABERTA_MS;
+        // Card novo posterior ao aceite anterior = corrida
+        // encadeada, mesmo sem encerrada classificada.
+        boolean cardNovo = cardCompativel
+                && snapQuando > aceiteAnteriorMs;
+        if (aberta && !cardNovo) {
+            // Mesma corrida: embarque tardio / aceite redetectado
+            // nao renotifica, em qualquer janela.
+            return;
+        }
+        if (identidade.equals(idAnterior) && aberta) return;
+        // Valor/km DO CARD. Sem card: ausencia declarada, nunca
+        // heuristica da tela do aceite (trecho virava km da
+        // corrida e total de ganhos virava valor).
+        double valor = cardCompativel ? snapValor : 0;
+        double km = cardCompativel ? snapKm : 0;
+        String categoria = !categoriaTela.isEmpty()
+                ? categoriaTela : snapCategoria;
+        String texto = textoAviso(app, categoria, valor, km);
+        // Permissao/canal checados ANTES de consumir dedupe e
+        // snapshot: postagem bloqueada nao consome o episodio.
+        if (!NotificacoesLeitor.mostrarAnotada(
+                this, "Corrida anotada", texto)) {
+            registrarLogMascarado("aviso suprimido (" + app
+                    + "): notificacao bloqueada");
+            return;
+        }
+        SharedPreferences.Editor ed = prefs.edit()
+                .putString("aviso_id_" + app, identidade)
+                .putLong("aviso_aceita_ms_" + app, quando)
+                .putString("aviso_fase_" + app, fase)
+                .putBoolean("aviso_sem_valor_" + app, valor <= 0)
+                .putBoolean("aviso_corrigido_" + app, false);
+        if (cardCompativel) {
+            // Snapshot consumido no aceite: nao reutiliza.
+            ed.remove("aviso_card_quando_ms_" + app)
+                    .remove("aviso_card_valor_" + app)
+                    .remove("aviso_card_km_" + app)
+                    .remove("aviso_card_tempo_" + app)
+                    .remove("aviso_card_categoria_" + app);
+        }
+        int tempoCard = cardCompativel
+            ? prefs.getInt("aviso_card_tempo_" + app, 0) : 0;
+        ed.apply();
+        // v77: cronômetro do card agenda o despertar da tela
+        // faltando 6 min pro fim previsto (uma vez por corrida).
+        if (tempoCard > 6) {
+            DespertarTelaReceiver.agendar(this, app, identidade,
+                    quando + tempoCard * 60000L);
+        }
+        registrarLogMascarado("aviso (" + app + ") fonte="
+                + (cardCompativel ? "card" : "sem-card")
+                + (valor > 0 ? " " + brl(valor) : ""));
+    }
+
+    // ---- v44 captura + OCR do card --------------------------
+    // v56 mais rapido e focado (Marcus, 25/12 20:24): espera
+    // da animacao 400 -> 180 ms (slide/fade do card assenta
+    // em ~150-250 ms; 180 fotografa ja legivel sem perder
+    // card de aceite rapido) e intervalo entre capturas
+    // 10 s -> 3,5 s (duas ofertas seguidas cabem; OCR leva
+    // centenas de ms e o teto anti-flood continua: mesma
+    // aparicao, assinatura estavel sem contagem regressiva,
+    // nao recaptura em 30 s).
+    static final long ESPERA_CAPTURA_MS = 180;
+    static final long INTERVALO_CAPTURA_MS = 3500;
+    private long ultimaCapturaMs = 0;
+    private long ultimaOfertaVistaMs = 0;
+    private String ultimaAssinaturaCaptura = "";
+    // v72 (item B): mesma-aparicao so pula se a foto anterior
+    // rendeu valor e nao houve fase forte (aceite/embarque/
+    // encerrada/espera) entre as capturas.
+    private volatile String ultimaAssinaturaCapturaComValor = "";
+    private volatile boolean faseForteDesdeCaptura = false;
+    private String ultimaAssinaturaVista = "";
+    private String ultimaAssinaturaContada = "";
+    private String ultimoTipoContado = "";
+    private String ultimoPacoteContado = "";
+    private double ultimoValorContado = 0;
+    private long ultimaContagemOfertaMs = 0;
+    private String ultimaChaveMotivo = "";
+    private long ultimoLogSemCapturaMs = 0;
+    private TextRecognizer reconhecedor;
+
+    private String appCurto(String pacote) {
+        return pacote.contains("uber") ? "Uber" : "99";
+    }
+
+    /** Linha no log mascarado (so app/motivo/numero, nunca
+     *  imagem nem texto bruto da tela). */
+    private void registrarLogMascarado(String linha) {
+        synchronized (TRAVA_FILA) {
+            try {
+                CapacidadeDiagnostico.anexarLog(this,
+                        MarcaVersao.etiqueta(this) + " " + linha);
+            } catch (Throwable e) {
+                registrarErro(e);
+            }
+        }
+    }
+
+    /** v56: card visto conta 1x por aparicao (assinatura
+     *  estavel ou retorno apos 30 s sem oferta). */
+    // v61: silencio curto ja e aparicao nova (lista 99 some
+    // e volta com as mesmas linhas/bounds); card continuo
+    // gera eventos seguidos e nao recaptura a cada 10 s.
+    static final long SILENCIO_NOVA_APARICAO_MS = 10000;
+
+    private long registrarOfertaVista(String pacote,
+            List<String> linhas, Rect bounds, long agora) {
+        carregarContadores();
+        long gapAnterior = ultimaOfertaVistaMs == 0
+                ? Long.MAX_VALUE : agora - ultimaOfertaVistaMs;
+        String assinatura = assinaturaCard(pacote, linhas, bounds);
+        boolean nova = !assinatura.equals(ultimaAssinaturaVista)
+                || agora - ultimaOfertaVistaMs
+                        >= SILENCIO_NOVA_APARICAO_MS;
+        if (nova) {
+            // v64: contador conta no enfileirar (fonte unica,
+            // mesmo ponto do log); aqui so dedupe/tipo/motivo.
+            ultimoTipoOferta = tipoOferta(linhas);
+            ultimaAssinaturaVista = assinatura;
+            ultimaOfertaVistaMs = agora;
+        }
+        return gapAnterior;
+    }
+
+    /** v56: destino do valor do card, sem dado pessoal: motivo
+     *  curto + contador; log mascarado 1x por aparicao/motivo. */
+    private void registrarMotivoOferta(String pacote, String motivo,
+            long agora, boolean semCaptura) {
+        carregarContadores();
+        if (semCaptura) contOfertaSemCaptura++;
+        getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(KEY_OFERTA_MOTIVO,
+                        motivo + " (" + appCurto(pacote) + ")")
+                .putLong(KEY_OFERTA_MOTIVO_MS, agora).apply();
+        flushContadores(false);
+        // v71: falha de captura/OCR (ENT) e descarte pos-OCR
+        // sem discriminador (CLS) etiquetados no ponto que ja
+        // registrava o motivo. Sucesso/dedupe nao e falha.
+        switch (motivo) {
+            case "captura-vazia-valor-pendente":
+                TaxonomiaFalha.registrar(this, "ENT", pacote,
+                        true, "captura-vazia",
+                        ultimaAssinaturaVista);
+                break;
+            case "captura-preta-valor-pendente":
+                TaxonomiaFalha.registrar(this, "ENT", pacote,
+                        true, "captura-preta",
+                        ultimaAssinaturaVista);
+                break;
+            case "captura-indisponivel-valor-pendente":
+                TaxonomiaFalha.registrar(this, "ENT", pacote,
+                        true, "captura-indisponivel",
+                        ultimaAssinaturaVista);
+                break;
+            case "ocr-sem-valor-reconhecido":
+                TaxonomiaFalha.registrar(this, "ENT", pacote,
+                        true, "ocr-sem-valor-reconhecido",
+                        ultimaAssinaturaVista);
+                break;
+            case "mesma-aparicao-ja-capturada":
+                // v72 (item B): pulo por mesma aparicao aparece
+                // no placar (ENT), nao so como motivo interno.
+                TaxonomiaFalha.registrar(this, "ENT", pacote,
+                        true, "mesma-aparicao",
+                        ultimaAssinaturaVista);
+                break;
+            case "ocr-sem-discriminador-descartado":
+                TaxonomiaFalha.registrar(this, "CLS", pacote,
+                        true, "ocr-sem-discriminador",
+                        ultimaAssinaturaVista);
+                break;
+            default:
+                break;
+        }
+        String chave = pacote + "|" + motivo + "|"
+                + ultimaAssinaturaVista;
+        if (!chave.equals(ultimaChaveMotivo)) {
+            ultimaChaveMotivo = chave;
+            registrarLogMascarado("oferta "
+                    + (ultimoTipoOferta.isEmpty()
+                            ? "" : ultimoTipoOferta + " ")
+                    + "(" + appCurto(pacote) + "): " + motivo);
+        }
+    }
+
+    private String ultimaChavePortaoOferta = "";
+
+    /** v82: log mascarado 1x por aparicao/portao, sem PII
+     *  (so app, fase/farejo e hash da assinatura). */
+    private void registrarPortaoOferta(String pacote,
+            List<String> linhas, Rect bounds, String portao) {
+        String chave = pacote + "|" + portao + "|"
+                + assinaturaCard(pacote, linhas, bounds);
+        if (chave.equals(ultimaChavePortaoOferta)) return;
+        ultimaChavePortaoOferta = chave;
+        registrarLogMascarado("oferta (" + appCurto(pacote)
+                + "): portao " + portao);
+    }
+
+    /** v64 (Marcus 10:51): oferta pode chegar com Uber/99 em
+     *  segundo plano (notificacao/overlay sobre outro app).
+     *  Candidato da arvore do alvo e capturado sem ler o app
+     *  de baixo; foto so com alvo em primeiro plano ou
+     *  recorte exato da janela overlay do alvo. */
+    private String pacotePrimeiroPlano() {
+        try {
+            for (AccessibilityWindowInfo janela : getWindows()) {
+                if (janela.getType()
+                        != AccessibilityWindowInfo.TYPE_APPLICATION) {
+                    continue;
+                }
+                if (!janela.isActive() && !janela.isFocused()) {
+                    continue;
+                }
+                AccessibilityNodeInfo r = janela.getRoot();
+                if (r == null) continue;
+                CharSequence pj = r.getPackageName();
+                r.recycle();
+                if (pj != null) return pj.toString();
+            }
+        } catch (Throwable e) {
+            registrarErro(e);
+        }
+        return null;
+    }
+
+    private void tentarCapturarCard(String pacote,
+            List<String> linhas, Rect bounds, long agora,
+            long gapOferta, Rect limitesJanela, int tipoJanela) {
+        try {
+            ultimaOfertaVistaMs = agora;
+            if (!lerTelaLigado(this)) {
+                registrarMotivoOferta(pacote,
+                        "leitura-pela-tela-desligada", agora, true);
+                return;
+            }
+            if (Build.VERSION.SDK_INT < 30) {
+                // Android <11 sem takeScreenshot: degrada pro
+                // valor pendente editavel, sem crash.
+                if (agora - ultimoLogSemCapturaMs > 3600000) {
+                    ultimoLogSemCapturaMs = agora;
+                    registrarMotivoOferta(pacote,
+                            "android-antigo-sem-captura", agora,
+                            true);
+                }
+                return;
+            }
+            String assinatura = assinaturaCard(pacote, linhas, bounds);
+            boolean mesmaAparicao = DetectorOferta
+                    .devePularMesmaAparicao(
+                            assinatura.equals(ultimaAssinaturaCaptura),
+                            gapOferta,
+                            assinatura.equals(
+                                    ultimaAssinaturaCapturaComValor),
+                            faseForteDesdeCaptura);
+            if (mesmaAparicao) {
+                registrarMotivoOferta(pacote,
+                        "mesma-aparicao-ja-capturada", agora,
+                        false);
+                return;
+            }
+            // O intervalo protege repeticoes da MESMA captura,
+            // nao uma oferta diferente nem outro app. Lista 99 e
+            // overlays Uber podem trocar de card antes de 3,5 s;
+            // bloquear globalmente fazia a oferta nova desaparecer.
+            boolean mesmaAssinatura =
+                    assinatura.equals(ultimaAssinaturaCaptura);
+            if (mesmaAssinatura
+                    && !faseForteDesdeCaptura
+                    && agora - ultimaCapturaMs < INTERVALO_CAPTURA_MS) {
+                registrarMotivoOferta(pacote,
+                        "intervalo-minimo-entre-capturas", agora,
+                        true);
+                return;
+            }
+            ultimaCapturaMs = agora;
+            ultimaAssinaturaCaptura = assinatura;
+            faseForteDesdeCaptura = false;
+            carregarContadores();
+            contOfertaOcr++;
+            flushContadores(false);
+            registrarMotivoOferta(pacote, "ocr-disparado", agora,
+                    false);
+            // Espera curta da animacao do card antes da foto.
+            final Rect recorte = bounds == null ? null
+                    : new Rect(bounds);
+            final Rect limites = limitesJanela == null ? null
+                    : new Rect(limitesJanela);
+            final double fracaoTopo =
+                    fracaoTopoBusca(pacote, linhas);
+            heartbeatHandler.postDelayed(
+                    () -> capturarCard(pacote, recorte, agora, 1,
+                            limites, tipoJanela, fracaoTopo,
+                            assinatura),
+                    ESPERA_CAPTURA_MS);
+        } catch (Throwable e) {
+            registrarErro(e);
+        }
+    }
+
+    /** Proporcoes medidas 26/12 (Redmi 12 1080x2460, util
+     *  ate y0,947; Radar folha topo 0,379-0,416 altura
+     *  0,545-0,568): fracao da altura fisica por tipo. */
+    private double fracaoTopoBusca(String pacote,
+            List<String> linhas) {
+        StringBuilder sb = new StringBuilder();
+        for (String l : linhas) sb.append(' ').append(norm(l));
+        String t = sb.toString();
+        boolean uber = pacote.contains("uber");
+        if (uber) {
+            if (t.contains("radar") || t.contains("selecionar")) {
+                return 0.30;
+            }
+            if (t.contains("reserva") || t.contains("agendad")) {
+                return 0.35;
+            }
+            return 0.38;
+        }
+        if (t.contains("opcoes de corridas")
+                || t.contains("lista de corridas")
+                || t.contains("escolher")
+                || t.contains("agendad")) {
+            return 0.10;
+        }
+        return 0.32;
+    }
+
+    private void capturarCard(String pacote, Rect recorte,
+            long quando, int tentativa, Rect limitesJanela,
+            int tipoJanela, double fracaoTopo,
+            String assinaturaCaptura) {
+        try {
+            // Revalida primeiro plano no instante da foto
+            // (180 ms / 700 ms depois do disparo): outro app
+            // na frente nao pode virar card do alvo.
+            String primeiroPlano = pacotePrimeiroPlano();
+            boolean alvoNaFrente = pacote.equals(primeiroPlano);
+            boolean overlayAlvo = !alvoNaFrente
+                    && limitesJanela != null
+                    && limitesJanela.width() > 0
+                    && limitesJanela.height() > 0;
+            if (!alvoNaFrente && !overlayAlvo) {
+                registrarMotivoOferta(pacote,
+                        "oferta-segundo-plano-sem-recorte",
+                        System.currentTimeMillis(), true);
+                return;
+            }
+            takeScreenshot(Display.DEFAULT_DISPLAY, executor,
+                    new TakeScreenshotCallback() {
+                @Override
+                public void onSuccess(ScreenshotResult resultado) {
+                    Bitmap bitmap = null;
+                    HardwareBuffer buffer =
+                            resultado.getHardwareBuffer();
+                    try {
+                        ColorSpace espaco = resultado.getColorSpace();
+                        Bitmap hardware = Bitmap.wrapHardwareBuffer(
+                                buffer, espaco);
+                        if (hardware != null) {
+                            bitmap = hardware.copy(
+                                    Bitmap.Config.ARGB_8888, false);
+                            hardware.recycle();
+                        }
+                    } catch (Throwable e) {
+                        registrarErro(e);
+                    } finally {
+                        if (buffer != null) buffer.close();
+                    }
+                    if (bitmap == null) {
+                        registrarMotivoOferta(pacote,
+                                "captura-vazia-valor-pendente",
+                                System.currentTimeMillis(), true);
+                        return;
+                    }
+                    // v62 mapa de cards (Instagram 26/12):
+                    // fotografar a METADE INFERIOR INTEIRA —
+                    // valor no topo do card, botao
+                    // discriminador no rodape; recorte
+                    // apertado corta um dos dois. Bounds
+                    // tela-cheia nao e recorte. Bounds de
+                    // container (lista 99) entra como uniao
+                    // com a metade inferior, largura total.
+                    int larguraTela = bitmap.getWidth();
+                    int alturaTela = bitmap.getHeight();
+                    if (!alvoNaFrente && overlayAlvo) {
+                        // Recorte exato da janela do alvo sobre
+                        // outro app: nada do app de baixo entra.
+                        int x0 = Math.max(0, limitesJanela.left);
+                        // Regiao do app dono por posicao:
+                        // descarta app de baixo acima da folha.
+                        int y0o = Math.max(
+                                Math.max(0, limitesJanela.top),
+                                (int) (fracaoTopo * alturaTela));
+                        int x1 = Math.min(larguraTela,
+                                limitesJanela.right);
+                        int y1 = Math.min(alturaTela,
+                                limitesJanela.bottom);
+                        final double fracaoBaseCaptura =
+                                (double) y1 / alturaTela;
+                        // Geometria (Marcus 10:52): 99 sobrepoe
+                        // a tela inteira, Uber so metade pra
+                        // baixo. Overlay do alvo em tela cheia
+                        // E o card (app de baixo nao aparece);
+                        // janela de app em tela cheia com outro
+                        // app na frente nao e recorte util.
+                        boolean telaCheia =
+                                x1 - x0 >= larguraTela * 95 / 100
+                                && y1 - y0o >= alturaTela * 90 / 100;
+                        boolean overlayTelaCheia = telaCheia
+                                && tipoJanela
+                                        != AccessibilityWindowInfo
+                                                .TYPE_APPLICATION;
+                        if (x1 - x0 < 50 || y1 - y0o < 50
+                                || (telaCheia
+                                        && !overlayTelaCheia)) {
+                            bitmap.recycle();
+                            registrarMotivoOferta(pacote,
+                                    "overlay-alvo-sem-recorte-util",
+                                    System.currentTimeMillis(),
+                                    true);
+                            return;
+                        }
+                        Bitmap cortadoOverlay =
+                                Bitmap.createBitmap(bitmap, x0, y0o,
+                                        x1 - x0, y1 - y0o);
+                        bitmap.recycle();
+                        if (imagemPreta(cortadoOverlay)) {
+                            cortadoOverlay.recycle();
+                            // v82 (16:55 captura-preta): preta
+                            // pode ser transicao — segunda foto
+                            // em 700 ms, como OCR sem valor.
+                            if (tentativa == 1) {
+                                heartbeatHandler.postDelayed(
+                                        () -> capturarCard(pacote,
+                                                recorte, quando, 2,
+                                                limitesJanela,
+                                                tipoJanela, fracaoTopo,
+                                                assinaturaCaptura),
+                                        700);
+                            } else {
+                                registrarMotivoOferta(pacote,
+                                        "captura-preta-valor-pendente",
+                                        System.currentTimeMillis(),
+                                        true);
+                            }
+                            return;
+                        }
+                        lerComOcr(pacote, cortadoOverlay, quando,
+                                recorte, tentativa,
+                                "overlay-alvo-exato", fracaoTopo,
+                                fracaoBaseCaptura, limitesJanela,
+                                tipoJanela, assinaturaCaptura);
+                        return;
+                    }
+                    boolean boundsTelaCheia = recorte != null
+                            && recorte.width() >= larguraTela * 95 / 100
+                            && recorte.height() >= alturaTela * 90 / 100;
+                    // Dinamica: fracao da altura fisica menos
+                    // inset real (base da janela util); maxima
+                    // Uber 0,68 / 99 0,90; minima metade
+                    // inferior; largura total.
+                    int baseUtil = alturaTela;
+                    if (limitesJanela != null
+                            && limitesJanela.bottom
+                                    > alturaTela * 80 / 100
+                            && limitesJanela.bottom <= alturaTela) {
+                        baseUtil = limitesJanela.bottom;
+                    }
+                    final double fracaoBaseCaptura =
+                            (double) baseUtil / alturaTela;
+                    double maxRegiao = pacote.contains("uber")
+                            ? 0.68 : 0.90;
+                    int y0 = (int) (fracaoTopo * alturaTela);
+                    y0 = Math.max(y0, baseUtil
+                            - (int) (maxRegiao * alturaTela));
+                    y0 = Math.min(y0, alturaTela / 2);
+                    if (recorte != null && !boundsTelaCheia) {
+                        int margemY = recorte.height() * 12 / 100;
+                        y0 = Math.min(y0, Math.max(
+                                baseUtil - (int) (maxRegiao
+                                        * alturaTela),
+                                recorte.top - margemY));
+                    }
+                    y0 = Math.max(0, y0);
+                    String recorteDesc = "busca-y"
+                            + String.format(
+                                    java.util.Locale.US, "%.2f",
+                                    (double) y0 / alturaTela)
+                            + "-base"
+                            + String.format(
+                                    java.util.Locale.US, "%.3f",
+                                    fracaoBaseCaptura)
+                            + (boundsTelaCheia
+                                    ? "(bounds-tela-cheia-ignorado)"
+                                    : recorte != null
+                                            ? "(bounds+regiao)"
+                                            : "");
+                    if (y0 > 0 || baseUtil < alturaTela) {
+                        Bitmap cortado = Bitmap.createBitmap(
+                                bitmap, 0, y0, larguraTela,
+                                baseUtil - y0);
+                        bitmap.recycle();
+                        bitmap = cortado;
+                    }
+                    if (imagemPreta(bitmap)) {
+                        bitmap.recycle();
+                        if (tentativa == 1) {
+                            heartbeatHandler.postDelayed(
+                                    () -> capturarCard(pacote,
+                                            recorte, quando, 2,
+                                            limitesJanela, tipoJanela,
+                                            fracaoTopo,
+                                            assinaturaCaptura),
+                                    700);
+                        } else {
+                            registrarMotivoOferta(pacote,
+                                    "captura-preta-valor-pendente",
+                                    System.currentTimeMillis(),
+                                    true);
+                        }
+                        return;
+                    }
+                    lerComOcr(pacote, bitmap, quando, recorte, tentativa,
+                            recorteDesc, fracaoTopo, fracaoBaseCaptura,
+                            limitesJanela, tipoJanela,
+                            assinaturaCaptura);
+                }
+
+                @Override
+                public void onFailure(int codigoErro) {
+                    registrarLogMascarado("card lido da tela ("
+                            + appCurto(pacote) + "): captura falhou "
+                            + "(codigo " + codigoErro
+                            + ") — valor pendente");
+                }
+            });
+        } catch (Throwable e) {
+            registrarErro(e);
+            registrarMotivoOferta(pacote,
+                    "captura-indisponivel-valor-pendente",
+                    System.currentTimeMillis(), true);
+        }
+    }
+
+    /** Captura preta = janela protegida (FLAG_SECURE) ou tela
+     *  em transicao: OCR nao roda, valor fica pendente. */
+    private boolean imagemPreta(Bitmap bitmap) {
+        try {
+            Bitmap mini = Bitmap.createScaledBitmap(bitmap, 32, 32,
+                    false);
+            int escuros = 0;
+            for (int y = 0; y < 32; y++) {
+                for (int x = 0; x < 32; x++) {
+                    int px = mini.getPixel(x, y);
+                    int lum = (android.graphics.Color.red(px)
+                            + android.graphics.Color.green(px)
+                            + android.graphics.Color.blue(px)) / 3;
+                    if (lum < 12) escuros++;
+                }
+            }
+            if (mini != bitmap) mini.recycle();
+            return escuros > 32 * 32 * 98 / 100;
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
+    /** OCR no aparelho (ML Kit, modelo embutido, offline). A
+     *  imagem e descartada ao fim, sucesso ou falha; so linhas
+     *  filtradas pela mesma mascara da arvore entram na fila,
+     *  com o marcador "Valor lido da tela" para o parser Dart
+     *  validar plausibilidade e marcar o registro.
+     *
+     *  v59 (rua 26/12 05h48-05h52): OCR leu categoria/tempo/km
+     *  mas nenhum valor nos tres tipos de card. Causas
+     *  atacadas juntas: (1) foto aos 180 ms com o card ainda
+     *  subindo — o valor mora no TOPO do card, tempo/km embaixo
+     *  ja estavam visiveis; sem valor, segunda foto ~700 ms
+     *  depois, card assentado. (2) Valor grande branco sobre
+     *  azul/cinza: variante invertida+contraste+ampliada da
+     *  regiao do card quando a foto original nao rende valor.
+     *  (3) Valor partido em blocos ("R$" | "18,50") ou
+     *  degradado (RS/R5/R§, ponto decimal) era descartado pelo
+     *  filtro antes do parser: reconstrucao por elementos com
+     *  posicao/tamanho e linha canonica "R$ X,XX".
+     *  Sem valor no fim: log mascarado com a FORMA do que leu
+     *  (blocos/linhas/elementos, parcial monetario, decimais,
+     *  tamanho/posicao do maior elemento numerico) — nenhum
+     *  texto da tela, nenhum dado pessoal. */
+    private void lerComOcr(String pacote, Bitmap bitmap,
+            long quando, Rect recorte, int tentativa,
+            String recorteDesc, double fracaoTopo,
+            double fracaoBase, Rect limitesJanela,
+            int tipoJanela, String assinaturaCaptura) {
+        // A geometria pertence a esta captura. Nao consultar
+        // campos mutaveis do servico em callbacks assincronos:
+        // outra oferta pode chegar enquanto o ML Kit processa.
+        lerVariante(pacote, bitmap, quando, recorte, tentativa,
+                recorteDesc, bitmap, "original",
+                new ArrayList<>(), fracaoTopo, fracaoBase,
+                limitesJanela, tipoJanela, assinaturaCaptura);
+    }
+
+    /** v62 mapa de cards: variantes em sequencia ate achar
+     *  valor — original (metade inferior), faixa do valor
+     *  ampliada SEM inverter (Uber esquerda / 99 centro,
+     *  tema claro), faixa invertida+contraste (valor branco
+     *  sobre escuro/azul, tema escuro). Duas polaridades
+     *  nos dois apps. */
+    private void lerVariante(String pacote, Bitmap original,
+            long quando, Rect recorte, int tentativa,
+            String recorteDesc, Bitmap variante,
+            String nomeVariante, List<String> perdedoras,
+            double fracaoTopo, double fracaoBase,
+            Rect limitesJanela, int tipoJanela,
+            String assinaturaCaptura) {
+        try {
+            if (reconhecedor == null) {
+                reconhecedor = TextRecognition.getClient(
+                        TextRecognizerOptions.DEFAULT_OPTIONS);
+            }
+            InputImage imagem = InputImage.fromBitmap(variante, 0);
+            reconhecedor.process(imagem)
+                    .addOnSuccessListener(executor, texto -> {
+                        try {
+                            ResultadoOcr r = extrairOcr(texto);
+                            if (r.valor <= 0
+                                    && !"invertida-ampliada"
+                                            .equals(nomeVariante)) {
+                                boolean inverter =
+                                        "faixa-ampliada"
+                                                .equals(nomeVariante);
+                                Bitmap v2 = varianteFaixaValor(
+                                        original, pacote, inverter,
+                                        fracaoTopo, fracaoBase);
+                                if (v2 != null) {
+                                    // A variante anterior nao e mais
+                                    // usada pelo ML Kit apos o callback.
+                                    // Reciclar antes da proxima tentativa
+                                    // evita reter bitmaps ampliados.
+                                    if (variante != original
+                                            && !variante.isRecycled()) {
+                                        variante.recycle();
+                                    }
+                                    List<String> perd =
+                                            new ArrayList<>(
+                                                    perdedoras);
+                                    perd.add(nomeVariante);
+                                    lerVariante(pacote, original,
+                                            quando, recorte,
+                                            tentativa, recorteDesc,
+                                            v2,
+                                            inverter
+                                                    ? "invertida-ampliada"
+                                                    : "faixa-ampliada",
+                                            perd, fracaoTopo,
+                                            fracaoBase, limitesJanela,
+                                            tipoJanela,
+                                            assinaturaCaptura);
+                                    return;
+                                }
+                            }
+                            if (variante != original
+                                    && !variante.isRecycled()) {
+                                variante.recycle();
+                            }
+                            concluirOcr(pacote, original, quando,
+                                    recorte, tentativa,
+                                    recorteDesc, nomeVariante,
+                                    perdedoras, r, limitesJanela,
+                                    tipoJanela, fracaoTopo,
+                                    assinaturaCaptura);
+                        } catch (Throwable e) {
+                            registrarErro(e);
+                            if (variante != original) {
+                                variante.recycle();
+                            }
+                            original.recycle();
+                        }
+                    })
+                    .addOnFailureListener(executor, e -> {
+                        registrarErro(e);
+                        if (variante != original) variante.recycle();
+                        original.recycle();
+                        registrarMotivoOferta(pacote,
+                                "ocr-falhou-valor-pendente",
+                                System.currentTimeMillis(), true);
+                    });
+        } catch (Throwable e) {
+            registrarErro(e);
+            if (variante != original) variante.recycle();
+            original.recycle();
+            registrarMotivoOferta(pacote,
+                    "ocr-indisponivel-valor-pendente",
+                    System.currentTimeMillis(), true);
+        }
+    }
+
+    private static class ResultadoOcr {
+        List<String> linhas = new ArrayList<>();
+        double valor = 0;
+        int blocos = 0, nLinhas = 0, elementos = 0;
+        int decimais = 0, candidatos = 0;
+        boolean parcialMonetario = false;
+        int maiorNumAlturaPct = 0, maiorNumYPct = -1;
+    }
+
+    /** Linhas filtradas + valor reconstruido dos elementos. */
+    private ResultadoOcr extrairOcr(Text texto) {
+        ResultadoOcr r = new ResultadoOcr();
+        r.linhas.add("Valor lido da tela");
+        List<Object[]> elementos = new ArrayList<>();
+        int alturaMax = 1;
+        // Lens (Marcus 10:54): tela inteira com posicao de
+        // cada texto; selecao cirurgica dos campos do card.
+        // Uber: card comeca no valor e termina no botao
+        // Aceitar (fronteira inferior); categoria logo acima
+        // do valor entra. 99 sem Aceitar (sobrepoe tudo):
+        // todas as linhas, ordenadas por posicao. Nada do
+        // app de baixo: recorte ja e so a janela do alvo.
+        List<Object[]> linhasPos = new ArrayList<>();
+        for (Text.TextBlock bloco : texto.getTextBlocks()) {
+            r.blocos++;
+            for (Text.Line linha : bloco.getLines()) {
+                r.nLinhas++;
+                Rect lb = linha.getBoundingBox();
+                linhasPos.add(new Object[]{linha.getText(), lb});
+                for (Text.Element el : linha.getElements()) {
+                    r.elementos++;
+                    Rect b = el.getBoundingBox();
+                    if (b != null) {
+                        alturaMax = Math.max(alturaMax, b.bottom);
+                    }
+                    elementos.add(new Object[]{el.getText(), b});
+                }
+            }
+        }
+        linhasPos.sort((a, b) -> {
+            Rect ra = (Rect) a[1], rb = (Rect) b[1];
+            int ta = ra == null ? 0 : ra.top;
+            int tb = rb == null ? 0 : rb.top;
+            if (ta != tb) return Integer.compare(ta, tb);
+            int la = ra == null ? 0 : ra.left;
+            int lb2 = rb == null ? 0 : rb.left;
+            return Integer.compare(la, lb2);
+        });
+        int topoCard = 0;
+        int fundoCard = Integer.MAX_VALUE;
+        for (Object[] lp : linhasPos) {
+            String n = norm((String) lp[0]);
+            Rect b = (Rect) lp[1];
+            if (b == null) continue;
+            if (n.equals("aceitar")
+                    || n.startsWith("aceitar ")) {
+                fundoCard = b.bottom;
+                break;
+            }
+        }
+        if (fundoCard != Integer.MAX_VALUE) {
+            for (Object[] lp : linhasPos) {
+                Rect b = (Rect) lp[1];
+                if (b == null || b.bottom > fundoCard) continue;
+                if (RE_VALOR.matcher((String) lp[0]).find()) {
+                    topoCard = Math.max(0,
+                            b.top - alturaMax * 12 / 100);
+                    break;
+                }
+            }
+        }
+        for (Object[] lp : linhasPos) {
+            Rect b = (Rect) lp[1];
+            if (b != null && (b.top < topoCard
+                    || b.bottom > fundoCard)) {
+                continue;
+            }
+            if (r.linhas.size() >= 120) break;
+            adicionar((String) lp[0], r.linhas, true);
+            String local = extrairLocalTrecho((String) lp[0]);
+            if (local != null && !r.linhas.contains(local)) {
+                r.linhas.add(local);
+            }
+        }
+        // v62: candidatos na ordem da tela (lista 99 com
+        // varios valores: cada um e candidato, primeiro e
+        // provisorio conferir — nunca o maior chute).
+        List<Double> candidatos = new ArrayList<>();
+        for (String l : r.linhas) {
+            String n = norm(l);
+            if (n.contains("taxa") || n.contains("garantid")
+                    || n.contains("campanha")
+                    || n.contains("promocao")) {
+                continue;
+            }
+            Matcher mc = RE_VALOR.matcher(l);
+            while (mc.find()) {
+                if (mc.start() > 0
+                        && l.charAt(mc.start() - 1) == '+') {
+                    continue;
+                }
+                String depois = norm(l.substring(mc.end()))
+                        .trim();
+                // v67: taxa R$/min (Ganhos de R$0,69/min) nao
+                // e valor de corrida.
+                if (depois.startsWith("/km")
+                        || depois.startsWith("por km")
+                        || depois.startsWith("/min")
+                        || depois.startsWith("por min")
+                        || depois.startsWith("/hora")) {
+                    continue;
+                }
+                double v = parseValor(mc.group(1));
+                if (v < 3 || v > 600) continue;
+                boolean dup = false;
+                for (double c : candidatos) {
+                    if (Math.abs(c - v) < 0.01) dup = true;
+                }
+                if (!dup) candidatos.add(v);
+            }
+        }
+        r.candidatos = candidatos.size();
+        r.valor = maiorValor(r.linhas);
+        // Reconstrucao: elementos vizinhos colados ("R$" +
+        // "18,50", "18" + ",50", "RS" + "18.50").
+        StringBuilder colado = new StringBuilder();
+        for (Object[] e : elementos) {
+            colado.append(' ').append((String) e[0]);
+        }
+        double vColado = maiorValor(
+                java.util.Collections.singletonList(
+                        colado.toString()));
+        if (vColado > r.valor && candidatos.size() <= 1) {
+            r.valor = vColado;
+        }
+        // Contexto monetario: parcial ("R$" solto/degradado)
+        // ou R$/km vizinho na foto. Com contexto, decimal
+        // solto nao precisa ser 1,8x a mediana (v62: faixa
+        // ampliada muda a mediana e o valor gigante da 99
+        // caia fora).
+        boolean contextoMonetario = false;
+        for (Object[] e : elementos) {
+            String t = ((String) e[0]).trim();
+            String n = norm(t);
+            if (RE_SIMBOLO_SOLTO.matcher(t).matches()
+                    || RE_VALOR.matcher(t).find()
+                    || n.contains("por km")
+                    || n.contains("/km")) {
+                contextoMonetario = true;
+                r.parcialMonetario = true;
+                break;
+            }
+        }
+        List<Integer> alturas = new ArrayList<>();
+        for (Object[] e : elementos) {
+            Rect b = (Rect) e[1];
+            if (b != null && b.height() > 0) alturas.add(b.height());
+        }
+        java.util.Collections.sort(alturas);
+        int mediana = alturas.isEmpty() ? 0
+                : alturas.get(alturas.size() / 2);
+        for (int i = 0; i < elementos.size(); i++) {
+            String t = ((String) elementos.get(i)[0]).trim();
+            Rect b = (Rect) elementos.get(i)[1];
+            Matcher m = RE_DECIMAL_SOLTO.matcher(t);
+            if (!m.matches()) continue;
+            r.decimais++;
+            double v = parseValor(t);
+            int alturaPct = b == null ? 0
+                    : b.height() * 100 / Math.max(1, alturaMax);
+            if (alturaPct > r.maiorNumAlturaPct) {
+                r.maiorNumAlturaPct = alturaPct;
+                r.maiorNumYPct = b == null ? -1
+                        : b.top * 100 / Math.max(1, alturaMax);
+            }
+            boolean gigante = mediana > 0 && b != null
+                    && b.height() >= mediana * 18 / 10;
+            if (r.valor > 0 || v < 3 || v > 600 || b == null
+                    || (!gigante && !contextoMonetario)) {
+                continue;
+            }
+            String vizinho = (i + 1 < elementos.size()
+                    ? norm((String) elementos.get(i + 1)[0]) : "")
+                    + (i > 0
+                    ? norm((String) elementos.get(i - 1)[0]) : "");
+            if (vizinho.contains("km") || vizinho.contains("min")
+                    || vizinho.contains("%")) {
+                continue;
+            }
+            r.valor = v;
+        }
+        // v60: banner de campanha na tela (lista 99, "R$ 96
+        // garantidos") — valor redondo alto e a meta da
+        // promocao, mesmo com o rotulo em outra linha do OCR.
+        boolean contextoBanner = false;
+        for (String l : r.linhas) {
+            String n = norm(l);
+            if (n.contains("garantid") || n.contains("campanha")
+                    || n.contains("promocao")) {
+                contextoBanner = true;
+                break;
+            }
+        }
+        if (contextoBanner && r.valor >= 50
+                && Math.abs(r.valor - Math.round(r.valor)) < 0.001) {
+            List<String> semBanner = new ArrayList<>();
+            for (String l : r.linhas) {
+                Matcher mb = RE_VALOR.matcher(l);
+                boolean soBanner = mb.find()
+                        && parseValor(mb.group(1)) >= 50
+                        && Math.abs(parseValor(mb.group(1))
+                                - Math.round(parseValor(mb.group(1))))
+                                < 0.001;
+                if (!soBanner) semBanner.add(l);
+            }
+            r.valor = maiorValor(semBanner);
+            candidatos.removeIf(c -> c >= 50
+                    && Math.abs(c - Math.round(c)) < 0.001);
+            r.candidatos = candidatos.size();
+        }
+        // Lista com varios valores: primeiro provisorio.
+        if (candidatos.size() > 1) {
+            r.valor = candidatos.get(0);
+        }
+        if (r.valor > 0) {
+            String canonica = brl(r.valor);
+            if (!r.linhas.contains(canonica)) {
+                r.linhas.add(1, canonica);
+            }
+        }
+        return r;
+    }
+
+    /** Faixa do valor ampliada (mapa de cards): Uber valor
+     *  a esquerda no topo do card; 99 valor gigante branco
+     *  no centro sobre escuro. Sem inverter = tema claro;
+     *  invertida+contraste = tema escuro. Null se nao der. */
+    private Bitmap varianteFaixaValor(Bitmap original,
+            String pacote, boolean inverter,
+            double fracaoTopo, double fracaoBase) {
+        try {
+            int w = original.getWidth(), h = original.getHeight();
+            boolean uber = pacote.contains("uber");
+            // Proporcoes medidas: valor Uber y0,42-0,68
+            // esquerda; 99 y0,46-0,64 centro, duas
+            // polaridades. Relativo ao recorte capturado.
+            int x0 = uber ? 0 : w * 15 / 100;
+            int x1 = uber ? w * 70 / 100 : w * 85 / 100;
+            double topo = fracaoTopo;
+            double base = Math.max(topo + 0.1, fracaoBase);
+            double vTopo = uber ? 0.42 : 0.46;
+            double vBase = uber ? 0.68 : 0.64;
+            int y0 = (int) Math.max(0, Math.min(h - 50,
+                    (vTopo - topo) / (base - topo) * h));
+            int y1 = (int) Math.max(y0 + 50, Math.min(h,
+                    (vBase - topo) / (base - topo) * h));
+            Bitmap regiao = Bitmap.createBitmap(original, x0, y0,
+                    x1 - x0, y1 - y0);
+            int larguraAlvo = Math.min(2200,
+                    Math.max(regiao.getWidth(),
+                            regiao.getWidth() * 2));
+            float escala = (float) larguraAlvo
+                    / regiao.getWidth();
+            Bitmap ampliada = Bitmap.createScaledBitmap(regiao,
+                    larguraAlvo,
+                    Math.round(regiao.getHeight() * escala),
+                    true);
+            if (regiao != original && regiao != ampliada) {
+                regiao.recycle();
+            }
+            if (!inverter) return ampliada;
+            Bitmap saida = Bitmap.createBitmap(ampliada.getWidth(),
+                    ampliada.getHeight(), Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(saida);
+            Paint paint = new Paint();
+            ColorMatrix cm = new ColorMatrix(new float[]{
+                    -1.6f, 0, 0, 0, 255 * 1.3f,
+                    0, -1.6f, 0, 0, 255 * 1.3f,
+                    0, 0, -1.6f, 0, 255 * 1.3f,
+                    0, 0, 0, 1, 0});
+            paint.setColorFilter(new ColorMatrixColorFilter(cm));
+            canvas.drawBitmap(ampliada, 0, 0, paint);
+            ampliada.recycle();
+            return saida;
+        } catch (Throwable e) {
+            registrarErro(e);
+            return null;
+        }
+    }
+
+    private void concluirOcr(String pacote, Bitmap original,
+            long quando, Rect recorte, int tentativa,
+            String recorteDesc, String nomeVariante,
+            List<String> perdedoras, ResultadoOcr r,
+            Rect limitesJanela, int tipoJanela,
+            double fracaoTopo, String assinaturaCaptura) {
+        // v65: ultima imagem coletada guardada local/
+        // temporaria pro feedback; bitmap reciclado em seguida.
+        guardarImagemFeedback(original);
+        original.recycle();
+        String forma = formaOcr(r) + " recorte=" + recorteDesc
+                + " variante-"
+                + (r.valor > 0 ? "vencedora=" : "final=")
+                + nomeVariante
+                + " perdedoras="
+                + (perdedoras.isEmpty() ? "nenhuma"
+                        : String.join(",", perdedoras));
+        if (r.valor <= 0 && tentativa == 1) {
+            registrarLogMascarado("ocr sem valor (" + appCurto(pacote)
+                    + ") tentativa=1 forma: " + forma
+                    + " — segunda foto");
+            heartbeatHandler.postDelayed(
+                    () -> capturarCard(pacote, recorte, quando, 2,
+                            limitesJanela == null ? null
+                                    : new Rect(limitesJanela),
+                            tipoJanela, fracaoTopo,
+                            assinaturaCaptura),
+                    700);
+            return;
+        }
+        carregarContadores();
+        if (r.valor > 0) contOfertaOcrValor++;
+        flushContadores(true);
+        registrarMotivoOferta(pacote,
+                r.valor > 0 ? "ocr-com-valor"
+                        : "ocr-sem-valor-reconhecido",
+                System.currentTimeMillis(), r.valor <= 0);
+        registrarLogMascarado("ocr "
+                + (r.valor > 0 ? "com valor" : "sem valor")
+                + " (" + appCurto(pacote) + ") tentativa="
+                + tentativa + " forma: " + forma);
+        // v64: discriminador minimo pos-OCR — R$ solto de
+        // outro app/overlay nao vira card exclusiva.
+        boolean discriminador = false;
+        for (String l : r.linhas) {
+            String n = norm(l);
+            if (n.contains("por km") || n.contains("/km")
+                    || RE_MIN_KM.matcher(l).find()
+                    || n.equals("aceitar")
+                    || n.equals("selecionar")
+                    || n.equals("escolher")
+                    || !categoriaDaTela(
+                            java.util.Collections.singletonList(l))
+                            .isEmpty()) {
+                discriminador = true;
+                break;
+            }
+        }
+        if (r.valor > 0 && !discriminador) {
+            registrarMotivoOferta(pacote,
+                    "ocr-sem-discriminador-descartado",
+                    System.currentTimeMillis(), true);
+            return;
+        }
+        if (r.valor > 0) {
+            ultimaAssinaturaCapturaComValor = assinaturaCaptura;
+        }
+        enfileirar(pacote, r.linhas, quando);
+    }
+
+    /** Forma mascarada do OCR: so contagens e posicao relativa,
+     *  nenhum texto da tela. */
+    private String formaOcr(ResultadoOcr r) {
+        return "blocos=" + r.blocos + " linhas=" + r.nLinhas
+                + " elementos=" + r.elementos
+                + " parcial-monetario="
+                + (r.parcialMonetario ? "sim" : "nao")
+                + " decimais=" + r.decimais
+                + " candidatos=" + r.candidatos
+                + " maior-numero-altura=" + r.maiorNumAlturaPct
+                + "% y=" + r.maiorNumYPct + "%";
+    }
+
+    @Override
+    public void onInterrupt() {
+        // Nada a fazer: servico somente de leitura.
+    }
+}

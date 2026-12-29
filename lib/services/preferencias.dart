@@ -7,6 +7,12 @@ import 'package:flutter/services.dart';
 /// (sistema/claro/escuro). Não são dados do
 /// motorista: não vão para o Firestore nem são apagadas pelo
 /// "limpar todos os dados".
+///
+/// Exceção: a caixa de saída do Firestore (A-03, [outboxNuvem])
+/// mora no mesmo canal porque é o armazenamento durável que o
+/// app já tem, mas ela CONTÉM payloads do motorista aguardando
+/// confirmação da nuvem. Quem expurga é o FirestoreRepository
+/// (limpar dados/remoção do retroativo), nunca esta classe.
 class Preferencias {
   static const _channel = MethodChannel('br.com.marcusaben.controle/storage');
   static const _kConfirmacaoFalada = 'voz_confirmacao_falada_v1';
@@ -31,6 +37,7 @@ class Preferencias {
   static const _kBolinha = 'bolinha_flutuante_v84';
   static const _kSemaforo = 'semaforo_corrida_v84';
   static const _kSemaforoLimiares = 'semaforo_limiares_v84';
+  static const _kOutboxNuvem = 'outbox_nuvem_v1';
 
   Future<String?> _get(String key) async {
     try {
@@ -230,6 +237,27 @@ class Preferencias {
   Future<bool> temConfigSalva() async {
     final v = await _get('config_motorista_v1');
     return v != null && v.isNotEmpty;
+  }
+
+  /// A-03: caixa de saída durável do Firestore (JSON das
+  /// operações pendentes). Diferente das preferências acima,
+  /// falha aqui NÃO é engolida: leitura que falha lança (quem
+  /// chama não pode tratar caixa ilegível como caixa vazia e
+  /// sobrescrever operações pendentes) e escrita devolve se o
+  /// commit síncrono do canal nativo confirmou no disco.
+  Future<String?> outboxNuvem() =>
+      _channel.invokeMethod<String>('get', {'key': _kOutboxNuvem});
+
+  Future<bool> salvarOutboxNuvem(String json) async {
+    try {
+      await _channel.invokeMethod('set', {
+        'key': _kOutboxNuvem,
+        'value': json,
+      });
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 }
 

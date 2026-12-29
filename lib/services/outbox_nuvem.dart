@@ -85,8 +85,25 @@ class OutboxNuvem {
   List<OperacaoOutbox> get operacoes => List.unmodifiable(_ops);
 
   /// Enfileira; mesmo id substitui (idempotente), nunca duplica.
+  ///
+  /// Compactação por documento: o payload é sempre o documento
+  /// inteiro (set sem merge) ou a exclusão dele, então só o
+  /// estado final de cada documento importa. Uma operação nova
+  /// aposenta as anteriores do mesmo documento ainda não
+  /// enviadas — editar o mesmo dia dez vezes offline deixa uma
+  /// operação só, com o valor mais novo. A que está `enviando`
+  /// fica: o envio dela já saiu e a marcação de resultado
+  /// precisa encontrá-la pelo id; a nova entra atrás e sobe
+  /// depois, na ordem.
   void enfileirar(OperacaoOutbox op) {
-    _ops.removeWhere((o) => o.id == op.id);
+    _ops.removeWhere(
+      (o) =>
+          o.id == op.id ||
+          (o.uid == op.uid &&
+              o.colecao == op.colecao &&
+              o.documento == op.documento &&
+              o.estado != EstadoOutbox.enviando),
+    );
     _ops.add(op);
   }
 
@@ -113,6 +130,75 @@ class OutboxNuvem {
             estado == EstadoOutbox.falhou
                 ? _ops[i].tentativas + 1
                 : _ops[i].tentativas,
+      );
+    }
+  }
+
+  /// Firestore confirmou [op]: ela sai da caixa junto com
+  /// qualquer operação mais antiga do mesmo documento (ex.: a
+  /// que falhou enquanto esta, mais nova, subia). Sem isso, o
+  /// retry da antiga sobrescreveria o estado novo com payload
+  /// velho. Operação mais nova do mesmo documento, enfileirada
+  /// durante o envio, fica esperando a vez dela.
+  ///
+  /// Se [op] já não está na caixa (expurgada durante o envio,
+  /// ex.: limpar todos os dados), nada é removido: quem entrou
+  /// depois do expurgo é dado novo e não pode sumir.
+  void marcarSincronizado(OperacaoOutbox op) {
+    final i = _ops.indexWhere((o) => o.id == op.id);
+    if (i < 0) return;
+    final restantes = <OperacaoOutbox>[];
+    for (var j = 0; j < _ops.length; j++) {
+      final o = _ops[j];
+      final mesmaCasa =
+          o.uid == op.uid &&
+          o.colecao == op.colecao &&
+          o.documento == op.documento;
+      if (j <= i && mesmaCasa) continue;
+      restantes.add(o);
+    }
+    _ops
+      ..clear()
+      ..addAll(restantes);
+  }
+
+  /// Expurga operações pelo critério de quem chama (limpar
+  /// dados da conta, remoção do retroativo). Devolve quantas
+  /// saíram. Operação expurgada nunca sobe: é assim que uma
+  /// escrita pendente não ressuscita dado já apagado.
+  int removerOnde(bool Function(OperacaoOutbox op) criterio) {
+    final antes = _ops.length;
+    _ops.removeWhere(criterio);
+    return antes - _ops.length;
+  }
+
+  /// Reconcilia payloads pendentes de uma coleção com o estado
+  /// local atual: [atuais] traz, por documento, o payload novo
+  /// ou `null` quando o documento não existe mais no local
+  /// (a operação vira exclusão). Usado quando uma limpeza
+  /// local muda documentos agregados (ex.: lançamento do dia
+  /// após remover o retroativo) e o payload pendente, de antes
+  /// da limpeza, ressuscitaria valor removido na nuvem.
+  /// Exclusões pendentes e documentos fora do mapa não mudam.
+  void substituirPayloads(
+    String uid,
+    String colecao,
+    Map<String, Map<String, dynamic>?> atuais,
+  ) {
+    for (var i = 0; i < _ops.length; i++) {
+      final o = _ops[i];
+      if (o.uid != uid || o.colecao != colecao || o.excluir) continue;
+      if (!atuais.containsKey(o.documento)) continue;
+      final atual = atuais[o.documento];
+      _ops[i] = OperacaoOutbox(
+        id: o.id,
+        uid: o.uid,
+        colecao: o.colecao,
+        documento: o.documento,
+        dados: atual ?? const {},
+        estado: o.estado,
+        tentativas: o.tentativas,
+        excluir: atual == null,
       );
     }
   }

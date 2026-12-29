@@ -9,7 +9,6 @@ void main() {
           temDadosLocais: false,
           uidDonoDados: null,
           uidDestino: 'conta-b',
-          destinoTemDados: true,
           uidMigrado: null,
         ),
         isTrue,
@@ -22,7 +21,6 @@ void main() {
           temDadosLocais: true,
           uidDonoDados: 'conta-a',
           uidDestino: 'conta-b',
-          destinoTemDados: false,
           uidMigrado: 'conta-a',
         ),
         isFalse,
@@ -35,36 +33,53 @@ void main() {
           temDadosLocais: true,
           uidDonoDados: null,
           uidDestino: 'conta-b',
-          destinoTemDados: false,
           uidMigrado: null,
         ),
         isFalse,
       );
     });
 
-    test('bloqueia migração inicial sobre conta remota já preenchida', () {
+    test('permite retomar migração parcial da mesma conta', () {
       expect(
         podeMigrarDadosLocaisParaConta(
           temDadosLocais: true,
           uidDonoDados: 'conta-a',
           uidDestino: 'conta-a',
-          destinoTemDados: true,
           uidMigrado: null,
-        ),
-        isFalse,
-      );
-    });
-
-    test('permite continuação quando a migração da mesma conta já concluiu', () {
-      expect(
-        podeMigrarDadosLocaisParaConta(
-          temDadosLocais: true,
-          uidDonoDados: 'conta-a',
-          uidDestino: 'conta-a',
-          destinoTemDados: true,
-          uidMigrado: 'conta-a',
         ),
         isTrue,
+      );
+    });
+  });
+
+  group('documentos remotos durante migração', () {
+    test('cria quando o documento ainda não existe', () {
+      expect(
+        decidirDocumentoMigracao(
+          existeRemoto: false,
+          conteudoIdentico: false,
+        ),
+        DecisaoDocumentoMigracao.criar,
+      );
+    });
+
+    test('mantém documento existente com conteúdo idêntico', () {
+      expect(
+        decidirDocumentoMigracao(
+          existeRemoto: true,
+          conteudoIdentico: true,
+        ),
+        DecisaoDocumentoMigracao.manter,
+      );
+    });
+
+    test('bloqueia documento existente com conteúdo divergente', () {
+      expect(
+        decidirDocumentoMigracao(
+          existeRemoto: true,
+          conteudoIdentico: false,
+        ),
+        DecisaoDocumentoMigracao.conflito,
       );
     });
   });

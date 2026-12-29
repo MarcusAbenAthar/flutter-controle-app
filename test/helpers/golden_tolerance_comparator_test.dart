@@ -43,7 +43,7 @@ void main() {
     final actual = await _png(
       width: 10,
       height: 10,
-      pixels: const {ui.Offset(2, 2): ui.Color(0xFF252020)},
+      pixels: {ui.Offset(2, 2): ui.Color(0xFF252020)},
     );
 
     final result = await compareGoldenPngBytes(actual, expected);
@@ -57,7 +57,7 @@ void main() {
     final actual = await _png(
       width: 10,
       height: 10,
-      pixels: const {
+      pixels: {
         ui.Offset(1, 1): ui.Color(0xFF404040),
         ui.Offset(2, 2): ui.Color(0xFF404040),
       },
@@ -75,7 +75,7 @@ void main() {
     final actual = await _png(
       width: 10,
       height: 10,
-      pixels: const {ui.Offset(5, 5): ui.Color(0xFF212020)},
+      pixels: {ui.Offset(5, 5): ui.Color(0xFF212020)},
     );
 
     final result = await compareGoldenPngBytes(

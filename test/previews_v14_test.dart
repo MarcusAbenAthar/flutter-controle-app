@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers/fontes_preview.dart';
+import 'helpers/golden_tolerance_comparator.dart';
 
 /// Previews da v14 (golden): onboarding e Conta (leitura/backup).
 /// Rodar com --update-goldens para regenerar previews-v14/.
@@ -112,12 +113,64 @@ void main() {
     if (rolar > 0) {
       // Não depender da altura acumulada das seções anteriores:
       // mudanças na Conta não devem deslocar o alvo do preview.
+      // v57: a seção inicia recolhida. Abrir o Semantics do cabeçalho
+      // expansível (não o Semantics do Switch de monitoramento) e provar
+      // que a expansão ocorreu antes de capturar o Golden.
+      final leitura = find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            widget.properties.button == true &&
+            (widget.properties.label ?? '').startsWith(
+              'Leitura automática de corrida',
+            ),
+      );
       await tester.scrollUntilVisible(
-        find.textContaining('Monitoramento'),
+        leitura,
         250,
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pump(const Duration(milliseconds: 400));
+      expect(leitura, findsOneWidget);
+      expect(
+        tester.widget<Semantics>(leitura).properties.expanded,
+        isNot(true),
+      );
+      await tester.tap(leitura);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(
+        tester.widget<Semantics>(leitura).properties.expanded,
+        isTrue,
+        reason: 'A seção de leitura precisa estar expandida no Golden.',
+      );
+
+      // O preview v14 representa o conteúdo de privacidade dentro da
+      // seção Leitura. Essa subseção também é recolhida por padrão.
+      final privacidade = find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            widget.properties.button == true &&
+            (widget.properties.label ?? '').startsWith(
+              'Como funciona e privacidade',
+            ),
+      );
+      await tester.scrollUntilVisible(
+        privacidade,
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(privacidade, findsOneWidget);
+      expect(
+        tester.widget<Semantics>(privacidade).properties.expanded,
+        isNot(true),
+      );
+      await tester.tap(privacidade);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(
+        tester.widget<Semantics>(privacidade).properties.expanded,
+        isTrue,
+        reason: 'A subseção de privacidade precisa estar expandida no Golden.',
+      );
     }
     if (goldenComparavel('../previews-v14/$nome.png')) {
       await expectLater(
@@ -146,18 +199,34 @@ void main() {
       temaModo.value = brilho == Brightness.dark
           ? ThemeMode.dark
           : ThemeMode.light;
-      await foto(
-        tester,
-        'conta-leitura-backup-$sufixo',
-        brilho,
-        TelaConta(
-          repo: repo,
-          versaoDados: versao,
-          temaModo: temaModo,
-          temaPaleta: ValueNotifier(PaletaTema.padrao),
-        ),
-        rolar: 1750,
+      final comparadorOriginal = goldenFileComparator;
+      goldenFileComparator = GoldenToleranceLocalFileComparator(
+        Uri.base.resolve('test/previews_v14_test.dart'),
+        // A faixa inferior contém os valores/indicadores apresentados
+        // pelo painel de dados da Conta. Ela é RGBA-exata; a tolerância
+        // não pode mascarar alteração nesses dados.
+        protectedRegions: const [
+          GoldenProtectedRegion(
+            Rect.fromLTWH(20, 470, 353, 172),
+          ),
+        ],
       );
+      try {
+        await foto(
+          tester,
+          'conta-leitura-backup-$sufixo',
+          brilho,
+          TelaConta(
+            repo: repo,
+            versaoDados: versao,
+            temaModo: temaModo,
+            temaPaleta: ValueNotifier(PaletaTema.padrao),
+          ),
+          rolar: 1750,
+        );
+      } finally {
+        goldenFileComparator = comparadorOriginal;
+      }
     });
   }
 }

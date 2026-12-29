@@ -199,7 +199,7 @@ class _ExportacaoCsvSheet extends StatefulWidget {
 }
 
 class _ExportacaoCsvSheetState extends State<_ExportacaoCsvSheet> {
-  bool _somenteConfirmadas = false;
+  bool _somenteConfirmadas = true;
   // v75: padrão Excel pt-BR.
   String _separador = ';';
 

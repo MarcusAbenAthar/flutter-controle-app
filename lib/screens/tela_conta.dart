@@ -8,6 +8,8 @@ import '../services/changelog.dart';
 import '../services/backup.dart';
 import '../services/conta.dart';
 import '../services/feedback_central.dart';
+import '../services/firebase_repository.dart' show FirestoreRepository;
+import '../services/outbox_nuvem.dart' show EstadoSincronizacaoOutbox;
 import '../services/nivel_acesso.dart';
 import '../services/leitura_corrida.dart';
 import '../services/orcamento.dart' show brl, numeroBr, parseNum;
@@ -556,6 +558,10 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final repo = widget.repo;
+    if (repo is FirestoreRepository) {
+      unawaited(repo.atualizarEstadoSincronizacao());
+    }
     _recarregar();
   }
 
@@ -688,6 +694,61 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
         );
       }
     });
+  }
+
+  /// A3: estado do espelhamento aparece sem abrir subseções.
+  Widget _blocoSincronizacao() {
+    final repo = widget.repo;
+    if (repo is! FirestoreRepository) return const SizedBox.shrink();
+    return ValueListenableBuilder<EstadoSincronizacaoOutbox>(
+      valueListenable: repo.estadoSincronizacao,
+      builder: (context, estado, _) {
+        final tema = Theme.of(context);
+        final atencao = estado.requerAtencao;
+        final icone = atencao
+            ? Icons.cloud_off_outlined
+            : estado.pendentes > 0 || estado.carregando
+                ? Icons.sync
+                : estado.semConta
+                    ? Icons.cloud_off_outlined
+                    : Icons.cloud_done_outlined;
+        return Card(
+          margin: EdgeInsets.zero,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      icone,
+                      color: atencao
+                          ? tema.colorScheme.error
+                          : tema.colorScheme.primary,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        estado.titulo,
+                        style: tema.textTheme.titleSmall,
+                      ),
+                    ),
+                    if (estado.pendentes > 0)
+                      Text(
+                        '${estado.pendentes}',
+                        style: tema.textTheme.labelLarge,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(estado.mensagem, style: tema.textTheme.bodySmall),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   /// v82: lendo, mas o Android não deixa avisar na gaveta.
@@ -1757,6 +1818,10 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
                 ],
               ],
             ),
+            if (widget.repo is FirestoreRepository) ...[
+              const SizedBox(height: 12),
+              _blocoSincronizacao(),
+            ],
             const SizedBox(height: 12),
             // Aparência: resumo do cabeçalho acompanha modo/paleta.
             ValueListenableBuilder<ThemeMode>(

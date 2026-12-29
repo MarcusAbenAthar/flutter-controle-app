@@ -42,7 +42,7 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension>("android") 
     // que dependem de plugins Flutter/Firebase externos ao teste JVM.
     sourceSets {
         getByName("main") {
-            java.srcFile("src/main/kotlin/br/com/marcusaben/controle/SemaforoBolinha.java")
+            java.srcDir("src/main/kotlin/br/com/marcusaben/controle/SemaforoBolinha.java")
         }
     }
 

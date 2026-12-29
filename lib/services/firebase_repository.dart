@@ -249,19 +249,48 @@ class FirestoreRepository implements ControleRepository {
     );
   }
 
-  /// Uma migração inicial só pode ocupar uma conta remota vazia.
-  /// Nunca faz merge por data nem substitui documentos já existentes.
-  Future<bool> _destinoTemDados(
-    DocumentReference<Map<String, dynamic>> raiz,
+  bool _valoresIguais(Object? a, Object? b) {
+    if (a is Map && b is Map) {
+      if (a.length != b.length) return false;
+      for (final chave in a.keys) {
+        if (!b.containsKey(chave) || !_valoresIguais(a[chave], b[chave])) {
+          return false;
+        }
+      }
+      return true;
+    }
+    if (a is List && b is List) {
+      if (a.length != b.length) return false;
+      for (var i = 0; i < a.length; i++) {
+        if (!_valoresIguais(a[i], b[i])) return false;
+      }
+      return true;
+    }
+    return a == b;
+  }
+
+  /// Cria o documento se ausente; se já existir, só aceita conteúdo idêntico.
+  /// A transação fecha a janela entre consultar o destino e gravar nele.
+  Future<void> _gravarMigracaoSeAusenteOuIdentico(
+    DocumentReference<Map<String, dynamic>> referencia,
+    Map<String, dynamic> dados,
   ) async {
-    final lancamentos = await raiz.collection('lancamentos').limit(1).get();
-    if (lancamentos.docs.isNotEmpty) return true;
-    final corridas = await raiz.collection('corridas').limit(1).get();
-    if (corridas.docs.isNotEmpty) return true;
-    final fechamentos = await raiz.collection('fechamentos').limit(1).get();
-    if (fechamentos.docs.isNotEmpty) return true;
-    final config = await raiz.collection('config').doc('motorista').get();
-    return config.exists;
+    await _db.runTransaction((transacao) async {
+      final atual = await transacao.get(referencia);
+      final decisao = decidirDocumentoMigracao(
+        existeRemoto: atual.exists,
+        conteudoIdentico: _valoresIguais(atual.data(), dados),
+      );
+      if (decisao == DecisaoDocumentoMigracao.criar) {
+        transacao.set(referencia, dados);
+        return;
+      }
+      if (decisao == DecisaoDocumentoMigracao.conflito) {
+        throw StateError(
+          'Conflito na migração: documento remoto já existe com conteúdo diferente.',
+        );
+      }
+    });
   }
 
   /// Reserva a posição na fila remota antes de a mutação local terminar.
@@ -324,23 +353,18 @@ class FirestoreRepository implements ControleRepository {
     final uidMigrado = await preferencias.uidMigrado();
     // A migração legada era cega: qualquer UID novo recebia o conjunto
     // local inteiro e podia sobrescrever os documentos remotos do mesmo dia.
-    // Agora só o UID proprietário pode continuar uma migração já iniciada;
-    // dados sem proprietário comprovado também ficam bloqueados.
+    // Agora só o UID proprietário pode continuar; cada documento é criado
+    // transacionalmente, mantido se idêntico ou tratado como conflito.
     if (temDadosLocais) {
-      final destinoTemDados = uidMigrado == uidAlvo
-          ? false
-          : await _destinoTemDados(raiz);
       if (!podeMigrarDadosLocaisParaConta(
         temDadosLocais: true,
         uidDonoDados: uidDonoDados,
         uidDestino: uidAlvo!,
-        destinoTemDados: destinoTemDados,
         uidMigrado: uidMigrado,
       )) {
         throw StateError(
-          'Migração bloqueada: os dados locais não têm propriedade '
-          'comprovada para esta conta, ou a conta de destino já contém dados. '
-          'Nenhum documento remoto foi sobrescrito.',
+          'Migração bloqueada: os dados locais não têm proprietário '
+          'comprovado para esta conta. Nenhum documento remoto foi sobrescrito.',
         );
       }
       if (uidMigrado == uidAlvo) return;
@@ -362,24 +386,36 @@ class FirestoreRepository implements ControleRepository {
       final fechamentosLocais = await _local.listarFechamentos();
       for (final l in locais) {
         if (retroativoRemovido && l.importado) continue;
-        await raiz.collection('lancamentos').doc(l.data).set(l.toJson());
+        await _gravarMigracaoSeAusenteOuIdentico(
+          raiz.collection('lancamentos').doc(l.data),
+          l.toJson(),
+        );
       }
       // Não publicar defaults locais sobre uma configuração remota já
       // existente. carregarConfig() devolve ConfigMotorista() quando a
       // chave nunca foi salva; isso não significa preferência explícita.
       if (await _local.temConfigSalva()) {
         final config = await _local.carregarConfig();
-        await raiz.collection('config').doc('motorista').set(config.toJson());
+        await _gravarMigracaoSeAusenteOuIdentico(
+          raiz.collection('config').doc('motorista'),
+          config.toJson(),
+        );
       }
       for (final f in fechamentosLocais) {
-        await raiz.collection('fechamentos').doc(f.data).set(f.toJson());
+        await _gravarMigracaoSeAusenteOuIdentico(
+          raiz.collection('fechamentos').doc(f.data),
+          f.toJson(),
+        );
       }
       for (final c in corridasLocais) {
         if (retroativoRemovido && c.importada) continue;
         await raiz
             .collection('corridas')
-            .doc(_idDocumentoCorrida(c))
-            .set(c.toJson());
+            .doc(_idDocumentoCorrida(c));
+        await _gravarMigracaoSeAusenteOuIdentico(
+          raiz.collection('corridas').doc(_idDocumentoCorrida(c)),
+          c.toJson(),
+        );
       }
       await preferencias.salvarUidDonoDados(uidAlvo!);
       await preferencias.salvarUidMigrado(uidAlvo);

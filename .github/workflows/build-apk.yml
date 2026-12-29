@@ -41,6 +41,13 @@ jobs:
       - name: Build APK
         run: flutter build apk --release --flavor direta --target-platform android-arm64
 
+      - name: Publicar release v85
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/app/outputs/flutter-apk/app-direta-release.apk controle-release-v85.apk
+          gh release create v85 controle-release-v85.apk --repo MarcusAbenAthar/controle-app-releases --title v85 --notes "APK do app Controle — versão v85 (arm64)." || gh release upload v85 controle-release-v85.apk --repo MarcusAbenAthar/controle-app-releases --clobber
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:

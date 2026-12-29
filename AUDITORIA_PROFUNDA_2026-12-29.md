@@ -7,7 +7,7 @@
 
 ## Resultado executivo
 
-Foram encontrados **2 problemas críticos/altos de segurança e integridade**, vários defeitos funcionais de severidade alta/média e falhas reais na suíte de CI.
+Foram encontrados **3 achados críticos/altos de segurança e integridade**, vários defeitos funcionais de severidade alta/média e falhas reais na suíte de CI.
 
 O achado mais grave está em `firestore.rules`: a regra recursiva permite que um usuário altere o próprio documento raiz `usuarios/{uid}`, inclusive o campo `nivel`, apesar das regras explícitas que tentam impedir isso. Como consequência, o usuário pode se promover a nível 3 e ler os avisos globais de feedback que contêm nome, e-mail e relato de outros usuários.
 

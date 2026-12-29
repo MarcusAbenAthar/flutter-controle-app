@@ -2072,21 +2072,11 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
                   title: const Text('Ler valor do card pela tela'),
                   subtitle: Text(
                     _lerTelaLigado
-                        ? 'Ligado: quando o card da corrida aparece e '
-                              'a tela não entrega o valor ao leitor '
-                              '(lista da 99), o app captura a tela uma '
-                              'vez e lê valor, km e tempo no próprio '
-                              'aparelho. A última imagem coletada fica '
-                              'guardada só neste aparelho, por até 30 '
-                              'minutos, apenas para ir anexada se você '
-                              'apertar "Enviar feedback" — apagada após '
-                              'o envio ou ao expirar, nunca enviada '
-                              'sozinha e nunca entra no log. O valor '
-                              'fica marcado "lido da tela" pra você '
-                              'conferir.'
-                        : 'Desligado: nenhuma captura é feita. Card '
-                              'sem valor na tela nasce com valor '
-                              'pendente, pra você preencher na lista.',
+                        ? 'Lê valor, km e tempo quando o card não entrega '
+                              'esses dados. A imagem fica no aparelho por '
+                              'até 30 minutos, só para envio de feedback.'
+                        : 'Desligado: não captura a tela. Sem valor no '
+                              'card, você preenche na lista.',
                   ),
                   value: _lerTelaLigado,
                   onChanged: (v) async {
@@ -2101,6 +2091,24 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
                       );
                     }
                   },
+                ),
+                ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  title: const Text('Saiba mais sobre a leitura'),
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        'Quando ligada, a leitura captura a tela uma vez '
+                        'se o card não mostrar o valor. A imagem fica '
+                        'somente neste aparelho por até 30 minutos e só '
+                        'é anexada se você tocar em "Enviar feedback". '
+                        'Ela é apagada após o envio ou ao expirar, não é '
+                        'enviada sozinha e nunca entra no log. O valor '
+                        'lido fica marcado para você conferir.',
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 8),
                 Row(

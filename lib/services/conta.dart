@@ -9,9 +9,10 @@ import 'firebase_repository.dart';
 /// Login é OPCIONAL: sem conta, o app funciona local/anônimo como
 /// sempre. Criar conta estando anônimo VINCULA o usuário atual
 /// (`linkWithCredential`): mesmo uid, nenhum dado se perde. Entrar
-/// numa conta existente troca o uid do espelhamento e migra o
-/// histórico local para ela. Sair volta para anônimo (se ativado no
-/// console) sem apagar nada do aparelho.
+/// numa conta existente só migra o histórico local quando o UID
+/// proprietário coincide e não há conflito remoto; caso contrário,
+/// a sincronização é bloqueada sem sobrescrever dados. Sair volta
+/// para anônimo (se ativado no console) sem apagar nada do aparelho.
 ///
 /// Pré-requisito no console do Firebase: Authentication → Método de
 /// login → ativar "E-mail/senha" (e "Anônimo"). Para o login com
@@ -51,6 +52,7 @@ class EstadoConta {
   final String uid;
   final bool comGoogle;
   final bool emailVerificado;
+  final bool sincronizacaoBloqueada;
   const EstadoConta({
     required this.firebasePronto,
     required this.logado,
@@ -60,6 +62,7 @@ class EstadoConta {
     this.uid = '',
     this.comGoogle = false,
     this.emailVerificado = false,
+    this.sincronizacaoBloqueada = false,
   });
 
   String get descricao {
@@ -68,10 +71,21 @@ class EstadoConta {
           'O app funciona local normalmente.';
     }
     if (logado && !anonimo) {
+      if (sincronizacaoBloqueada) {
+        return 'Logado como $email, mas a sincronização está bloqueada: '
+            'os dados locais não foram comprovados como pertencentes a esta '
+            'conta ou a conta já possui dados conflitantes. Nada foi '
+            'sobrescrito; os dados permanecem neste aparelho.';
+      }
       return 'Logado como $email'
           '${comGoogle ? ' (com Google)' : ''}. Dados sincronizando.';
     }
     if (logado && anonimo) {
+      if (sincronizacaoBloqueada) {
+        return 'Sessão anônima sem sincronização: os dados locais estão '
+            'vinculados a outra conta ou ainda não têm proprietário '
+            'comprovado. Entre na conta proprietária para sincronizar.';
+      }
       return 'Sem conta (anônimo). Crie uma conta para não perder os '
           'dados ao trocar de celular.';
     }
@@ -151,6 +165,7 @@ class ServicoConta {
               .any((p) => p.providerId == 'google.com') ??
           false,
       emailVerificado: user?.emailVerified ?? false,
+      sincronizacaoBloqueada: firestoreRepo?.sincronizacaoBloqueada ?? false,
     );
   }
 
@@ -200,7 +215,8 @@ class ServicoConta {
     await firestoreRepo?.trocarUsuario(user?.uid);
   }
 
-  /// Entra numa conta existente. O histórico local é migrado para ela;
+  /// Entra numa conta existente. O histórico local só é migrado quando
+  /// sua propriedade está comprovada e a conta remota não tem conflitos;
   /// se o local estiver vazio, restaura o que a conta tem na nuvem.
   Future<void> entrar(String email, String senha) async {
     email = email.trim();
@@ -280,8 +296,8 @@ class ServicoConta {
   }
 
   /// Confirmação explícita da tela: entra na conta que já tinha
-  /// este Google. O histórico local migra para ela (mesmo caminho
-  /// do login com e-mail/senha); nada do aparelho é apagado.
+  /// este Google. A migração local segue as mesmas verificações de
+  /// propriedade e conflito do login com e-mail/senha; nada do aparelho é apagado.
   Future<void> entrarNaContaGoogleExistente(
       ContaGoogleExistenteException pendente) async {
     final auth = await _authPronto();

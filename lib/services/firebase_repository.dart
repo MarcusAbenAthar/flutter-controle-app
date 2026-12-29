@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import '../models/lancamento.dart';
 import 'outbox_nuvem.dart';
 import 'preferencias.dart';
+import 'politica_migracao_contas.dart';
 import 'remocao_retroativo.dart';
 import 'repository.dart';
 
@@ -33,9 +34,11 @@ import 'repository.dart';
 ///   login com e-mail/senha ligar a sincronização.
 /// - Restauração: se o local estiver vazio (aparelho novo/reinstalação)
 ///   e houver dados na nuvem para o uid, eles são baixados para o local.
-///   Se o local já tem dados, nada é sobrescrito (sem resolução de
-///   conflito multiaparelho nesta fase); em vez disso o histórico local
-///   é espelhado na nuvem (migração inicial).
+///   Se o local já tem dados, só migra quando o UID proprietário está
+///   comprovado, e cada documento remoto só é criado se ausente ou
+///   mantido se idêntico — divergente bloqueia sem sobrescrever.
+///   Conta divergente e dados legados sem proprietário bloqueiam o
+///   espelho (A-02, `politica_migracao_contas.dart`).
 const bool firebaseHabilitado = true;
 
 /// Repository com Firebase criado na abertura, para a tela Conta ligar/
@@ -131,6 +134,21 @@ Future<ControleRepository> criarRepository() async {
     );
     firestoreRepo = repo;
     if (user != null) {
+      final preferencias = Preferencias();
+      final donoLocal = await preferencias.uidDonoDados();
+      final uidMigrado = await preferencias.uidMigrado();
+      final temDadosLocais = await local.temDadosParaMigracao();
+      // Só atribui automaticamente um conjunto vazio ao UID anônimo
+      // inicial. Dados legados sem proprietário comprovado não podem
+      // ser "reivindicados" por um UID anônimo criado após logout.
+      if (donoLocal == null &&
+          user.isAnonymous &&
+          !temDadosLocais &&
+          (uidMigrado == null || uidMigrado == user.uid)) {
+        await preferencias.salvarUidDonoDados(user.uid);
+      } else if (donoLocal == null && uidMigrado == user.uid) {
+        await preferencias.salvarUidDonoDados(user.uid);
+      }
       // Restauração/migração em segundo plano; não segura a abertura.
       unawaited(
         repo.restaurarSeLocalVazio().catchError((Object e) {
@@ -183,6 +201,9 @@ class FirestoreRepository implements ControleRepository {
   final LocalRepository _local;
   final FirebaseFirestore _db;
   String? _uid;
+  bool _sincronizacaoBloqueada = false;
+
+  bool get sincronizacaoBloqueada => _sincronizacaoBloqueada;
 
   FirestoreRepository(this._local, this._db, this._uid);
 
@@ -245,9 +266,10 @@ class FirestoreRepository implements ControleRepository {
 
 
   /// Login mudou (entrou, vinculou, saiu): passa a espelhar para o novo
-  /// uid. Ao entrar numa conta, o histórico local é migrado para ela
-  /// (se a nuvem da conta já tiver dados e o local estiver vazio,
-  /// restaura). Nunca lança.
+  /// uid. Só migra dados locais quando o UID proprietário coincide,
+  /// documento a documento sem sobrescrever remoto divergente; se o
+  /// local estiver vazio, restaura a conta de destino. Falhas deixam
+  /// o espelhamento bloqueado.
   Future<void> trocarUsuario(String? novoUid, {bool migrar = true}) {
     // Atualiza a identidade ativa imediatamente após a mudança confirmada
     // pelo Firebase Auth. Operações já na caixa mantêm o uid dono
@@ -257,12 +279,19 @@ class FirestoreRepository implements ControleRepository {
     _uid = novoUid;
     _timerRetry?.cancel();
     _timerRetry = null;
+    _sincronizacaoBloqueada = false;
     final transicao = _enfileirarNuvem(() async {
-      if (novoUid == null || !migrar) return;
+      if (novoUid == null) return;
+      if (!migrar) {
+        _sincronizacaoBloqueada = !await _podeEspelharPara(novoUid);
+        return;
+      }
       try {
         await _restaurarSeLocalVazioInterno(uidAlvo: novoUid);
+        _sincronizacaoBloqueada = false;
       } catch (e) {
-        debugPrint('Firebase: migração após login ignorada ($e)');
+        _sincronizacaoBloqueada = true;
+        debugPrint('Firebase: sincronização bloqueada após login ($e)');
       }
     });
     // Recuperação na troca de usuário: pendências do novo uid
@@ -274,6 +303,59 @@ class FirestoreRepository implements ControleRepository {
 
   DocumentReference<Map<String, dynamic>>? _raizDoUid(String? uid) =>
       uid == null ? null : _db.collection('usuarios').doc(uid);
+
+  Future<bool> _podeEspelharPara(String? uidAlvo) async {
+    final preferencias = Preferencias();
+    return podeEspelharParaConta(
+      uidAlvo: uidAlvo,
+      uidDonoDados: await preferencias.uidDonoDados(),
+      uidMigrado: await preferencias.uidMigrado(),
+    );
+  }
+
+  bool _valoresIguais(Object? a, Object? b) {
+    if (a is Map && b is Map) {
+      if (a.length != b.length) return false;
+      for (final chave in a.keys) {
+        if (!b.containsKey(chave) || !_valoresIguais(a[chave], b[chave])) {
+          return false;
+        }
+      }
+      return true;
+    }
+    if (a is List && b is List) {
+      if (a.length != b.length) return false;
+      for (var i = 0; i < a.length; i++) {
+        if (!_valoresIguais(a[i], b[i])) return false;
+      }
+      return true;
+    }
+    return a == b;
+  }
+
+  /// Cria o documento se ausente; se já existir, só aceita conteúdo idêntico.
+  /// A transação fecha a janela entre consultar o destino e gravar nele.
+  Future<void> _gravarMigracaoSeAusenteOuIdentico(
+    DocumentReference<Map<String, dynamic>> referencia,
+    Map<String, dynamic> dados,
+  ) async {
+    await _db.runTransaction((transacao) async {
+      final atual = await transacao.get(referencia);
+      final decisao = decidirDocumentoMigracao(
+        existeRemoto: atual.exists,
+        conteudoIdentico: _valoresIguais(atual.data(), dados),
+      );
+      if (decisao == DecisaoDocumentoMigracao.criar) {
+        transacao.set(referencia, dados);
+        return;
+      }
+      if (decisao == DecisaoDocumentoMigracao.conflito) {
+        throw StateError(
+          'Conflito na migração: documento remoto já existe com conteúdo diferente.',
+        );
+      }
+    });
+  }
 
   // ------------------------------------------------------------------
   // A-03: caixa de saída durável
@@ -380,6 +462,15 @@ class FirestoreRepository implements ControleRepository {
   /// escrita (o dado local fica; a próxima edição do documento
   /// ou uma migração o sobe). Fechar essa janela exigiria gravar
   /// local + caixa na mesma transação do canal nativo.
+  ///
+  /// A-02 (propriedade): o espelho só nasce se o conjunto
+  /// local não pertencer comprovadamente a outra conta; dono
+  /// divergente descarta a operação (o dado local fica) e
+  /// marca a sincronização bloqueada. Dono igual com migração
+  /// ainda não concluída — ou dono ainda não atribuído em
+  /// aparelho vazio — registra durável e a drenagem segura
+  /// até [podeEspelharParaConta] confirmar dono e migração:
+  /// nunca sobe para a conta errada nem antes da prova.
   void _espelharApos<T>(
     Future<T> mutacao,
     List<OperacaoOutbox> Function(String uid, T resultado) montar, {
@@ -412,6 +503,18 @@ class FirestoreRepository implements ControleRepository {
           })
           .toList();
       if (ops.isEmpty) return;
+      // A-02: dado de outra conta comprovada não vira operação
+      // para este uid — nem fica na caixa esperando uma troca
+      // futura de dono ressuscitá-lo na conta errada.
+      final donoDados = await Preferencias().uidDonoDados();
+      if (donoDados != null && donoDados != uid) {
+        _sincronizacaoBloqueada = true;
+        debugPrint(
+          'Firebase: espelhamento descartado; os dados locais '
+          'pertencem a outra conta.',
+        );
+        return;
+      }
       final caixa = await _garantirOutbox();
       for (final op in ops) {
         caixa.enfileirar(op);
@@ -467,6 +570,23 @@ class FirestoreRepository implements ControleRepository {
   Future<void> _drenarOutbox() async {
     final uid = _uid;
     if (uid == null) return;
+    if (!await _podeEspelharPara(uid)) {
+      // A-02: sem dono e migração comprovados para o uid
+      // logado, nada drena. As operações ficam duráveis na
+      // caixa; a transição/restauração que provar o dono
+      // agenda nova drenagem. Sem retry por timer: quem
+      // destrava é a prova de propriedade, não o relógio.
+      // Dono já provado com migração em curso não é bloqueio:
+      // é só espera, sem alarmar a tela Conta.
+      if (await Preferencias().uidDonoDados() != uid) {
+        _sincronizacaoBloqueada = true;
+      }
+      debugPrint(
+        'Firebase: drenagem do outbox segurada; propriedade/'
+        'migração não comprovada para o UID logado.',
+      );
+      return;
+    }
     final caixa = await _garantirOutbox();
     final tentadas = <String>{};
     var houveFalha = false;
@@ -534,19 +654,27 @@ class FirestoreRepository implements ControleRepository {
     }
   }
 
-  /// Se o local estiver vazio e a nuvem tiver dados deste uid, baixa
-  /// tudo para o local (restauração). Se o local já tem dados, faz a
-  /// migração inicial: sobe o que existe localmente.
+  /// Se o local estiver vazio, baixa o snapshot deste UID. Se houver
+  /// dados locais, exige proprietário correspondente; cada documento
+  /// é criado se ausente, mantido se idêntico ou bloqueado se divergente.
   Future<void> restaurarSeLocalVazio() {
     final uidAlvo = _uid;
     // Recuperação pós-queda na abertura: pendências do uid
     // atual drenam antes da restauração/migração, para a nuvem
     // já ter o que ficou devendo quando a decisão baixar/subir
-    // o histórico for tomada.
+    // o histórico for tomada. Se a trava A-02 segurar essa
+    // drenagem (dono/migração ainda não provados), a
+    // restauração bem-sucedida agenda outra ao final.
     _agendarDrenagem();
-    return _enfileirarNuvem(
-      () => _restaurarSeLocalVazioInterno(uidAlvo: uidAlvo),
-    );
+    return _enfileirarNuvem(() async {
+      try {
+        await _restaurarSeLocalVazioInterno(uidAlvo: uidAlvo);
+        _sincronizacaoBloqueada = false;
+      } catch (_) {
+        _sincronizacaoBloqueada = true;
+        rethrow;
+      }
+    }).then((_) => _agendarDrenagem());
   }
 
   Future<void> _restaurarSeLocalVazioInterno({
@@ -560,19 +688,31 @@ class FirestoreRepository implements ControleRepository {
     // tombstone sempre, sem depender de ele já existir.
     const retroativoRemovido = true;
     final temDadosLocais = await _local.temDadosParaMigracao();
-    // v56 desempenho: migração inicial é uma vez por uid neste
-    // aparelho. Antes, toda abertura relia 4 coleções, limpava
-    // o retroativo de novo e reenviava cada lançamento/corrida
-    // em fila — centenas/milhares de escritas competindo com a
-    // splash. Escritas novas já se espelham sozinhas (_espelhar);
-    // uid novo (login/troca de conta) não bate a marca e migra.
-    // A presença de corridas/fechamentos também caracteriza dados
-    // locais; não podemos sobrescrevê-los só porque não há lançamento.
-    if (temDadosLocais && await Preferencias().uidMigrado() == uidAlvo) {
-      return;
+    final preferencias = Preferencias();
+    final uidDonoDados = await preferencias.uidDonoDados();
+    final uidMigrado = await preferencias.uidMigrado();
+    // A migração legada era cega: qualquer UID novo recebia o conjunto
+    // local inteiro e podia sobrescrever os documentos remotos do mesmo dia.
+    // Agora só o UID proprietário pode continuar; cada documento é criado
+    // transacionalmente, mantido se idêntico ou tratado como conflito.
+    if (temDadosLocais) {
+      if (!podeMigrarDadosLocaisParaConta(
+        temDadosLocais: true,
+        uidDonoDados: uidDonoDados,
+        uidDestino: uidAlvo!,
+        uidMigrado: uidMigrado,
+      )) {
+        throw StateError(
+          'Migração bloqueada: os dados locais não têm proprietário '
+          'comprovado para esta conta. Nenhum documento remoto foi sobrescrito.',
+        );
+      }
+      if (uidMigrado == uidAlvo) return;
     }
-    final limpezaRetroativoOk =
-        await _limparImportadoNaNuvemInterno(uidAlvo);
+    final limpezaRetroativoOk = await _limparImportadoNaNuvemInterno(
+      uidAlvo,
+      duranteMigracao: true,
+    );
     if (!limpezaRetroativoOk) {
       // Não marca a conta como migrada quando o tombstone/limpeza falha.
       // Uma tentativa posterior precisa repetir a sincronização.
@@ -586,26 +726,36 @@ class FirestoreRepository implements ControleRepository {
       final fechamentosLocais = await _local.listarFechamentos();
       for (final l in locais) {
         if (retroativoRemovido && l.importado) continue;
-        await raiz.collection('lancamentos').doc(l.data).set(l.toJson());
+        await _gravarMigracaoSeAusenteOuIdentico(
+          raiz.collection('lancamentos').doc(l.data),
+          l.toJson(),
+        );
       }
       // Não publicar defaults locais sobre uma configuração remota já
       // existente. carregarConfig() devolve ConfigMotorista() quando a
       // chave nunca foi salva; isso não significa preferência explícita.
       if (await _local.temConfigSalva()) {
         final config = await _local.carregarConfig();
-        await raiz.collection('config').doc('motorista').set(config.toJson());
+        await _gravarMigracaoSeAusenteOuIdentico(
+          raiz.collection('config').doc('motorista'),
+          config.toJson(),
+        );
       }
       for (final f in fechamentosLocais) {
-        await raiz.collection('fechamentos').doc(f.data).set(f.toJson());
+        await _gravarMigracaoSeAusenteOuIdentico(
+          raiz.collection('fechamentos').doc(f.data),
+          f.toJson(),
+        );
       }
       for (final c in corridasLocais) {
         if (retroativoRemovido && c.importada) continue;
-        await raiz
-            .collection('corridas')
-            .doc(_idDocumentoCorrida(c))
-            .set(c.toJson());
+        await _gravarMigracaoSeAusenteOuIdentico(
+          raiz.collection('corridas').doc(_idDocumentoCorrida(c)),
+          c.toJson(),
+        );
       }
-      await Preferencias().salvarUidMigrado(uidAlvo!);
+      await preferencias.salvarUidDonoDados(uidAlvo!);
+      await preferencias.salvarUidMigrado(uidAlvo);
       return;
     }
     // Baixa e valida todas as coleções antes de tocar no armazenamento
@@ -641,7 +791,18 @@ class FirestoreRepository implements ControleRepository {
       // migração do estado local, sem sobrescrever esses registros.
       return;
     }
-    await Preferencias().salvarUidMigrado(uidAlvo!);
+    await preferencias.salvarUidDonoDados(uidAlvo!);
+    await preferencias.salvarUidMigrado(uidAlvo);
+    // A-02+A-03: o snapshot baixado é a verdade desta conta.
+    // Pendência antiga deste uid na caixa nasceu de um conjunto
+    // local anterior (possivelmente de outra conta, registrada
+    // antes da trava de propriedade); com dono/migração agora
+    // provados, drená-la sobrescreveria o remoto recém-baixado
+    // com payload obsoleto. Expurga antes de qualquer drenagem
+    // posterior a esta restauração. Falha aqui propaga com
+    // dono/migração já salvos: a próxima abertura reconhece a
+    // conta e não bloqueia o conjunto restaurado.
+    await _expurgarPendenciasDoUid(uidAlvo);
   }
 
   @override
@@ -897,6 +1058,18 @@ class FirestoreRepository implements ControleRepository {
   ///   mais no local vira exclusão pendente.
   /// Escrita registrada depois deste preparo já nasce do estado
   /// local pós-remoção e não precisa de reconciliação.
+  /// Expurga as pendências de um uid na fila de registro, na
+  /// posição desta chamada: escrita registrada antes é
+  /// expurgada, escrita chamada depois é dado novo e fica.
+  Future<void> _expurgarPendenciasDoUid(String uid) {
+    return _enfileirarRegistro(() async {
+      final caixa = await _garantirOutbox();
+      if (caixa.removerOnde((op) => op.uid == uid) > 0) {
+        await _persistirOutbox();
+      }
+    });
+  }
+
   Future<void> _prepararOutboxParaRemocaoRetroativo(String uid) {
     return _enfileirarRegistro(() async {
       final caixa = await _garantirOutbox();
@@ -944,9 +1117,19 @@ class FirestoreRepository implements ControleRepository {
         return false;
       });
 
-  Future<bool> _limparImportadoNaNuvemInterno(String? uidAlvo) async {
+  Future<bool> _limparImportadoNaNuvemInterno(
+    String? uidAlvo, {
+    bool duranteMigracao = false,
+  }) async {
     final raiz = _raizDoUid(uidAlvo);
     if (raiz == null) return false;
+    if (!duranteMigracao && !await _podeEspelharPara(uidAlvo)) {
+      debugPrint(
+        'Firebase: remoção remota bloqueada; a conta autenticada não '
+        'é proprietária do conjunto local sincronizado.',
+      );
+      return false;
+    }
     // A caixa para de dever o estado pré-remoção antes de a
     // nuvem ser limpa; se o preparo falhar, a limpeza espera a
     // próxima tentativa em vez de deixar operação pendente
@@ -1094,6 +1277,13 @@ class FirestoreRepository implements ControleRepository {
       await purga;
       final raiz = _raizDoUid(uidAlvo);
       if (raiz == null) return;
+      if (!await _podeEspelharPara(uidAlvo)) {
+        debugPrint(
+          'Firebase: limpeza remota bloqueada; a conta autenticada não '
+          'é proprietária do conjunto local sincronizado.',
+        );
+        return;
+      }
       // A limpeza entra na mesma fila de sets/deletes para não deixar
       // uma escrita antiga recriar documentos depois da exclusão.
       try {

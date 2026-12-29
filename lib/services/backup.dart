@@ -157,6 +157,19 @@ void _validarNumeros(Object? valor, [String caminho = 'raiz']) {
 /// Valida e interpreta o arquivo. Lança [BackupInvalidoException]
 /// com mensagem simples em pt-BR quando não é um backup válido.
 BackupDados analisarBackup(String texto) {
+  try {
+    return _analisarBackupValidado(texto);
+  } on BackupInvalidoException {
+    rethrow;
+  } catch (_) {
+    throw const BackupInvalidoException(
+      'Backup danificado: há um campo com tipo ou formato inválido. '
+      'Nenhum dado foi importado.',
+    );
+  }
+}
+
+BackupDados _analisarBackupValidado(String texto) {
   Object? bruto;
   try {
     bruto = jsonDecode(texto);

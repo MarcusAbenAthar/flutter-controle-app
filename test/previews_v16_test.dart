@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers/fontes_preview.dart';
+import 'helpers/preview_golden_assertion.dart';
 
 /// Previews da v16 (golden): ciclo 6+1 do ponto de equilíbrio e rótulos configuráveis
 /// com vencimento na segunda (terça–domingo de trabalho), nos modos claro e escuro,
@@ -125,12 +126,11 @@ void main() {
     ));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 400));
-    if (goldenComparavel('../previews-v16/$nome.png')) {
-      await expectLater(
-        find.byType(MaterialApp),
-        matchesGoldenFile('../previews-v16/$nome.png'),
-      );
-    }
+    await expectPreviewGolden(
+      finder: find.byType(MaterialApp),
+      goldenPath: '../previews-v16/$nome.png',
+      testFile: 'previews_v16_test.dart',
+    );
   }
 
   for (final (sufixo, brilho) in [

@@ -15,6 +15,7 @@ on:
   pull_request:
     branches:
       - main
+      - fix/ci-goldens-v23-classificacao-v84
 
 permissions:
   contents: read

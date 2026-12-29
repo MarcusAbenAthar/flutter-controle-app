@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers/fontes_preview.dart';
+import 'helpers/preview_golden_assertion.dart';
 
 /// Previews da v17 (golden): cartão Copiloto na tela inicial
 /// (ritmo do pagamento, R$/km do ciclo, melhor/pior dia), claro e escuro,
@@ -140,12 +141,11 @@ void main() {
     ));
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 400));
-    if (goldenComparavel('../previews-v17/$nome.png')) {
-      await expectLater(
-        find.byType(MaterialApp),
-        matchesGoldenFile('../previews-v17/$nome.png'),
-      );
-    }
+    await expectPreviewGolden(
+      finder: find.byType(MaterialApp),
+      goldenPath: '../previews-v17/$nome.png',
+      testFile: 'previews_v17_test.dart',
+    );
   }
 
   for (final (sufixo, brilho) in [

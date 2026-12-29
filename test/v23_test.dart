@@ -5,17 +5,17 @@ import 'package:controle/services/leitura_corrida.dart';
 /// v23: interruptor principal "Monitoramento de corridas".
 /// Desligado = zero leitura (portão nativo em
 /// CorridaAccessibilityService, antes de qualquer coleta);
-/// permissão de acessibilidade intacta. Estado inicial robusto
-/// (padrões ligados sincronizados ao abrir) e sinal de vida
+/// permissão de acessibilidade intacta. Monitoramento segue ligado
+/// por padrão; depurador nasce desligado por segurança. Sinal de vida
 /// (último evento Uber/99) para distinguir "ativo sem tela
 /// nova" de "serviço morto".
 void main() {
   group('estado do leitor / padrões', () {
-    test('mapa vazio/ausente nasce ligado (sem religar na mão)', () {
+    test('mapa vazio/ausente mantém monitoramento ligado e depurador desligado', () {
       for (final m in <Map<String, dynamic>?>[null, {}]) {
         final e = estadoLeitorDeMapa(m);
         expect(e.monitoramentoLigado, isTrue);
-        expect(e.depuradorLigado, isTrue);
+        expect(e.depuradorLigado, isFalse);
         expect(e.servicoAtivo, isFalse);
         expect(e.ultimoEvento, isNull);
         expect(e.monitorando, isFalse);

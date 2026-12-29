@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers/fontes_preview.dart';
+import 'helpers/preview_golden_assertion.dart';
 
 /// Previews da v13 (golden) das telas não alteradas depois
 /// (lançamentos/relatórios: ver previews_v15_test.dart), claro e
@@ -143,12 +144,11 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 400));
-    if (goldenComparavel('../previews-v13/$nome.png')) {
-      await expectLater(
-        find.byType(MaterialApp),
-        matchesGoldenFile('../previews-v13/$nome.png'),
-      );
-    }
+    await expectPreviewGolden(
+      finder: find.byType(MaterialApp),
+      goldenPath: '../previews-v13/$nome.png',
+      testFile: 'previews_v13_test.dart',
+    );
   }
 
   for (final (sufixo, brilho) in [

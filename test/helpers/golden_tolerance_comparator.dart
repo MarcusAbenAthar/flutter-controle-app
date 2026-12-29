@@ -210,3 +210,58 @@ class GoldenToleranceLocalFileComparator extends LocalFileComparator {
     return true;
   }
 }
+
+/// Regiões de conteúdo/dados que devem permanecer RGBA-exatas nos previews.
+/// Os retângulos deixam de fora apenas os contornos que diferiram no artifact
+/// do run #66; assim, números, rótulos e conteúdo interno não recebem margem.
+List<GoldenProtectedRegion> regioesCriticasPreview(String caminho) {
+  final nome = caminho.split('/').last.replaceFirst('.png', '');
+  ui.Rect r(double x, double y, double w, double h) =>
+      ui.Rect.fromLTWH(x, y, w, h);
+
+  if (nome.startsWith('orcamento-')) {
+    return [
+      GoldenProtectedRegion(r(20, 55, 353, 240)),
+      GoldenProtectedRegion(r(38, 320, 317, 57)),
+      GoldenProtectedRegion(r(38, 394, 317, 147)),
+      GoldenProtectedRegion(r(38, 557, 317, 22)),
+      GoldenProtectedRegion(r(38, 595, 317, 257)),
+    ];
+  }
+  if (nome.startsWith('dirigindo-')) {
+    return [
+      GoldenProtectedRegion(r(40, 70, 120, 85)),
+      GoldenProtectedRegion(r(230, 90, 120, 45)),
+      GoldenProtectedRegion(r(20, 165, 353, 687)),
+    ];
+  }
+  if (nome.startsWith('lancamentos-')) {
+    return [
+      GoldenProtectedRegion(r(35, 80, 323, 285)),
+      GoldenProtectedRegion(r(40, 390, 313, 85)),
+      GoldenProtectedRegion(r(40, 505, 313, 80)),
+      GoldenProtectedRegion(r(40, 590, 313, 90)),
+      GoldenProtectedRegion(r(40, 690, 313, 80)),
+    ];
+  }
+  if (nome.startsWith('relatorios-')) {
+    return [
+      GoldenProtectedRegion(r(40, 55, 313, 113)),
+      GoldenProtectedRegion(r(40, 210, 313, 56)),
+      GoldenProtectedRegion(r(40, 284, 313, 35)),
+      GoldenProtectedRegion(r(40, 365, 313, 141)),
+      GoldenProtectedRegion(r(40, 520, 313, 264)),
+    ];
+  }
+  if (nome.startsWith('onboarding-')) {
+    return [
+      GoldenProtectedRegion(r(30, 150, 333, 260)),
+      GoldenProtectedRegion(r(40, 430, 135, 108)),
+      GoldenProtectedRegion(r(215, 430, 135, 108)),
+      GoldenProtectedRegion(r(40, 553, 313, 256)),
+    ];
+  }
+  // Conta sem dados financeiros: todas as diferenças observadas ficaram
+  // dentro de 8 níveis RGB e são avaliadas pelo limite de intensidade.
+  return [];
+}

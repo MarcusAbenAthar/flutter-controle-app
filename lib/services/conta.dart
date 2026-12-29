@@ -51,6 +51,7 @@ class EstadoConta {
   final String uid;
   final bool comGoogle;
   final bool emailVerificado;
+  final bool sincronizacaoBloqueada;
   const EstadoConta({
     required this.firebasePronto,
     required this.logado,
@@ -60,6 +61,7 @@ class EstadoConta {
     this.uid = '',
     this.comGoogle = false,
     this.emailVerificado = false,
+    this.sincronizacaoBloqueada = false,
   });
 
   String get descricao {
@@ -68,6 +70,12 @@ class EstadoConta {
           'O app funciona local normalmente.';
     }
     if (logado && !anonimo) {
+      if (sincronizacaoBloqueada) {
+        return 'Logado como $email, mas a sincronização está bloqueada: '
+            'os dados locais não foram comprovados como pertencentes a esta '
+            'conta ou a conta já possui dados conflitantes. Nada foi '
+            'sobrescrito; os dados permanecem neste aparelho.';
+      }
       return 'Logado como $email'
           '${comGoogle ? ' (com Google)' : ''}. Dados sincronizando.';
     }
@@ -151,6 +159,7 @@ class ServicoConta {
               .any((p) => p.providerId == 'google.com') ??
           false,
       emailVerificado: user?.emailVerified ?? false,
+      sincronizacaoBloqueada: firestoreRepo?.sincronizacaoBloqueada ?? false,
     );
   }
 
@@ -200,7 +209,8 @@ class ServicoConta {
     await firestoreRepo?.trocarUsuario(user?.uid);
   }
 
-  /// Entra numa conta existente. O histórico local é migrado para ela;
+  /// Entra numa conta existente. O histórico local só é migrado quando
+  /// sua propriedade está comprovada e a conta remota não tem conflitos;
   /// se o local estiver vazio, restaura o que a conta tem na nuvem.
   Future<void> entrar(String email, String senha) async {
     email = email.trim();
@@ -280,8 +290,8 @@ class ServicoConta {
   }
 
   /// Confirmação explícita da tela: entra na conta que já tinha
-  /// este Google. O histórico local migra para ela (mesmo caminho
-  /// do login com e-mail/senha); nada do aparelho é apagado.
+  /// este Google. A migração local segue as mesmas verificações de
+  /// propriedade e conflito do login com e-mail/senha; nada do aparelho é apagado.
   Future<void> entrarNaContaGoogleExistente(
       ContaGoogleExistenteException pendente) async {
     final auth = await _authPronto();

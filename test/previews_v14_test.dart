@@ -110,7 +110,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 400));
     if (rolar > 0) {
-      await tester.drag(find.byType(ListView), Offset(0, -rolar));
+      // Não depender da altura acumulada das seções anteriores:
+      // mudanças na Conta não devem deslocar o alvo do preview.
+      await tester.scrollUntilVisible(
+        find.textContaining('Monitoramento'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pump(const Duration(milliseconds: 400));
     }
     if (goldenComparavel('../previews-v14/$nome.png')) {

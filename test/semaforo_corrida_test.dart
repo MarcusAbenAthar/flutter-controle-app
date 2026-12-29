@@ -26,6 +26,17 @@ void main() {
           Semaforo.semDados);
     });
 
+    test('limiares salvos são lidos; inválido volta ao padrão', () {
+      final lidos = LimiaresSemaforo.deTexto('1.8|1.1');
+      expect(lidos.verdeMinimoPorKm, 1.8);
+      expect(lidos.amareloMinimoPorKm, 1.1);
+      for (final invalido in [null, '', 'abc', '1.0|2.0', '2|0']) {
+        final padrao = LimiaresSemaforo.deTexto(invalido);
+        expect(padrao.verdeMinimoPorKm, 2.0);
+        expect(padrao.amareloMinimoPorKm, 1.4);
+      }
+    });
+
     test('limiares configuráveis mudam o resultado', () {
       const limiares =
           LimiaresSemaforo(verdeMinimoPorKm: 1.0, amareloMinimoPorKm: 0.5);

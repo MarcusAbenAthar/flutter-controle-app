@@ -19,6 +19,23 @@ class LimiaresSemaforo {
 
   bool get valido =>
       verdeMinimoPorKm > amareloMinimoPorKm && amareloMinimoPorKm > 0;
+
+  /// Lê o formato salvo nas preferências ("verde|amarelo").
+  /// Ausente ou inválido = padrão, nunca número inventado.
+  factory LimiaresSemaforo.deTexto(String? texto) {
+    final partes = (texto ?? '').split('|');
+    if (partes.length != 2) return const LimiaresSemaforo();
+    final verde = double.tryParse(partes[0]);
+    final amarelo = double.tryParse(partes[1]);
+    if (verde == null || amarelo == null) {
+      return const LimiaresSemaforo();
+    }
+    final limiares = LimiaresSemaforo(
+      verdeMinimoPorKm: verde,
+      amareloMinimoPorKm: amarelo,
+    );
+    return limiares.valido ? limiares : const LimiaresSemaforo();
+  }
 }
 
 class AvaliacaoSemaforo {

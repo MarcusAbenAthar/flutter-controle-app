@@ -15,6 +15,7 @@ import 'services/changelog.dart';
 import 'widgets/changelog_dialog.dart';
 import 'services/firebase_repository.dart';
 import 'services/leitura_corrida.dart';
+import 'services/bolinha.dart';
 import 'services/lembrete.dart';
 import 'services/preferencias.dart';
 import 'services/repository.dart';
@@ -64,6 +65,9 @@ Future<void> main() async {
       textos: textos,
     ),
   );
+  // Bolinha opcional: volta se estava ligada e permitida
+  // (sem foreground service, ela morre com o processo).
+  unawaited(ServicoBolinha().sincronizar());
   buscarTextosRemotos().then((remoto) async {
     if (remoto == null) return;
     final novos = TextosApp.mesclar(remoto);

@@ -3172,6 +3172,8 @@ public class CorridaAccessibilityService extends AccessibilityService {
                 "aviso_card_quando_ms_" + app, 0);
         double snapValor = prefs.getFloat(
                 "aviso_card_valor_" + app, 0);
+        double snapKm = prefs.getFloat(
+                "aviso_card_km_" + app, 0);
         String snapCategoria = prefs.getString(
                 "aviso_card_categoria_" + app, "");
         // Mesma aparicao reenfileirada (contagem regressiva,
@@ -3203,6 +3205,11 @@ public class CorridaAccessibilityService extends AccessibilityService {
             ed.putString("aviso_card_categoria_" + app, categoria);
         }
         ed.apply();
+        // Semáforo opcional (módulo isolado/removível): só
+        // recebe valor/km já lidos do card, somente leitura.
+        SemaforoBolinha.aoVerCard(this,
+                valor > 0 ? valor : (mesmaAparicao ? snapValor : 0),
+                km > 0 ? km : (mesmaAparicao ? snapKm : 0));
         // OCR atrasado: aviso ja postado sem valor e o card
         // pousa depois — atualiza o MESMO id uma unica vez, em
         // silencio (onlyAlertOnce), com valor/km do card.

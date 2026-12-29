@@ -19,6 +19,9 @@
          morto pelo HyperOS/MIUI em segundo plano (so com toque
          do motorista na Conta). -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Bolinha flutuante opcional (desligada por padrão):
+         permissão só pedida quando o motorista liga na Conta. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <application
         android:label="Controle"
         android:name="${applicationName}"
@@ -123,6 +126,11 @@
         </receiver>
         <receiver
             android:name=".DespertarTelaReceiver"
+            android:exported="false" />
+        <!-- Bolinha flutuante opcional: só roda se o motorista
+             ligar na Conta e liberar a sobreposição. -->
+        <service
+            android:name=".BolinhaService"
             android:exported="false" />
         <receiver
             android:name=".LembreteReceiver"

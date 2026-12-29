@@ -14,7 +14,9 @@ import '../services/orcamento.dart' show brl, numeroBr, parseNum;
 import '../services/repository.dart';
 import '../services/textos.dart';
 import '../services/lembrete.dart';
+import '../services/bolinha.dart';
 import '../services/preferencias.dart';
+import '../services/semaforo_corrida.dart';
 import '../services/relatorios.dart' show janelaPeriodo, proximoVencimento;
 import '../services/voz_parser.dart' show PeriodoConsulta;
 import '../widgets/polimento.dart';
@@ -419,6 +421,13 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
   );
   bool _ocupado = false;
   bool _lembreteAtivo = false;
+  bool _bolinhaLigada = false;
+  bool _bolinhaPermitida = false;
+  bool _semaforoLigado = false;
+  double _custoTotalKm = 0;
+  bool _temConfigSalva = true;
+  final _limiarVerde = TextEditingController();
+  final _limiarAmarelo = TextEditingController();
   bool _leituraAtiva = false;
   // v82: pode-postar de verdade; nasce true pra não acender
   // alerta falso antes da primeira leitura.
@@ -473,6 +482,14 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
       setState(() => _notificacaoPermitida = permitida);
       ServicoLeituraCorrida().sincronizarPersistente();
     });
+    // Voltou da tela de permissão da bolinha: aplica na hora.
+    ServicoBolinha().temPermissao().then((permitida) {
+      if (!mounted) return;
+      if (permitida != _bolinhaPermitida) {
+        setState(() => _bolinhaPermitida = permitida);
+      }
+      ServicoBolinha().sincronizar();
+    });
   }
 
   @override
@@ -481,6 +498,8 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
     _timerBaixando?.cancel();
     email.dispose();
     senha.dispose();
+    _limiarVerde.dispose();
+    _limiarAmarelo.dispose();
     super.dispose();
   }
 
@@ -517,11 +536,31 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
     if (!mounted) return;
     final nivel = await ServicoNivelAcesso().nivelAtual(_conta.estado().uid);
     if (!mounted) return;
+    final bolinhaLigada = await prefs.bolinhaFlutuante();
+    final bolinhaPermitida = await ServicoBolinha().temPermissao();
+    final semaforoLigado = await prefs.semaforoCorrida();
+    final temConfigSalva = await prefs.temConfigSalva();
+    final limiares =
+        LimiaresSemaforo.deTexto(await prefs.semaforoLimiares());
+    if (!mounted) return;
     final partes = horaTexto.split(':');
     setState(() {
       _estado = _conta.estado();
       _nivel = nivel;
       _lembreteAtivo = ativo;
+      _bolinhaLigada = bolinhaLigada;
+      _bolinhaPermitida = bolinhaPermitida;
+      _semaforoLigado = semaforoLigado;
+      _custoTotalKm = config.custoTotalKm;
+      _temConfigSalva = temConfigSalva;
+      // Não pisa no que o motorista está digitando.
+      if (_limiarVerde.text.isEmpty) {
+        _limiarVerde.text = numeroBr(limiares.verdeMinimoPorKm, casas: 2);
+      }
+      if (_limiarAmarelo.text.isEmpty) {
+        _limiarAmarelo.text =
+            numeroBr(limiares.amareloMinimoPorKm, casas: 2);
+      }
       _leituraAtiva = estadoLeitor.servicoAtivo;
       _notificacaoPermitida = notificacaoPermitida;
       _monitoramentoLigado = estadoLeitor.monitoramentoLigado;
@@ -582,6 +621,90 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
     }
     await ServicoLeituraCorrida().sincronizarPersistente();
     await _recarregar();
+  }
+
+  /// Bolinha: permissão do Android só é pedida aqui, ao ligar.
+  Future<void> _alternarBolinha(bool ligada) async {
+    await Preferencias().salvarBolinhaFlutuante(ligada);
+    if (!mounted) return;
+    setState(() => _bolinhaLigada = ligada);
+    if (!ligada) {
+      await ServicoBolinha().esconder();
+      _avisar('Bolinha desligada.');
+      return;
+    }
+    if (await ServicoBolinha().temPermissao()) {
+      if (!mounted) return;
+      setState(() => _bolinhaPermitida = true);
+      await ServicoBolinha().mostrar();
+      _avisar('Bolinha ligada: toque nela para abrir o Controle; '
+          'arraste para mudar de lugar.');
+    } else {
+      _avisar('Falta um passo: libere o Controle para aparecer '
+          'por cima de outros apps na tela que vai abrir.');
+      await ServicoBolinha().pedirPermissao();
+    }
+  }
+
+  /// Semáforo: aviso de risco ANTES de ativar. Só liga com o
+  /// "Entendi, ligar" — fechar o aviso não liga nada.
+  Future<void> _alternarSemaforo(bool ligado) async {
+    if (!ligado) {
+      await Preferencias().salvarSemaforoCorrida(false);
+      if (!mounted) return;
+      setState(() => _semaforoLigado = false);
+      _avisar('Semáforo desligado.');
+      return;
+    }
+    final confirmou = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: const Icon(Icons.warning_amber_outlined),
+        title: const Text('Risco de perder sua conta'),
+        content: const Text(
+          'O semáforo avalia a corrida antes de você aceitar, '
+          'usando a leitura da tela.\n\n'
+          'A Uber e a 99 podem considerar isso uso indevido e '
+          'BLOQUEAR sua conta de motorista — sem aviso e sem '
+          'volta garantida.\n\n'
+          'O Controle só lê a tela, nunca toca nos apps. Mesmo '
+          'assim, o risco existe e a escolha é sua. Se a conta '
+          'é seu sustento, pense bem antes de ligar.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Não ligar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Entendi, ligar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmou != true || !mounted) return;
+    await Preferencias().salvarSemaforoCorrida(true);
+    if (!mounted) return;
+    setState(() => _semaforoLigado = true);
+    _avisar('Semáforo ligado: o sinal aparece na bolinha '
+        '(se ligada) ou numa notificação silenciosa.');
+  }
+
+  Future<void> _salvarLimiares() async {
+    final verde = parseNum(_limiarVerde.text);
+    final amarelo = parseNum(_limiarAmarelo.text);
+    final limiares = LimiaresSemaforo(
+      verdeMinimoPorKm: verde,
+      amareloMinimoPorKm: amarelo,
+    );
+    if (!limiares.valido) {
+      _avisar('Confira os valores: o verde precisa ser maior '
+          'que o amarelo, e os dois maiores que zero.');
+      return;
+    }
+    await Preferencias().salvarSemaforoLimiares(verde, amarelo);
+    _avisar('Valores do semáforo salvos.');
   }
 
   Future<void> _aplicarLembrete(bool ativo, TimeOfDay hora) async {
@@ -2284,6 +2407,93 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
                         ),
                       ),
                   ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            _secaoExpansivel(
+              id: 'bolinha_semaforo',
+              titulo: 'Bolinha e semáforo',
+              resumo:
+                  '${_bolinhaLigada ? '●' : '○'} Bolinha '
+                  '${_bolinhaLigada ? 'ligada' : 'desligada'} · '
+                  '${_semaforoLigado ? '●' : '○'} Semáforo '
+                  '${_semaforoLigado ? 'ligado' : 'desligado'}',
+              icone: Icons.traffic_outlined,
+              subtitulo:
+                  'Opcionais, desligados até você ligar. A '
+                  'bolinha fica por cima dos outros apps; o '
+                  'semáforo diz se a corrida vale a pena antes '
+                  'de aceitar.',
+              filhos: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Bolinha flutuante'),
+                  subtitle: Text(
+                    _bolinhaLigada && !_bolinhaPermitida
+                        ? 'Ligada, mas falta liberar no Android: '
+                              'desligue e ligue de novo para abrir '
+                              'a tela de permissão.'
+                        : 'Um botão redondo por cima da Uber/99. '
+                              'Toque abre o Controle, arrastar muda '
+                              'de lugar. Não atrapalha os toques '
+                              'fora dela.',
+                  ),
+                  value: _bolinhaLigada,
+                  onChanged: _alternarBolinha,
+                ),
+                const Divider(),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Semáforo de corrida'),
+                  subtitle: const Text(
+                    'Quando chega uma corrida, mostra só o sinal: '
+                    '🟢 boa, 🟡 pensa bem, 🔴 ruim — calculado '
+                    'com o seu custo por km. Ao ligar, o app '
+                    'avisa o risco de bloqueio da conta.',
+                  ),
+                  value: _semaforoLigado,
+                  onChanged: _alternarSemaforo,
+                ),
+                if (!_temConfigSalva) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    '⚠ Você ainda não configurou o custo do seu '
+                    'carro. Sem ele, o semáforo não mostra sinal. '
+                    'Configure na tela inicial e volte aqui.',
+                    style: tema.textTheme.bodyMedium
+                        ?.copyWith(color: tema.colorScheme.error),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                Text(
+                  'Quanto precisa sobrar por km, já descontado '
+                  'o seu custo de ${brl(_custoTotalKm)}/km:',
+                  style: tema.textTheme.bodyMedium,
+                ),
+                const SizedBox(height: 8),
+                campo(
+                  '🟢 Verde a partir de (R\$/km que sobra)',
+                  _limiarVerde,
+                  hint: 'Ex.: 2,00',
+                ),
+                campo(
+                  '🟡 Amarelo a partir de (R\$/km que sobra)',
+                  _limiarAmarelo,
+                  hint: 'Ex.: 1,40',
+                ),
+                Text(
+                  'Abaixo do amarelo é 🔴 vermelho. Exemplo: '
+                  'corrida de R\$ 30 em 10 km paga R\$ 3,00/km; '
+                  'tirando seu custo de ${brl(_custoTotalKm)}/km, '
+                  'sobra ${brl(3 - _custoTotalKm)}/km.',
+                  style: tema.textTheme.bodySmall,
+                ),
+                const SizedBox(height: 10),
+                FilledButton.icon(
+                  icon: const Icon(Icons.check_outlined),
+                  label: const Text('Salvar valores do semáforo'),
+                  onPressed: _salvarLimiares,
                 ),
               ],
             ),

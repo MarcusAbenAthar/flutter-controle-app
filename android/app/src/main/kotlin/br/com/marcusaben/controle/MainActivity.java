@@ -116,6 +116,8 @@ public class MainActivity extends FlutterActivity {
                 flutterEngine.getDartExecutor().getBinaryMessenger());
         new LeituraCorridaChannel(this,
                 flutterEngine.getDartExecutor().getBinaryMessenger());
+        new BolinhaChannel(this,
+                flutterEngine.getDartExecutor().getBinaryMessenger());
         new AtualizacaoChannel(this,
                 flutterEngine.getDartExecutor().getBinaryMessenger());
         // v41: garante a verificacao periodica agendada (e limpa

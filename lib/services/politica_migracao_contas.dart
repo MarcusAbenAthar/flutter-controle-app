@@ -4,13 +4,24 @@ bool podeMigrarDadosLocaisParaConta({
   required bool temDadosLocais,
   required String? uidDonoDados,
   required String uidDestino,
-  required bool destinoTemDados,
   required String? uidMigrado,
 }) {
   if (!temDadosLocais) return true;
-  if (uidDonoDados != uidDestino) return false;
-  if (uidMigrado == uidDestino) return true;
-  return !destinoTemDados;
+  return uidDonoDados == uidDestino &&
+      (uidMigrado == null || uidMigrado == uidDestino);
+}
+
+/// Resultado da escrita de migração com proteção contra sobrescrita.
+enum DecisaoDocumentoMigracao { criar, manter, conflito }
+
+DecisaoDocumentoMigracao decidirDocumentoMigracao({
+  required bool existeRemoto,
+  required bool conteudoIdentico,
+}) {
+  if (!existeRemoto) return DecisaoDocumentoMigracao.criar;
+  return conteudoIdentico
+      ? DecisaoDocumentoMigracao.manter
+      : DecisaoDocumentoMigracao.conflito;
 }
 
 /// Só permite espelhar mutações depois de a identidade local e a migração

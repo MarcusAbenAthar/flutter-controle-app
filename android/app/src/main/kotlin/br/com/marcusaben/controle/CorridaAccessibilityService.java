@@ -4411,7 +4411,17 @@ public class CorridaAccessibilityService extends AccessibilityService {
                 break;
             }
         }
-        if (r.valor > 0 && !discriminador) {
+        // v84: o OCR so chega aqui depois de a arvore nativa
+        // classificar a janela como fase "oferta" E o farejo
+        // barato confirmar sinal de card. No Uber, a extracao
+        // geometrica pode recortar a categoria/botao embora
+        // reconheca o preco. Nessa rota ja existe discriminador
+        // estrutural anterior; exigir que o OCR repita o mesmo
+        // discriminador descartava preco real. Escopo Uber apenas:
+        // 99 continua exigindo discriminador textual no OCR.
+        boolean ofertaUberPreValidada = pacote != null
+                && pacote.toLowerCase(Locale.ROOT).contains("uber");
+        if (r.valor > 0 && !discriminador && !ofertaUberPreValidada) {
             registrarMotivoOferta(pacote,
                     "ocr-sem-discriminador-descartado",
                     System.currentTimeMillis(), true);

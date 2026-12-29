@@ -3,6 +3,9 @@ name: Build APK
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     name: Build APK direta release
@@ -46,7 +49,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp build/app/outputs/flutter-apk/app-direta-release.apk controle-release-v85.apk
-          gh release create v85 controle-release-v85.apk --repo MarcusAbenAthar/controle-app-releases --title v85 --notes "APK do app Controle — versão v85 (arm64)." || gh release upload v85 controle-release-v85.apk --repo MarcusAbenAthar/controle-app-releases --clobber
+          gh release create v85 controle-release-v85.apk --title v85 --notes "APK do app Controle — versão v85 (arm64)." || gh release upload v85 controle-release-v85.apk --clobber
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

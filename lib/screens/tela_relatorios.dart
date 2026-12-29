@@ -254,7 +254,7 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
                   child: Text(
                     janela.atual
                         ? 'Período atual'
-                        : 'Janela anterior (${-deslocamento} atrás)',
+                        : 'Período anterior (${-deslocamento} atrás)',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
@@ -266,7 +266,7 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
                   ),
                 IconButton(
                   icon: const Icon(Icons.chevron_right),
-                  tooltip: 'Próxima janela',
+                  tooltip: 'Próximo período',
                   onPressed: deslocamento < 0
                       ? () => setState(() => deslocamento++)
                       : null,
@@ -291,7 +291,7 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
                   subtitle: const Text(
                     'Período vazio não é erro: os indicadores abaixo ficam '
                     'zerados e o compartilhamento fica bloqueado '
-                    'até haver dia com km nesta janela.',
+                    'até haver dia com km neste período.',
                   ),
                 ),
               ),
@@ -331,7 +331,7 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
                 children: [
                   metrica(
                     context,
-                    'R\$/km dos apps',
+                    'Ganho por km nos apps',
                     brl(kpis.eficiencia),
                     sub:
                         'Ganho apps (Uber/99) ÷ km do dia • '
@@ -396,8 +396,8 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
                   subtitle: Text(
                     [
                       if (reconciliacao.pendentes > 0)
-                        '${reconciliacao.pendentes} pendente(s) nesta '
-                            'janela'
+                        '${reconciliacao.pendentes} pendente(s) neste '
+                            'período'
                             '${reconciliacao.valorPendente > 0 ? ' (${brl(reconciliacao.valorPendente)} com valor a confirmar)' : ''}'
                             ' — rascunho/pendente/em andamento fora de '
                             'parcial, meta e relatório até confirmar.',
@@ -426,7 +426,7 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
                             '${brl(kpis.faturamentoSemKmManual)} em '
                             '${kpis.diasSemKmManual} dia(s).',
                       'Sem km/despesas — fora de lucro, margem, '
-                          'custo/km e R\$/km.',
+                          'custo por km e ganho por km.',
                     ].join('\n'),
                   ),
                 ),
@@ -524,7 +524,7 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
                 leading: const Icon(Icons.map_outlined),
                 title: const Text('Fluxo da cidade por bairro e horário'),
                 subtitle: const Text(
-                  'Onde há mais chamadas, R\$/km e R\$/hora das '
+                  'Onde há mais chamadas e qual o ganho por km e por hora das '
                   'corridas confirmadas, por origem '
                   '(Uber/99/Particular).',
                 ),
@@ -668,7 +668,7 @@ class _PontoEquilibrioCard extends StatelessWidget {
               'Base: bruto real do ciclo (inclui dia sem km '
               'lançado, sem futuro) contra carro + combustível. '
               'Não é o '
-              'balanço de saldo em conta. Janela fixa: ciclo '
+              'balanço de saldo em conta. Período fixo: ciclo '
               'atual, independente da aba acima.',
               style: tema.textTheme.bodySmall,
             ),
@@ -802,7 +802,7 @@ class _MelhorDiaCard extends StatelessWidget {
               ),
             const SizedBox(height: 8),
             Text(
-              'R\$/km dos apps (apps ÷ km do dia), histórico '
+              'Ganho por km nos apps (ganho ÷ km do dia), histórico '
               'inteiro até hoje; (Nd) = dias completos na amostra.',
               style: tema.textTheme.bodySmall,
             ),

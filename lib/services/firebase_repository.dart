@@ -341,8 +341,10 @@ class FirestoreRepository implements ControleRepository {
       }
       if (uidMigrado == uidAlvo) return;
     }
-    final limpezaRetroativoOk =
-        await _limparImportadoNaNuvemInterno(uidAlvo);
+    final limpezaRetroativoOk = await _limparImportadoNaNuvemInterno(
+      uidAlvo,
+      duranteMigracao: true,
+    );
     if (!limpezaRetroativoOk) {
       // Não marca a conta como migrada quando o tombstone/limpeza falha.
       // Uma tentativa posterior precisa repetir a sincronização.
@@ -633,9 +635,19 @@ class FirestoreRepository implements ControleRepository {
         return false;
       });
 
-  Future<bool> _limparImportadoNaNuvemInterno(String? uidAlvo) async {
+  Future<bool> _limparImportadoNaNuvemInterno(
+    String? uidAlvo, {
+    bool duranteMigracao = false,
+  }) async {
     final raiz = _raizDoUid(uidAlvo);
     if (raiz == null) return false;
+    if (!duranteMigracao && !await _podeEspelharPara(uidAlvo)) {
+      debugPrint(
+        'Firebase: remoção remota bloqueada; a conta autenticada não '
+        'é proprietária do conjunto local sincronizado.',
+      );
+      return false;
+    }
     try {
       // Corridas importadas e dias reconstruídos: pelo conteúdo
       // da nuvem, não só pelo que o local conhece.

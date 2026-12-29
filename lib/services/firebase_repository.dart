@@ -172,6 +172,9 @@ class FirestoreRepository implements ControleRepository {
   final LocalRepository _local;
   final FirebaseFirestore _db;
   String? _uid;
+  bool _sincronizacaoBloqueada = false;
+
+  bool get sincronizacaoBloqueada => _sincronizacaoBloqueada;
 
   FirestoreRepository(this._local, this._db, this._uid);
 
@@ -210,12 +213,15 @@ class FirestoreRepository implements ControleRepository {
     // capturado; novas mutações passam a capturar o novo UID e entram depois
     // desta transição na mesma fila remota.
     _uid = novoUid;
+    _sincronizacaoBloqueada = false;
     return _enfileirarNuvem(() async {
       if (novoUid == null || !migrar) return;
       try {
         await _restaurarSeLocalVazioInterno(uidAlvo: novoUid);
+        _sincronizacaoBloqueada = false;
       } catch (e) {
-        debugPrint('Firebase: migração após login ignorada ($e)');
+        _sincronizacaoBloqueada = true;
+        debugPrint('Firebase: sincronização bloqueada após login ($e)');
       }
     });
   }
@@ -283,9 +289,15 @@ class FirestoreRepository implements ControleRepository {
   /// migração inicial: sobe o que existe localmente.
   Future<void> restaurarSeLocalVazio() {
     final uidAlvo = _uid;
-    return _enfileirarNuvem(
-      () => _restaurarSeLocalVazioInterno(uidAlvo: uidAlvo),
-    );
+    return _enfileirarNuvem(() async {
+      try {
+        await _restaurarSeLocalVazioInterno(uidAlvo: uidAlvo);
+        _sincronizacaoBloqueada = false;
+      } catch (_) {
+        _sincronizacaoBloqueada = true;
+        rethrow;
+      }
+    });
   }
 
   Future<void> _restaurarSeLocalVazioInterno({

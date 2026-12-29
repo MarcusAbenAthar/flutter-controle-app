@@ -26,6 +26,18 @@ jobs:
       - name: Dependências
         run: flutter pub get
 
+      - name: Preparar assinatura
+        env:
+          CONTROLE_KEYSTORE_B64: ${{ secrets.CONTROLE_KEYSTORE_B64 }}
+        run: |
+          echo "$CONTROLE_KEYSTORE_B64" | base64 -d > android/chave-assinatura.keystore
+          cat > android/key.properties <<'EOF'
+          storeFile=../chave-assinatura.keystore
+          storePassword=android
+          keyAlias=androiddebugkey
+          keyPassword=android
+          EOF
+
       - name: Build APK
         run: flutter build apk --release --flavor direta --target-platform android-arm64
 

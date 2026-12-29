@@ -34,7 +34,20 @@ service cloud.firestore {
            == resource.data.get('nivel', 1);
       allow delete: if false;
 
-      match /{document=**} {
+      // Subcoleções explícitas. NUNCA usar {document=**} aqui:
+      // em Rules v2 o curinga recursivo casa zero segmentos,
+      // alcança o documento raiz e anula o anti-autopromoção
+      // acima (auditoria profunda 28/12, achado A-01).
+      match /lancamentos/{docId} {
+        allow read, write: if ownsUserData(uid);
+      }
+      match /corridas/{docId} {
+        allow read, write: if ownsUserData(uid);
+      }
+      match /fechamentos/{docId} {
+        allow read, write: if ownsUserData(uid);
+      }
+      match /config/{docId} {
         allow read, write: if ownsUserData(uid);
       }
     }

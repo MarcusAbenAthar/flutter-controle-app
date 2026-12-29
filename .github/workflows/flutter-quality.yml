@@ -83,12 +83,12 @@ jobs:
           set +e
           mkdir -p golden-test-logs
           failed=0
-          for test_file in \\
-            test/previews_v13_test.dart \\
-            test/previews_v14_test.dart \\
-            test/previews_v15_test.dart \\
-            test/previews_v16_test.dart \\
-            test/previews_v17_test.dart \\
+          for test_file in \
+            test/previews_v13_test.dart \
+            test/previews_v14_test.dart \
+            test/previews_v15_test.dart \
+            test/previews_v16_test.dart \
+            test/previews_v17_test.dart \
             test/v32_test.dart
           do
             log="golden-test-logs/$(basename "$test_file").log"
@@ -108,7 +108,7 @@ jobs:
           echo "Arquivos com falha: $failed de 6. Nenhum Golden foi atualizado." >> "$GITHUB_STEP_SUMMARY"
           echo "Arquivos de comparação gerados pelo Flutter:" >> "$GITHUB_STEP_SUMMARY"
           if [ -d test/failures ]; then
-            find test/failures -type f -printf '%p (%s bytes)\\n' | tee -a "$GITHUB_STEP_SUMMARY"
+            find test/failures -type f -printf '%p (%s bytes)\n' | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo "Nenhum diretório test/failures foi gerado." | tee -a "$GITHUB_STEP_SUMMARY"
           fi

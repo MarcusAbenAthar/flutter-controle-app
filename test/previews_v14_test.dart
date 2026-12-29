@@ -119,6 +119,14 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pump(const Duration(milliseconds: 400));
+      // v57: as seções da Conta passaram a iniciar fechadas. O Golden
+      // representa o painel de monitoramento expandido; reproduzir esse
+      // estado explicitamente em vez de depender do estado inicial da tela.
+      final monitoramento = find.text('Monitoramento de corridas');
+      if (tester.any(monitoramento)) {
+        await tester.tap(monitoramento);
+        await tester.pump(const Duration(milliseconds: 400));
+      }
     }
     if (goldenComparavel('../previews-v14/$nome.png')) {
       await expectLater(

@@ -30,11 +30,11 @@ jobs:
       - name: Configure historical signing key
         shell: bash
         env:
-          KEYSTORE_B64: \${{ secrets.CONTROLE_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: \${{ secrets.CONTROLE_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: \${{ secrets.CONTROLE_KEY_ALIAS }}
-          KEY_PASSWORD: \${{ secrets.CONTROLE_KEY_PASSWORD }}
-          V82_CERT_SHA256: \${{ secrets.V82_CERT_SHA256 }}
+          KEYSTORE_B64: ${{ secrets.CONTROLE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.CONTROLE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.CONTROLE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.CONTROLE_KEY_PASSWORD }}
+          V82_CERT_SHA256: ${{ secrets.V82_CERT_SHA256 }}
         run: |
           set -euo pipefail
           exec > >(tee -a "$RUNNER_TEMP/build-v83.log") 2>&1
@@ -79,8 +79,8 @@ jobs:
       - name: Verify signature, historical certificate and zipalign
         shell: bash
         env:
-          KEYSTORE_PASSWORD: \${{ secrets.CONTROLE_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: \${{ secrets.CONTROLE_KEY_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.CONTROLE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.CONTROLE_KEY_ALIAS }}
         run: |
           set -euo pipefail
           exec > >(tee -a "$RUNNER_TEMP/build-v83.log") 2>&1
@@ -127,7 +127,7 @@ jobs:
         with:
           name: controle-v83-release-direta
           path: |
-            \${{ runner.temp }}/v83-output/
-            \${{ runner.temp }}/build-v83.log
+            ${{ runner.temp }}/v83-output/
+            ${{ runner.temp }}/build-v83.log
           if-no-files-found: warn
           retention-days: 14

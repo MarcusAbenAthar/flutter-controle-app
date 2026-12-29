@@ -113,18 +113,18 @@ void main() {
     if (rolar > 0) {
       // Não depender da altura acumulada das seções anteriores:
       // mudanças na Conta não devem deslocar o alvo do preview.
+      // v57: a seção Leitura automática de corrida passou a iniciar
+      // recolhida. Abrir pelo título do cartão (não pelo Semantics do
+      // Switch, que controla o monitoramento e não a expansão da seção).
+      final leitura = find.text('Leitura automática de corrida');
       await tester.scrollUntilVisible(
-        find.textContaining('Monitoramento'),
+        leitura,
         250,
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pump(const Duration(milliseconds: 400));
-      // v57: as seções da Conta passaram a iniciar fechadas. O Golden
-      // representa o painel de monitoramento expandido; reproduzir esse
-      // estado explicitamente em vez de depender do estado inicial da tela.
-      final monitoramento = find.text('Monitoramento de corridas');
-      if (tester.any(monitoramento)) {
-        await tester.tap(monitoramento);
+      if (tester.any(leitura)) {
+        await tester.tap(leitura);
         await tester.pump(const Duration(milliseconds: 400));
       }
     }

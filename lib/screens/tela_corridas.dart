@@ -286,7 +286,7 @@ class _TelaCorridasState extends State<TelaCorridas> {
                   icon: const Icon(Icons.download_outlined),
                   label: const Text('Exportar CSV'),
                   onPressed: () =>
-                      mostrarExportacaoCsvCorridas(context, _corridas),
+                      mostrarExportacaoCsvCorridas(context, visiveis),
                 ),
               ],
             ),

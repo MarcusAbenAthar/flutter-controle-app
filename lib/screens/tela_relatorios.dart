@@ -351,22 +351,23 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
                 ],
               ),
             ),
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.compare_arrows_outlined),
-                title: const Text('Comparação equivalente'),
-                subtitle: Text(
-                  [
-                    comparacao.texto(brl),
-                    if (comparacao.kpisMesmoDiaSemanaPassada != null)
-                      'Mesmo dia da semana passada: líquido '
-                          '${brl(comparacao.kpisMesmoDiaSemanaPassada!.liquido)} '
-                          '(${comparacao.kpisMesmoDiaSemanaPassada!.diasCompletos} '
-                          'dia completo).',
-                  ].join('\n'),
+            if (periodo != PeriodoRelatorio.semanal)
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.compare_arrows_outlined),
+                  title: const Text('Comparação equivalente'),
+                  subtitle: Text(
+                    [
+                      comparacao.texto(brl),
+                      if (comparacao.kpisMesmoDiaSemanaPassada != null)
+                        'Mesmo dia da semana passada: líquido '
+                            '${brl(comparacao.kpisMesmoDiaSemanaPassada!.liquido)} '
+                            '(${comparacao.kpisMesmoDiaSemanaPassada!.diasCompletos} '
+                            'dia completo).',
+                    ].join('\n'),
+                  ),
                 ),
               ),
-            ),
             if (reconciliacao.diverge)
               Card(
                 child: ListTile(

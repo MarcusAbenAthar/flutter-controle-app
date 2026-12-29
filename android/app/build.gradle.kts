@@ -38,11 +38,13 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension>("android") 
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
-    // Compila a implementação sob teste sem puxar serviços de app
-    // que dependem de plugins Flutter/Firebase externos ao teste JVM.
+    // Inclui somente o semáforo e seu serviço nativo real.
+    // Evita compilar a MainActivity e os demais canais Flutter/Firebase
+    // que não fazem parte do escopo destes testes JVM.
     sourceSets {
         getByName("main") {
             java.srcDir("src/main/kotlin/br/com/marcusaben/controle/SemaforoBolinha.java")
+            java.srcDir("src/main/kotlin/br/com/marcusaben/controle/BolinhaService.java")
         }
     }
 

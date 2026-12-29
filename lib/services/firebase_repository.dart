@@ -38,7 +38,10 @@ import 'repository.dart';
 ///   comprovado, e cada documento remoto só é criado se ausente ou
 ///   mantido se idêntico — divergente bloqueia sem sobrescrever.
 ///   Conta divergente e dados legados sem proprietário bloqueiam o
-///   espelho (A-02, `politica_migracao_contas.dart`).
+///   espelho (A-02, `politica_migracao_contas.dart`). Configuração
+///   local sozinha não é dado a proteger nem prova de propriedade:
+///   não bloqueia a restauração e nunca migra para cima da conta
+///   (a config da nuvem vence quando existe).
 const bool firebaseHabilitado = true;
 
 /// Repository com Firebase criado na abertura, para a tela Conta ligar/
@@ -221,17 +224,49 @@ class FirestoreRepository implements ControleRepository {
   bool _drenagemNaFila = false;
   int _contadorOps = 0;
 
-  /// Teto de espera por confirmação de uma escrita. Sem rede, o
-  /// Future de escrita do Firestore fica pendente até a conexão
-  /// voltar; sem teto, a drenagem (e a fila remota atrás dela)
-  /// travaria por tempo indeterminado. O timeout NÃO declara
-  /// sucesso: a operação fica `falhou` e tenta de novo. Se a
-  /// escrita original pousar depois, pousa na ordem em que foi
-  /// submetida ao SDK e é seguida pelo retry do mesmo estado
-  /// final (payload é o documento inteiro, idempotente) — nunca
-  /// sobrescreve estado mais novo com payload velho, porque a
-  /// compactação da caixa aposenta payload superado.
-  static const _timeoutEscritaNuvem = Duration(seconds: 15);
+  /// Teto de espera por confirmação de uma operação direta na
+  /// nuvem (drenagem do outbox, migração, restauração e limpezas).
+  /// Sem rede, o Future do Firestore fica pendente até a conexão
+  /// voltar; sem teto, a fila remota (e a interface atrás de uma
+  /// limpeza) travaria por tempo indeterminado. O timeout NÃO
+  /// declara sucesso: quem chamou trata a falha (retry, bloqueio
+  /// ou erro ao usuário). Se a escrita original pousar depois,
+  /// pousa na ordem em que foi submetida ao SDK; nas escritas
+  /// diretas ela é idempotente por construção (criar-se-ausente
+  /// transacional, delete e tombstone repetíveis).
+  static const _timeoutOperacaoNuvem = Duration(seconds: 15);
+
+  /// Coleções do retroativo removido (v30/v31). As regras atuais
+  /// do Firestore não as liberam: `get()` nelas responde
+  /// permission-denied, o que significa "nada acessível a
+  /// limpar", nunca falha da restauração/limpeza inteira.
+  static const _colecoesLegadasImportacao = [
+    'resumosImportados',
+    'registrosImportacao',
+  ];
+
+  /// Lista uma coleção legada de importação para limpeza.
+  /// Permission-denied (coleção fora das regras) vira `null` =
+  /// nada a limpar; qualquer outra falha, inclusive timeout,
+  /// propaga para o chamador tratar.
+  Future<QuerySnapshot<Map<String, dynamic>>?> _listarColecaoLegada(
+    DocumentReference<Map<String, dynamic>> raiz,
+    String colecao,
+  ) async {
+    try {
+      return await raiz
+          .collection(colecao)
+          .get()
+          .timeout(_timeoutOperacaoNuvem);
+    } on FirebaseException catch (e) {
+      if (e.code != 'permission-denied') rethrow;
+      debugPrint(
+        'Firebase: coleção legada $colecao fora das regras '
+        '(permission-denied); nada a limpar nela.',
+      );
+      return null;
+    }
+  }
 
   Future<void> _enfileirarNuvem(Future<void> Function() operacao) {
     final proxima = _filaNuvem.then((_) => operacao());
@@ -339,22 +374,24 @@ class FirestoreRepository implements ControleRepository {
     DocumentReference<Map<String, dynamic>> referencia,
     Map<String, dynamic> dados,
   ) async {
-    await _db.runTransaction((transacao) async {
-      final atual = await transacao.get(referencia);
-      final decisao = decidirDocumentoMigracao(
-        existeRemoto: atual.exists,
-        conteudoIdentico: _valoresIguais(atual.data(), dados),
-      );
-      if (decisao == DecisaoDocumentoMigracao.criar) {
-        transacao.set(referencia, dados);
-        return;
-      }
-      if (decisao == DecisaoDocumentoMigracao.conflito) {
-        throw StateError(
-          'Conflito na migração: documento remoto já existe com conteúdo diferente.',
-        );
-      }
-    });
+    await _db
+        .runTransaction((transacao) async {
+          final atual = await transacao.get(referencia);
+          final decisao = decidirDocumentoMigracao(
+            existeRemoto: atual.exists,
+            conteudoIdentico: _valoresIguais(atual.data(), dados),
+          );
+          if (decisao == DecisaoDocumentoMigracao.criar) {
+            transacao.set(referencia, dados);
+            return;
+          }
+          if (decisao == DecisaoDocumentoMigracao.conflito) {
+            throw StateError(
+              'Conflito na migração: documento remoto já existe com conteúdo diferente.',
+            );
+          }
+        })
+        .timeout(_timeoutOperacaoNuvem);
   }
 
   // ------------------------------------------------------------------
@@ -609,9 +646,9 @@ class FirestoreRepository implements ControleRepository {
                 .collection(op.colecao)
                 .doc(op.documento);
             if (op.excluir) {
-              await doc.delete().timeout(_timeoutEscritaNuvem);
+              await doc.delete().timeout(_timeoutOperacaoNuvem);
             } else {
-              await doc.set(op.dados).timeout(_timeoutEscritaNuvem);
+              await doc.set(op.dados).timeout(_timeoutOperacaoNuvem);
             }
             // Só após a confirmação: sai da caixa (e aposenta
             // versão antiga do mesmo documento que tenha falhado).
@@ -761,20 +798,33 @@ class FirestoreRepository implements ControleRepository {
     // Baixa e valida todas as coleções antes de tocar no armazenamento
     // local. A substituição das listas é uma única transação SharedPrefs;
     // uma falha durante o download não deixa um snapshot pela metade.
-    final snap = await raiz.collection('lancamentos').get();
+    final snap = await raiz
+        .collection('lancamentos')
+        .get()
+        .timeout(_timeoutOperacaoNuvem);
     final lancamentosNuvem = snap.docs
         .map((doc) => Lancamento.fromJson(doc.data()))
         .where((l) => !retroativoRemovido || !l.importado)
         .toList();
-    final configDoc = await raiz.collection('config').doc('motorista').get();
+    final configDoc = await raiz
+        .collection('config')
+        .doc('motorista')
+        .get()
+        .timeout(_timeoutOperacaoNuvem);
     final configNuvem = configDoc.exists && configDoc.data() != null
         ? ConfigMotorista.fromJson(configDoc.data()!)
         : null;
-    final fechSnap = await raiz.collection('fechamentos').get();
+    final fechSnap = await raiz
+        .collection('fechamentos')
+        .get()
+        .timeout(_timeoutOperacaoNuvem);
     final fechamentosNuvem = fechSnap.docs
         .map((d) => FechamentoDia.fromJson(d.data()))
         .toList();
-    final corridasSnap = await raiz.collection('corridas').get();
+    final corridasSnap = await raiz
+        .collection('corridas')
+        .get()
+        .timeout(_timeoutOperacaoNuvem);
     final corridasNuvem = corridasSnap.docs
         .map((d) => Corrida.fromJson(d.data()))
         .where((c) => !retroativoRemovido || !c.importada)
@@ -1146,11 +1196,11 @@ class FirestoreRepository implements ControleRepository {
       final corridasSnap = await raiz
           .collection('corridas')
           .get()
-          ;
+          .timeout(_timeoutOperacaoNuvem);
       final lancSnap = await raiz
           .collection('lancamentos')
           .get()
-          ;
+          .timeout(_timeoutOperacaoNuvem);
       final corridasNuvem = corridasSnap.docs
           .map((d) => Corrida.fromJson(d.data()))
           .toList();
@@ -1162,7 +1212,7 @@ class FirestoreRepository implements ControleRepository {
       var operacoesNoLote = 0;
       Future<void> confirmarLote() async {
         if (operacoesNoLote == 0) return;
-        await batch.commit();
+        await batch.commit().timeout(_timeoutOperacaoNuvem);
         batch = _db.batch();
         operacoesNoLote = 0;
       }
@@ -1188,11 +1238,11 @@ class FirestoreRepository implements ControleRepository {
         operacoesNoLote++;
         if (operacoesNoLote >= 450) await confirmarLote();
       }
-      for (final colecao in ['resumosImportados', 'registrosImportacao']) {
-        final snap = await raiz
-            .collection(colecao)
-            .get()
-            ;
+      for (final colecao in _colecoesLegadasImportacao) {
+        // Fora das regras = permission-denied = nada a limpar;
+        // não pode derrubar a limpeza nem a restauração atrás dela.
+        final snap = await _listarColecaoLegada(raiz, colecao);
+        if (snap == null) continue;
         for (final doc in snap.docs) {
           batch.delete(doc.reference);
           operacoesNoLote++;
@@ -1291,14 +1341,18 @@ class FirestoreRepository implements ControleRepository {
           'lancamentos',
           'corridas',
           'fechamentos',
-          'resumosImportados',
-          'registrosImportacao',
+          ..._colecoesLegadasImportacao,
         ]) {
-          final snap = await raiz
-              .collection(colecao)
-              .get()
-              ;
-          if (snap.docs.isEmpty) continue;
+          // Coleção legada fora das regras (permission-denied)
+          // é nada-a-limpar, não falha da limpeza inteira;
+          // nas coleções vigentes, negado continua sendo erro.
+          final snap = _colecoesLegadasImportacao.contains(colecao)
+              ? await _listarColecaoLegada(raiz, colecao)
+              : await raiz
+                    .collection(colecao)
+                    .get()
+                    .timeout(_timeoutOperacaoNuvem);
+          if (snap == null || snap.docs.isEmpty) continue;
           // Firestore aceita no máximo 500 operações por WriteBatch.
           for (var inicio = 0; inicio < snap.docs.length; inicio += 450) {
             final batch = _db.batch();
@@ -1306,7 +1360,7 @@ class FirestoreRepository implements ControleRepository {
             for (final doc in snap.docs.sublist(inicio, fim)) {
               batch.delete(doc.reference);
             }
-            await batch.commit();
+            await batch.commit().timeout(_timeoutOperacaoNuvem);
           }
         }
       } catch (e) {

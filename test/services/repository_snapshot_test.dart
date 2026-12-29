@@ -64,23 +64,57 @@ void main() {
       expect((persistido.single as Map)['bruto'], 75);
     });
 
-    test('preserva configuração local mesmo sem corridas ou lançamentos', () async {
+    test('configuração sozinha não bloqueia a restauração e a da nuvem vence', () async {
+      // A-02: config local sem dono comprovado não é dado a
+      // proteger nem migra para cima da conta; bloquear aqui era
+      // o beco sem saída do legado só com config.
       storage['config_motorista_v1'] = jsonEncode(
         const ConfigMotorista(custoCarroSemana: 1200).toJson(),
       );
       final repo = LocalRepository();
 
       final restaurou = await repo.restaurarSnapshotSeVazio(
-        lancamentos: const [],
+        lancamentos: [Lancamento(data: '2026-12-27', bruto: 120, km: 30)],
         corridas: const [],
         fechamentos: const [],
-        config: const ConfigMotorista(),
+        config: const ConfigMotorista(custoCarroSemana: 900),
       );
 
-      expect(restaurou, isFalse);
-      expect(setManyCalls, 0);
+      expect(restaurou, isTrue);
+      expect(setManyCalls, 1);
+      final config = jsonDecode(storage['config_motorista_v1']!) as Map;
+      expect(config['custoCarroSemana'], 900);
+    });
+
+    test('sem config na nuvem, restauração preserva a config local', () async {
+      storage['config_motorista_v1'] = jsonEncode(
+        const ConfigMotorista(custoCarroSemana: 1200).toJson(),
+      );
+      final repo = LocalRepository();
+
+      final restaurou = await repo.restaurarSnapshotSeVazio(
+        lancamentos: [Lancamento(data: '2026-12-27', bruto: 120, km: 30)],
+        corridas: const [],
+        fechamentos: const [],
+      );
+
+      expect(restaurou, isTrue);
       final config = jsonDecode(storage['config_motorista_v1']!) as Map;
       expect(config['custoCarroSemana'], 1200);
+    });
+
+    test('configuração sozinha não conta como dado para migração', () async {
+      storage['config_motorista_v1'] = jsonEncode(
+        const ConfigMotorista(custoCarroSemana: 1200).toJson(),
+      );
+      final repo = LocalRepository();
+
+      expect(await repo.temDadosParaMigracao(), isFalse);
+
+      storage['lancamentos_v1'] = jsonEncode([
+        Lancamento(data: '2026-12-27', bruto: 75, km: 12).toJson(),
+      ]);
+      expect(await repo.temDadosParaMigracao(), isTrue);
     });
 
     test('substitui listas em uma única chamada quando o local está vazio', () async {

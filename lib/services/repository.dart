@@ -262,17 +262,22 @@ class LocalRepository implements ControleRepository {
     ),
   );
 
-  /// Indica se já há dados operacionais/configuração que devem
-  /// prevalecer sobre uma restauração inicial da nuvem.
+  /// Indica se há dados operacionais (lançamentos, corridas ou
+  /// fechamentos) cuja propriedade precisa estar comprovada antes
+  /// de migrar/espelhar (A-02). Configuração sozinha NÃO conta:
+  /// quem só ajustou custos/tema antes do primeiro login não tem
+  /// dado financeiro a proteger, e tratá-la como dado local
+  /// bloqueava a restauração para sempre (legado sem dono sem
+  /// caminho de saída). Config sem prova nunca é migrada para
+  /// cima de uma conta: na restauração, a config da nuvem vence
+  /// quando existe; sem config na nuvem, a local é preservada.
   Future<bool> temDadosParaMigracao() => _serializar(() async {
     final lancamentos = await _listarLancamentosInterno();
     final corridas = await _todasCorridas();
     final fechamentos = await _listarFechamentosInterno();
-    final config = await _get(_kConfig);
     return lancamentos.isNotEmpty ||
         corridas.isNotEmpty ||
-        fechamentos.isNotEmpty ||
-        (config != null && config.isNotEmpty);
+        fechamentos.isNotEmpty;
   });
 
   /// Distingue configuração realmente persistida dos defaults retornados
@@ -297,11 +302,14 @@ class LocalRepository implements ControleRepository {
     final lancamentosLocais = await _listarLancamentosInterno();
     final corridasLocais = await _todasCorridas();
     final fechamentosLocais = await _listarFechamentosInterno();
-    final configLocal = await _get(_kConfig);
+    // Configuração local sozinha não bloqueia (A-02): ela não é
+    // dado financeiro nem prova de propriedade. Se a nuvem tem
+    // config, ela vence abaixo (a local sem dono não migra para
+    // cima da conta); se a nuvem não tem, a chave local fica
+    // intacta e a preferência do aparelho é preservada.
     if (lancamentosLocais.isNotEmpty ||
         corridasLocais.isNotEmpty ||
-        fechamentosLocais.isNotEmpty ||
-        (configLocal != null && configLocal.isNotEmpty)) {
+        fechamentosLocais.isNotEmpty) {
       return false;
     }
     // Snapshot da nuvem pode vir da regra antiga (v75):

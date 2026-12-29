@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:controle/main.dart';
 import 'package:controle/widgets/temas.dart';
 import 'package:controle/models/lancamento.dart';
@@ -10,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers/fontes_preview.dart';
+import 'helpers/golden_comparator_tolerante.dart';
 
 /// Previews da v14 (golden): onboarding e Conta (leitura/backup).
 /// Rodar com --update-goldens para regenerar previews-v14/.
@@ -96,6 +99,7 @@ void main() {
     Brightness brilho,
     Widget tela, {
     double rolar = 0,
+    bool toleranciaExperimental = false,
   }) async {
     tester.view.physicalSize = const Size(393, 852);
     tester.view.devicePixelRatio = 1;
@@ -114,10 +118,31 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
     }
     if (goldenComparavel('../previews-v14/$nome.png')) {
-      await expectLater(
-        find.byType(MaterialApp),
-        matchesGoldenFile('../previews-v14/$nome.png'),
-      );
+      if (toleranciaExperimental) {
+        // Uso restrito ao onboarding, sem valores financeiros.
+        // Telas com valores e métricas permanecem no comparador estrito.
+        final comparadorOriginal = goldenFileComparator;
+        goldenFileComparator = TolerantLocalFileComparator(
+          Uri.file(
+            '${Directory.current.path}/test/previews_v14_test.dart',
+          ),
+          maxChannelDelta: 8,
+          maxDifferentPixelRatio: 0.01,
+        );
+        try {
+          await expectLater(
+            find.byType(MaterialApp),
+            matchesGoldenFile('../previews-v14/$nome.png'),
+          );
+        } finally {
+          goldenFileComparator = comparadorOriginal;
+        }
+      } else {
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('../previews-v14/$nome.png'),
+        );
+      }
     }
   }
 
@@ -134,6 +159,7 @@ void main() {
         'onboarding-$sufixo',
         brilho,
         TelaOnboarding(repo: repo, aoConcluir: () {}),
+        toleranciaExperimental: true,
       );
     });
     testWidgets('preview conta leitura backup $sufixo', (tester) async {

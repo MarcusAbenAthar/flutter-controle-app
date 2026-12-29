@@ -113,20 +113,35 @@ void main() {
     if (rolar > 0) {
       // Não depender da altura acumulada das seções anteriores:
       // mudanças na Conta não devem deslocar o alvo do preview.
-      // v57: a seção Leitura automática de corrida passou a iniciar
-      // recolhida. Abrir pelo título do cartão (não pelo Semantics do
-      // Switch, que controla o monitoramento e não a expansão da seção).
-      final leitura = find.text('Leitura automática de corrida');
+      // v57: a seção inicia recolhida. Abrir o Semantics do cabeçalho
+      // expansível (não o Semantics do Switch de monitoramento) e provar
+      // que a expansão ocorreu antes de capturar o Golden.
+      final leitura = find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            widget.properties.button == true &&
+            (widget.properties.label ?? '').startsWith(
+              'Leitura automática de corrida',
+            ),
+      );
       await tester.scrollUntilVisible(
         leitura,
         250,
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pump(const Duration(milliseconds: 400));
-      if (tester.any(leitura)) {
-        await tester.tap(leitura);
-        await tester.pump(const Duration(milliseconds: 400));
-      }
+      expect(leitura, findsOneWidget);
+      expect(
+        tester.widget<Semantics>(leitura).properties.expanded,
+        isNot(true),
+      );
+      await tester.tap(leitura);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(
+        tester.widget<Semantics>(leitura).properties.expanded,
+        isTrue,
+        reason: 'A seção de leitura precisa estar expandida no Golden.',
+      );
     }
     if (goldenComparavel('../previews-v14/$nome.png')) {
       await expectLater(

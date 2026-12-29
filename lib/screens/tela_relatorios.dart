@@ -247,14 +247,14 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
               children: [
                 IconButton(
                   icon: const Icon(Icons.chevron_left),
-                  tooltip: 'Janela anterior',
+                  tooltip: 'Período anterior',
                   onPressed: () => setState(() => deslocamento--),
                 ),
                 Expanded(
                   child: Text(
                     janela.atual
-                        ? 'Janela atual'
-                        : 'Janela anterior (${-deslocamento} atrás)',
+                        ? 'Período atual'
+                        : 'Período anterior (${-deslocamento} atrás)',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
@@ -266,7 +266,7 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
                   ),
                 IconButton(
                   icon: const Icon(Icons.chevron_right),
-                  tooltip: 'Próxima janela',
+                  tooltip: 'Próximo período',
                   onPressed: deslocamento < 0
                       ? () => setState(() => deslocamento++)
                       : null,
@@ -289,7 +289,7 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
                     '${janela.titulo}.',
                   ),
                   subtitle: const Text(
-                    'Janela vazia não é erro: os KPIs abaixo ficam '
+                    'Período sem registros não é erro: os indicadores abaixo ficam '
                     'zerados e o compartilhamento fica bloqueado '
                     'até haver dia com km nesta janela.',
                   ),
@@ -354,7 +354,7 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
             Card(
               child: ListTile(
                 leading: const Icon(Icons.compare_arrows_outlined),
-                title: const Text('Comparação equivalente'),
+                title: const Text('Comparação com o período anterior'),
                 subtitle: Text(
                   [
                     comparacao.texto(brl),
@@ -371,7 +371,7 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
               Card(
                 child: ListTile(
                   leading: const Icon(Icons.warning_amber_outlined),
-                  title: const Text('Fontes de total divergem nesta janela'),
+                  title: const Text('Os totais deste período não conferem'),
                   subtitle: Text(
                     'Lançamentos do dia (não-importados): '
                     '${brl(reconciliacao.totalLancamentos)} × corridas '
@@ -444,7 +444,7 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
                 },
               ),
             ),
-            secao(context, 'Ciclo atual × anterior — dias equivalentes'),
+            secao(context, 'Ciclo atual × anterior — mesmos dias'),
             EntradaSuave(
               indice: 3,
               child: _ComparativoCicloCard(dias: dias, config: config),
@@ -551,7 +551,7 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
               ),
             ),
             const SizedBox(height: 8),
-            secao(context, 'Resumo da janela — ${janela.titulo}'),
+            secao(context, 'Resumo do período — ${janela.titulo}'),
             Card(
               child: Column(
                 children: [

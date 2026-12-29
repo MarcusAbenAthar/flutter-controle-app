@@ -43,12 +43,13 @@ public final class SemaforoBolinha {
 
     public static void aoVerCard(Context ctx, double valor, double km) {
         try {
-            if (valor <= 0 || km <= 0) return;
+            if (!Double.isFinite(valor) || !Double.isFinite(km)
+                    || valor <= 0 || km <= 0) return;
             SharedPreferences prefs =
                     ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
             if (!"1".equals(prefs.getString(K_SEMAFORO, "0"))) return;
             double custoKm = custoTotalKm(prefs);
-            if (custoKm < 0) return;
+            if (!Double.isFinite(custoKm) || custoKm < 0) return;
             double[] limiares = limiares(prefs);
             double liquidoKm = valor / km - custoKm;
             String sinal = liquidoKm >= limiares[0]
@@ -110,7 +111,8 @@ public final class SemaforoBolinha {
                 if (partes.length == 2) {
                     double v = Double.parseDouble(partes[0]);
                     double a = Double.parseDouble(partes[1]);
-                    if (v > a && a > 0) {
+                    if (Double.isFinite(v) && Double.isFinite(a)
+                            && v > a && a > 0) {
                         verde = v;
                         amarelo = a;
                     }

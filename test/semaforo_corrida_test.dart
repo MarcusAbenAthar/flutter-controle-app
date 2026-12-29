@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:controle/services/semaforo_corrida.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -43,6 +45,38 @@ void main() {
       final a = avaliarCorrida(
           valor: 25, km: 10, custoPorKm: 0.99, limiares: limiares);
       expect(a.semaforo, Semaforo.verde);
+    });
+
+    test('não finito não inventa sinal (paridade com o Java)', () {
+      for (final v in [double.nan, double.infinity]) {
+        expect(avaliarCorrida(valor: v, km: 10, custoPorKm: 1).semaforo,
+            Semaforo.semDados);
+        expect(avaliarCorrida(valor: 30, km: v, custoPorKm: 1).semaforo,
+            Semaforo.semDados);
+        expect(avaliarCorrida(valor: 30, km: 10, custoPorKm: v).semaforo,
+            Semaforo.semDados);
+      }
+      expect(
+          const LimiaresSemaforo(
+                  verdeMinimoPorKm: double.infinity,
+                  amareloMinimoPorKm: 1)
+              .valido,
+          isFalse);
+    });
+
+    test('paridade Dart/Java: mesmos padrões e guardas', () {
+      final java = File(
+              'android/app/src/main/kotlin/br/com/marcusaben/controle/'
+              'SemaforoBolinha.java')
+          .readAsStringSync();
+      const padrao = LimiaresSemaforo();
+      expect(java, contains('double verde = ${padrao.verdeMinimoPorKm};'));
+      expect(java, contains('double amarelo = ${padrao.amareloMinimoPorKm};'));
+      expect(java, contains('Double.isFinite(valor)'));
+      expect(java, contains('Double.isFinite(custoKm)'));
+      // Mesma conta: líquido = valor/km - custo; verde >= limiar.
+      expect(java, contains('valor / km - custoKm'));
+      expect(java, contains('liquidoKm >= limiares[0]'));
     });
   });
 }

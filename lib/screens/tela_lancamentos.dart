@@ -596,26 +596,26 @@ class _TelaLancamentosState extends State<TelaLancamentos>
           onPressed: _escolherData,
         ),
         const SizedBox(height: 12),
-        campo('KM rodado', km, tipo: TipoCampo.km, hint: '120'),
+        campo('KM rodado', km, tipo: TipoCampo.km, hint: '120,0'),
         bloco(context, context.texto('lancamentos.ganhos')),
         Row(
           children: [
-            Expanded(child: campo('Apps (Uber/99) R\$', bruto, hint: '85')),
+            Expanded(child: campo('Apps (Uber/99) R\$', bruto, hint: '85,00')),
             const SizedBox(width: 12),
-            Expanded(child: campo('Particular / bônus R\$', bonus, hint: '0')),
+            Expanded(child: campo('Particular / bônus R\$', bonus, hint: '0,00')),
           ],
         ),
         bloco(context, context.texto('lancamentos.despesas')),
         Row(
           children: [
-            Expanded(child: campo('Combustível R\$', comb, hint: '30')),
+            Expanded(child: campo('Combustível R\$', comb, hint: '30,00')),
             const SizedBox(width: 12),
-            Expanded(child: campo('Alimentação R\$', alim, hint: '15')),
+            Expanded(child: campo('Alimentação R\$', alim, hint: '15,00')),
           ],
         ),
         Row(
           children: [
-            Expanded(child: campo('Outras despesas R\$', outros, hint: '0')),
+            Expanded(child: campo('Outras despesas R\$', outros, hint: '0,00')),
             const SizedBox(width: 12),
             const Expanded(child: SizedBox()),
           ],

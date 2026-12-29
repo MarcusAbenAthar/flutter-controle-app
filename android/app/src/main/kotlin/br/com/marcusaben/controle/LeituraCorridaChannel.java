@@ -51,9 +51,9 @@ public class LeituraCorridaChannel {
                 }
                 case "estadoLeitor": {
                     // v23: estado completo + sincronizacao dos
-                    // padroes ao abrir o app (monitoramento e
-                    // depurador nascem ligados sem precisar
-                    // desligar/religar na mao) + sinal de vida.
+                    // padroes ao abrir o app (monitoramento nasce
+                    // ligado; depurador nasce desligado, opt-in)
+                    // + sinal de vida.
                     CorridaAccessibilityService
                             .sincronizarPadroes(activity);
                     CorridaAccessibilityService
@@ -71,7 +71,7 @@ public class LeituraCorridaChannel {
                                     .monitoramentoLigado(activity));
                     estado.put("depuradorLigado", prefs.getBoolean(
                             CorridaAccessibilityService.KEY_DIAG_LIGADO,
-                            true));
+                            false));
                     estado.put("ultimoEventoMs", prefs.getLong(
                             CorridaAccessibilityService
                                     .KEY_ULTIMO_EVENTO_MS, 0));
@@ -552,7 +552,7 @@ public class LeituraCorridaChannel {
                     Map<String, Object> status = new HashMap<>();
                     status.put("ligado", prefs.getBoolean(
                             CorridaAccessibilityService.KEY_DIAG_LIGADO,
-                            true));
+                            false));
                     status.put("quantidade", podarLogDepurador());
                     status.put("erroLeitura", ultimoErroLeituraLog);
                     result.success(status);

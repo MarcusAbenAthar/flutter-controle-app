@@ -2,7 +2,7 @@
 
 App Android (Flutter, pacote `br.com.marcusaben.controle`) de controle financeiro para motoristas Uber/99/particular: ganhos, despesas, km, líquido, R$/km, meta do dia, equilíbrio semanal, orçamento de viagem particular com rota e pedágio, voz local e leitura automática das corridas aceitas a partir do card da oferta — somente leitura, nunca aceita/recusa/clica.
 
-**Versão atual:** v73 (1.67.0), publicada em 27/12/2026. Leitor em prova de rua (critério no manual).
+**Versão atual:** v84 (1.78.0) em preparação, ainda não publicada; publicada é a v82 (1.76.0). Leitor em prova de rua (critério no manual).
 
 ## Documentação
 

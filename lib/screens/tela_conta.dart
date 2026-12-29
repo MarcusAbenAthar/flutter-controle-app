@@ -370,7 +370,8 @@ String textoMonitoramentoMotorista({
 /// monitoramento desligado, nenhum dump novo é registrado.
 String textoDepuradorPrivacidade({required bool interruptorVisivel}) {
   final base =
-      'Depurador de tela: para o app aprender as telas reais '
+      'Depurador de tela (nasce desligado; só grava se for '
+      'ligado na subseção dele): para o app aprender as telas reais '
       'sem você precisar printar, ele grava o dump completo da '
       'tela da Uber/99 — hierarquia, posição e textos como '
       'estão, sem máscara — só num arquivo de log neste '
@@ -2511,9 +2512,9 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
                   title: const Text('Bolinha flutuante'),
                   subtitle: Text(
                     _bolinhaLigada && !_bolinhaPermitida
-                        ? 'Ligada, mas falta liberar no Android: '
-                              'desligue e ligue de novo para abrir '
-                              'a tela de permissão.'
+                        ? 'Ligada, mas falta liberar no Android. '
+                              'Toque em "Liberar no Android" aqui '
+                              'embaixo.'
                         : 'Um botão redondo por cima da Uber/99. '
                               'Toque abre o Controle, arrastar muda '
                               'de lugar. Não atrapalha os toques '
@@ -2522,6 +2523,19 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
                   value: _bolinhaLigada,
                   onChanged: _alternarBolinha,
                 ),
+                if (_bolinhaLigada && !_bolinhaPermitida) ...[
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilledButton.icon(
+                      icon: const Icon(Icons.open_in_new_outlined),
+                      label: const Text('Liberar no Android'),
+                      onPressed: () async {
+                        await ServicoBolinha().pedirPermissao();
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 const Divider(),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -2576,11 +2590,13 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
                   '🟢 Verde a partir de (R\$/km que sobra)',
                   _limiarVerde,
                   hint: 'Ex.: 2,00',
+                  enabled: _temConfigSalva,
                 ),
                 campo(
                   '🟡 Amarelo a partir de (R\$/km que sobra)',
                   _limiarAmarelo,
                   hint: 'Ex.: 1,40',
+                  enabled: _temConfigSalva,
                 ),
                 Text(
                   'Abaixo do amarelo é 🔴 vermelho. Exemplo: '
@@ -2593,7 +2609,7 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
                 FilledButton.icon(
                   icon: const Icon(Icons.check_outlined),
                   label: const Text('Salvar valores do semáforo'),
-                  onPressed: _salvarLimiares,
+                  onPressed: _temConfigSalva ? _salvarLimiares : null,
                 ),
               ],
             ),

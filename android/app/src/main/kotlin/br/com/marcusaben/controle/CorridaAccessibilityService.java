@@ -164,7 +164,10 @@ public class CorridaAccessibilityService extends AccessibilityService {
     // v22 depurador temporario: dump em ARQUIVO de log local,
     // nunca em banco/SharedPreferences de registros. So o
     // interruptor (configuracao) fica nas preferencias.
-    static final String KEY_DIAG_LIGADO = "leitura_diag_ligado";
+    // v84 auditoria Imediato: depurador nasce DESLIGADO (opt-in
+    // na Conta). Chave nova ignora o "true" semeado nas versoes
+    // anteriores para todo usuario; quem quiser, liga de novo.
+    static final String KEY_DIAG_LIGADO = "leitura_diag_ligado_v84";
     // v23: portao principal do monitoramento (padrao ligado) e
     // sinal de vida (ultimo evento Uber/99 recebido).
     static final String KEY_MONITORAMENTO_LIGADO =
@@ -387,7 +390,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
             mudou = true;
         }
         if (!prefs.contains(KEY_DIAG_LIGADO)) {
-            editor.putBoolean(KEY_DIAG_LIGADO, true);
+            editor.putBoolean(KEY_DIAG_LIGADO, false);
             mudou = true;
         }
         if (!prefs.contains(KEY_LER_TELA_LIGADO)) {
@@ -1368,7 +1371,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
             // Pacote continua exigido em toda raiz (trava v20).
             boolean diagLigado = getSharedPreferences(PREFS,
                     Context.MODE_PRIVATE)
-                    .getBoolean(KEY_DIAG_LIGADO, true);
+                    .getBoolean(KEY_DIAG_LIGADO, false);
             long agora = System.currentTimeMillis();
             List<Object[]> janelas = new ArrayList<>();
             // {raiz, descricao}

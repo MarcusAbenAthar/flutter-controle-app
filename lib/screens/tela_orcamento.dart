@@ -772,7 +772,7 @@ class _TelaOrcamentoState extends State<TelaOrcamento> {
         Row(
           children: [
             Expanded(
-              child: campo('KM da viagem', km, hint: '48', tipo: TipoCampo.km),
+              child: campo('KM da viagem', km, hint: '48,0', tipo: TipoCampo.km),
             ),
             const SizedBox(width: 12),
             Expanded(

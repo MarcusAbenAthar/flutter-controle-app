@@ -18,7 +18,10 @@ class LimiaresSemaforo {
   final double amareloMinimoPorKm;
 
   bool get valido =>
-      verdeMinimoPorKm > amareloMinimoPorKm && amareloMinimoPorKm > 0;
+      verdeMinimoPorKm.isFinite &&
+      amareloMinimoPorKm.isFinite &&
+      verdeMinimoPorKm > amareloMinimoPorKm &&
+      amareloMinimoPorKm > 0;
 
   /// Lê o formato salvo nas preferências ("verde|amarelo").
   /// Ausente ou inválido = padrão, nunca número inventado.
@@ -54,7 +57,13 @@ AvaliacaoSemaforo avaliarCorrida({
   required double custoPorKm,
   LimiaresSemaforo limiares = const LimiaresSemaforo(),
 }) {
-  if (valor == null || km == null || valor <= 0 || km <= 0) {
+  if (valor == null ||
+      km == null ||
+      !valor.isFinite ||
+      !km.isFinite ||
+      !custoPorKm.isFinite ||
+      valor <= 0 ||
+      km <= 0) {
     return const AvaliacaoSemaforo(Semaforo.semDados, null);
   }
   final liquido = valor / km - custoPorKm;

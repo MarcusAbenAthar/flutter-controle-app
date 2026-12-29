@@ -146,6 +146,7 @@ Widget campo(
   bool email = false,
   TipoCampo? tipo,
   ValueChanged<String>? onChanged,
+  bool enabled = true,
 }) {
   final t =
       tipo ??
@@ -157,6 +158,7 @@ Widget campo(
   return Padding(
     padding: const EdgeInsets.only(bottom: 12),
     child: TextField(
+      enabled: enabled,
       controller: c,
       onChanged: onChanged,
       keyboardType: switch (t) {

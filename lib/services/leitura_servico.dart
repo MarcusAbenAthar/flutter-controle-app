@@ -107,7 +107,7 @@ class EstadoLeitor {
     this.servicoConectado = false,
     this.servicoVinculado,
     this.monitoramentoLigado = true,
-    this.depuradorLigado = true,
+    this.depuradorLigado = false,
     this.ultimoEvento,
     this.ultimoEventoApp = '',
     this.contEventos = 0,
@@ -565,7 +565,7 @@ EstadoLeitor estadoLeitorDeMapa(Map<String, dynamic>? m) {
     servicoConectado: m?['servicoConectado'] as bool? ?? ativo,
     servicoVinculado: m?['servicoVinculado'] as bool?,
     monitoramentoLigado: m?['monitoramentoLigado'] as bool? ?? true,
-    depuradorLigado: m?['depuradorLigado'] as bool? ?? true,
+    depuradorLigado: m?['depuradorLigado'] as bool? ?? false,
     ultimoEvento: deMs('ultimoEventoMs'),
     ultimoEventoApp:
         appDoPacote(m?['ultimoEventoPacote'] as String? ?? '') ?? '',
@@ -805,7 +805,7 @@ class ServicoLeituraCorrida {
   }
 
   /// v23: estado completo + sincronização dos padrões nativos
-  /// (monitoramento/depurador nascem ligados) e da notificação
+  /// (monitoramento nasce ligado; depurador, desligado) e da notificação
   /// persistente. Chamar ao abrir o app e ao abrir a Conta.
   Future<EstadoLeitor> estadoLeitor() async {
     try {
@@ -870,19 +870,19 @@ class ServicoLeituraCorrida {
   }
 
   /// v22 depurador de tela temporário: interruptor (padrão
-  /// ligado nesta fase) e quantos dumps estão no arquivo de
+  /// desligado, opt-in — auditoria v84) e quantos dumps estão no arquivo de
   /// log local.
   Future<({bool ligado, int quantidade, String erroLeitura})>
   diagnosticoDetalhadoStatus() async {
     try {
       final r = await _channel.invokeMapMethod<String, dynamic>('diagStatus');
       return (
-        ligado: r?['ligado'] as bool? ?? true,
+        ligado: r?['ligado'] as bool? ?? false,
         quantidade: (r?['quantidade'] as num?)?.toInt() ?? 0,
         erroLeitura: r?['erroLeitura'] as String? ?? '',
       );
     } catch (e) {
-      return (ligado: true, quantidade: 0, erroLeitura: '$e');
+      return (ligado: false, quantidade: 0, erroLeitura: '$e');
     }
   }
 

@@ -57,7 +57,8 @@ public final class SemaforoBolinha {
                     : liquidoKm >= limiares[1]
                             ? BolinhaService.SINAL_AMARELO
                             : BolinhaService.SINAL_VERMELHO;
-            long agora = System.currentTimeMillis();
+            // Relógio monotônico: não sofre ajustes de hora do sistema e é controlável no Robolectric.
+            long agora = android.os.SystemClock.elapsedRealtime();
             synchronized (SemaforoBolinha.class) {
                 if (sinal.equals(ultimoSinal)
                         && agora - ultimoEmMs < 2000) {

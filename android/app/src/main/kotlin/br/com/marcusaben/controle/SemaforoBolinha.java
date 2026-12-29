@@ -151,7 +151,9 @@ public final class SemaforoBolinha {
                 titulo = "🔴 Corrida ruim";
                 break;
         }
-        Intent abrir = new Intent(ctx, MainActivity.class);
+        Intent abrir = ctx.getPackageManager()
+                .getLaunchIntentForPackage(ctx.getPackageName());
+        if (abrir == null) return;
         abrir.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT
                 | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M

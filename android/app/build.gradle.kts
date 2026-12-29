@@ -69,6 +69,7 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension>("android") 
     buildFeatures {
         buildConfig = true
     }
+        sourceSets { getByName("main") { java.srcDirs("src/main/java", "src/main/kotlin") } }
 
     signingConfigs {
         if (hasReleaseSigning) {

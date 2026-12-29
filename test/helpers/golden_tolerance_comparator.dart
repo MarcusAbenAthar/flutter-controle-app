@@ -1,4 +1,7 @@
+import 'dart:io';
 import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
 import 'dart:ui' as ui;
 
 /// Região que exige igualdade RGBA exata (por exemplo, valores financeiros).
@@ -155,5 +158,42 @@ Future<ui.Image> _decode(Uint8List bytes) async {
     return (await codec.getNextFrame()).image;
   } finally {
     codec.dispose();
+  }
+}
+
+
+/// Adaptador opt-in para usar a política tolerante em um teste Golden.
+/// O comparador padrão do Flutter permanece inalterado fora do escopo em que
+/// este adaptador é atribuído a [goldenFileComparator].
+class GoldenToleranceLocalFileComparator extends LocalFileComparator {
+  GoldenToleranceLocalFileComparator(
+    super.testFile, {
+    this.protectedRegions = const [],
+    this.maxChannelDelta = 8,
+    this.maxChangedPixelRatio = 0.01,
+  });
+
+  final List<GoldenProtectedRegion> protectedRegions;
+  final int maxChannelDelta;
+  final double maxChangedPixelRatio;
+
+  @override
+  Future<bool> compare(Uint8List imageBytes, Uri golden) async {
+    final expectedFile = File.fromUri(getTestUri(golden));
+    if (!await expectedFile.exists()) {
+      return super.compare(imageBytes, golden);
+    }
+    final result = await compareGoldenPngBytes(
+      imageBytes,
+      await expectedFile.readAsBytes(),
+      maxChannelDelta: maxChannelDelta,
+      maxChangedPixelRatio: maxChangedPixelRatio,
+      protectedRegions: protectedRegions,
+    );
+    if (!result.matches) {
+      // O retorno false preserva o mecanismo de falha do matcher Flutter.
+      return false;
+    }
+    return true;
   }
 }

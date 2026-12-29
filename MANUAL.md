@@ -2961,3 +2961,13 @@ instalar APK na mão a cada versão):
 - ORDEM do Marcus em 24/12 15h31: construir e testar local,
   mas nada sobe/publica até ele dar o retorno do teste da v40
   e liberar. v41 fica pronta-e-segurada, sem publicação.
+
+#### Comparador Golden tolerante — calibração controlada (28/12/2026)
+
+- Implementado em `test/helpers/golden_comparator_tolerante.dart`, separado do comparador estrito padrão do Flutter. A troca é local ao teste e restaurada em `finally`; não altera o comparador global para a suíte inteira.
+- Política experimental inicial: delta RGB máximo de 8 níveis por canal e, separadamente, no máximo 1% dos pixels acima desse delta. Mudança de dimensões reprova sempre.
+- Regiões críticas podem ser declaradas por retângulos em coordenadas da imagem final. Dentro delas a comparação é exata em RGBA: nenhuma tolerância de intensidade ou extensão. Retângulo inválido é erro, não é ignorado.
+- A calibração sintética cobre: variação RGB dentro do limite; divergência que excede 1% da imagem; desaparecimento de conteúdo em região crítica (representação sintética de valor financeiro); e mudança de dimensões.
+- Integração real inicial limitada aos previews de onboarding da v14, que não exibem valores financeiros. Os previews de Conta, Lançamentos, Relatórios, Dirigindo e demais telas com números permanecem no comparador estrito. Não se aplicou tolerância a telas financeiras sem antes inspecionar as imagens de referência e definir regiões críticas reais; coordenadas presumidas seriam uma falsa garantia.
+- Os limites 8/255 e 1% são parâmetros experimentais, não uma afirmação de equivalência visual universal. Só ampliar a adoção após executar a calibração e revisar comparações reais. Não regenerar Goldens como forma de contornar divergências.
+- Testes adicionados em `test/golden_comparator_tolerante_test.dart`; ainda precisam ser executados no ambiente Flutter do projeto/CI antes de considerar a implementação validada.

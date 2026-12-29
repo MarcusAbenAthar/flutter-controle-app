@@ -175,6 +175,9 @@ BackupDados analisarBackup(String texto) {
 }
 
 BackupDados _analisarBackupInterno(String texto) {
+  if (texto.length > _maxTextoBackup) {
+    throw const BackupInvalidoException('Backup danificado: arquivo excede 10 MB.');
+  }
   Object? bruto;
   try {
     bruto = jsonDecode(texto);
@@ -187,6 +190,7 @@ BackupDados _analisarBackupInterno(String texto) {
         'Este arquivo não é um backup válido do Controle Diário.');
   }
   final mapa = bruto;
+  _validarEstruturaBackup(mapa);
   if (mapa['aplicativo'] != aplicativoBackup) {
     throw const BackupInvalidoException(
         'Este arquivo não é um backup do Controle Diário.');
@@ -245,12 +249,14 @@ BackupDados _analisarBackupInterno(String texto) {
       'Backup danificado: as configurações do motorista estão inválidas.',
     );
   }
+  final exportadoEmTexto = mapa['exportadoEm'];
+  if (exportadoEmTexto is! String || DateTime.tryParse(exportadoEmTexto) == null) {
+    throw const BackupInvalidoException('Backup danificado: data de exportação inválida.');
+  }
   final configJson = configBruta;
   final motoristaJson = configJson['motorista'] as Map<String, dynamic>;
   return BackupDados(
-    exportadoEm:
-        DateTime.tryParse(mapa['exportadoEm'] as String? ?? '') ??
-            DateTime.now(),
+    exportadoEm: DateTime.parse(exportadoEmTexto),
     lancamentos: lancamentos,
     corridas: corridas,
     fechamentos: fechamentos,

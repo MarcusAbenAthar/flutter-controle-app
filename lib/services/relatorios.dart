@@ -341,7 +341,7 @@ class ComparativoSemanal {
 
   /// Variação % de [atual] sobre [anterior]; null sem base anterior.
   static double? variacao(double atual, double anterior) =>
-      anterior == 0 ? null : (atual - anterior) / anterior.abs() * 100;
+      anterior > 0 ? (atual - anterior) / anterior * 100 : null;
 
   double? get variacaoLiquido => variacao(atual.liquido, anterior.liquido);
   double? get variacaoKm => variacao(atual.km, anterior.km);

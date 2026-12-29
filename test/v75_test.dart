@@ -298,6 +298,8 @@ void main() {
       expect(comp.kpisAnterior.liquido, -100);
       expect(comp.diferencaLiquido, 50);
       expect(comp.variacaoPct, isNull);
+      expect(ComparativoSemanal.variacao(50, -100), isNull);
+      expect(ComparativoSemanal.variacao(150, 100), 50);
       expect(comp.texto(brl), contains('a mais'));
       expect(comp.texto(brl), isNot(contains('% a menos')));
     });

@@ -142,6 +142,35 @@ void main() {
         isTrue,
         reason: 'A seção de leitura precisa estar expandida no Golden.',
       );
+
+      // O preview v14 representa o conteúdo de privacidade dentro da
+      // seção Leitura. Essa subseção também é recolhida por padrão.
+      final privacidade = find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            widget.properties.button == true &&
+            (widget.properties.label ?? '').startsWith(
+              'Como funciona e privacidade',
+            ),
+      );
+      await tester.scrollUntilVisible(
+        privacidade,
+        180,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(privacidade, findsOneWidget);
+      expect(
+        tester.widget<Semantics>(privacidade).properties.expanded,
+        isNot(true),
+      );
+      await tester.tap(privacidade);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(
+        tester.widget<Semantics>(privacidade).properties.expanded,
+        isTrue,
+        reason: 'A subseção de privacidade precisa estar expandida no Golden.',
+      );
     }
     if (goldenComparavel('../previews-v14/$nome.png')) {
       await expectLater(

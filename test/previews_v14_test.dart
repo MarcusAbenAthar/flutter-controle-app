@@ -135,6 +135,8 @@ void main() {
         tester.widget<Semantics>(leitura).properties.expanded,
         isNot(true),
       );
+      await tester.ensureVisible(leitura);
+      await tester.pump(const Duration(milliseconds: 400));
       await tester.tap(leitura);
       await tester.pump(const Duration(milliseconds: 400));
       expect(
@@ -164,6 +166,8 @@ void main() {
         tester.widget<Semantics>(privacidade).properties.expanded,
         isNot(true),
       );
+      await tester.ensureVisible(privacidade);
+      await tester.pump(const Duration(milliseconds: 400));
       await tester.tap(privacidade);
       await tester.pump(const Duration(milliseconds: 400));
       expect(

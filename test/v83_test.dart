@@ -23,7 +23,7 @@ void main() {
       expect(g.titulo, contains('desligada'));
       expect(g.proximoPasso, contains('anota suas corridas'));
       // Passo a passo curto com o nome exato da lista Android.
-      expect(g.passos.length, lessThanOrEqualTo(4));
+      expect(g.passos.length, lessThanOrEqualTo(5)); // +passo config. restrita G53
       expect(g.passos.join(' '), contains(nomeServicoAcessibilidade));
       expect(g.passos.join(' '), contains('Permitir'));
     });

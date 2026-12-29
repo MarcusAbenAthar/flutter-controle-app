@@ -143,7 +143,7 @@ void main() {
         backupValido(
           configuracoes: {
             'motorista': <String, dynamic>{},
-            'temaModo': 'x' * 4097,
+            'temaModo': List<String>.filled(4097, 'x').join(),
           },
         ),
       );

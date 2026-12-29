@@ -179,7 +179,7 @@ class GoldenToleranceLocalFileComparator extends LocalFileComparator {
 
   @override
   Future<bool> compare(Uint8List imageBytes, Uri golden) async {
-    final expectedFile = File.fromUri(getTestUri(golden));
+    final expectedFile = File.fromUri(getTestUri(golden, null));
     if (!await expectedFile.exists()) {
       return super.compare(imageBytes, golden);
     }

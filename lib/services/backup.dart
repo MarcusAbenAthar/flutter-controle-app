@@ -133,9 +133,36 @@ bool _dataValida(String s) {
       data.day == dia;
 }
 
+/// Limites defensivos para impedir backups excessivos ou numericamente inválidos.
+const int _maxRegistrosBackup = 100000;
+const int _maxTextoBackup = 10 * 1024 * 1024;
+
+void _validarEstruturaBackup(Object? valor, [String caminho = 'raiz']) {
+  if (valor is num) {
+    if (!valor.isFinite || valor.abs() > 1e12) {
+      throw BackupInvalidoException('Backup danificado: número inválido em $caminho.');
+    }
+  } else if (valor is String) {
+    if (valor.length > 4096) {
+      throw BackupInvalidoException('Backup danificado: campo de texto excede o limite em $caminho.');
+    }
+  } else if (valor is Map) {
+    for (final entrada in valor.entries) {
+      _validarEstruturaBackup(entrada.value, '$caminho.${entrada.key}');
+    }
+  } else if (valor is List) {
+    if (valor.length > _maxRegistrosBackup) {
+      throw BackupInvalidoException('Backup danificado: lista excede o limite em $caminho.');
+    }
+    for (var i = 0; i < valor.length; i++) {
+      _validarEstruturaBackup(valor[i], '$caminho[$i]');
+    }
+  }
+}
+
 /// Valida e interpreta o arquivo. Lança [BackupInvalidoException]
 /// com mensagem simples em pt-BR quando não é um backup válido.
-BackupDados analisarBackup(String texto) {
+BackupDados analisarBackup(String texto) {\n  try {\n    return _analisarBackupInterno(texto);\n  } on BackupInvalidoException {\n    rethrow;\n  } catch (_) {\n    throw const BackupInvalidoException(\n      'Backup danificado: há um campo com tipo ou formato inválido. Nenhum dado foi importado.',\n    );\n  }\n}\n\nBackupDados _analisarBackupInterno(String texto) {
   Object? bruto;
   try {
     bruto = jsonDecode(texto);

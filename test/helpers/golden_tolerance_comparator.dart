@@ -197,6 +197,14 @@ class GoldenToleranceLocalFileComparator extends LocalFileComparator {
       protectedRegions: protectedRegions,
     );
     if (!result.matches) {
+      // Preserva a imagem atual para auditoria visual do Golden que falhou.
+      final failuresDir = Directory('test/failures');
+      if (!await failuresDir.exists()) {
+        await failuresDir.create(recursive: true);
+      }
+      final nomeGolden = golden.pathSegments.last.replaceFirst('.png', '');
+      await File('${failuresDir.path}/${nomeGolden}_actual.png')
+          .writeAsBytes(imageBytes, flush: true);
       // Diagnóstico explícito no log do CI; não altera limites nem Goldens.
       // ignore: avoid_print
       print(

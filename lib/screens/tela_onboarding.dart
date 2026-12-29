@@ -299,10 +299,18 @@ class _TelaOnboardingState extends State<TelaOnboarding> {
               precoComb,
               hint: 'Exemplo',
             ),
-            campo(
-              'Meta por dia — só referência, pode pular (opcional) R\$',
-              meta,
-              hint: 'Exemplo',
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(bottom: 8),
+              title: const Text('Definir meta diária (opcional)'),
+              subtitle: const Text('Você pode configurar isso depois.'),
+              children: [
+                campo(
+                  'Meta por dia — só referência (opcional)',
+                  meta,
+                  hint: 'Exemplo',
+                ),
+              ],
             ),
             const SizedBox(height: 16),
             FilledButton(

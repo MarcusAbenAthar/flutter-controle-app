@@ -171,8 +171,11 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('não é o gasto do dia'), findsOneWidget);
+      expect(find.text('Definir meta diária (opcional)'), findsOneWidget);
+      expect(find.textContaining('Meta por dia'), findsNothing);
+      await tester.tap(find.text('Definir meta diária (opcional)'));
+      await tester.pumpAndSettle();
       expect(find.textContaining('Meta por dia'), findsOneWidget);
-      expect(find.textContaining('só referência, pode pular'), findsOneWidget);
       expect(find.textContaining('Quanto custa o seu km?'), findsOneWidget);
       expect(find.textContaining('quanto cada km custa'), findsOneWidget);
       expect(find.text('Como você paga o carro?'), findsOneWidget);

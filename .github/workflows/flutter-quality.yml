@@ -169,7 +169,17 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add previews-v13 previews-v14 previews-v15 previews-v16 previews-v17
+          git add \
+            previews-v13/conta-claro.png previews-v13/conta-escuro.png \
+            previews-v13/dirigindo-claro.png previews-v13/dirigindo-escuro.png \
+            previews-v13/orcamento-claro.png previews-v13/orcamento-escuro.png \
+            previews-v14/onboarding-claro.png previews-v14/onboarding-escuro.png \
+            previews-v15/lancamentos-claro.png previews-v15/lancamentos-escuro.png \
+            previews-v15/relatorios-claro.png previews-v15/relatorios-escuro.png \
+            previews-v16/lancamentos-claro.png previews-v16/lancamentos-escuro.png \
+            previews-v16/relatorios-claro.png previews-v16/relatorios-escuro.png \
+            previews-v17/dirigindo-claro.png previews-v17/dirigindo-escuro.png \
+            previews-v17/lancamentos-claro.png previews-v17/lancamentos-escuro.png
           if git diff --cached --quiet; then
             echo "Nenhum baseline mudou."
           else

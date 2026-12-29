@@ -306,7 +306,12 @@ class _TelaOnboardingState extends State<TelaOnboarding> {
               subtitle: const Text('Você pode configurar isso depois.'),
               children: [
                 campo(
-                  'Meta por dia — só referência R\
+                  'Meta por dia — só referência (opcional)',
+                  meta,
+                  hint: 'Exemplo',
+                ),
+              ],
+            ),
             const SizedBox(height: 16),
             FilledButton(
               onPressed: salvando ? null : () => _concluir(salvar: true),

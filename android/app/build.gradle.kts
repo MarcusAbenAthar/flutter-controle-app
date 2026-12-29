@@ -38,12 +38,11 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension>("android") 
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
-    // O projeto mantém os arquivos nativos Java no diretório
-    // src/main/kotlin; incluí-lo explicitamente no source set Java
-    // garante que app e testes compilem as classes nativas reais.
+    // Compila a implementação sob teste sem puxar serviços de app
+    // que dependem de plugins Flutter/Firebase externos ao teste JVM.
     sourceSets {
         getByName("main") {
-            java.srcDir("src/main/kotlin")
+            java.srcFile("src/main/kotlin/br/com/marcusaben/controle/SemaforoBolinha.java")
         }
     }
 

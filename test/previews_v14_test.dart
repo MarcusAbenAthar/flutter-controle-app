@@ -150,6 +150,14 @@ void main() {
       final comparadorOriginal = goldenFileComparator;
       goldenFileComparator = GoldenToleranceLocalFileComparator(
         Uri.base.resolve('test/previews_v14_test.dart'),
+        // A faixa inferior contém os valores/indicadores apresentados
+        // pelo painel de dados da Conta. Ela é RGBA-exata; a tolerância
+        // não pode mascarar alteração nesses dados.
+        protectedRegions: const [
+          GoldenProtectedRegion(
+            Rect.fromLTWH(20, 470, 353, 172),
+          ),
+        ],
       );
       try {
         await foto(

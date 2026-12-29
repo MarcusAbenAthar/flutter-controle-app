@@ -9,7 +9,9 @@
 /// máscara, gravado SOMENTE em arquivo de log local no aparelho
 /// (depurador_tela.log): nunca em banco, nunca sincronizado,
 /// nunca em backup. Temporário por desenho: interruptor na
-/// Conta, retenção de 144h (v71: 3x sobre 48h), limite de snapshots/tamanho com
+/// Conta só para nível 3 (podeVerDebug; o texto da Conta não
+/// promete desligar para quem não o vê), retenção de 144h e
+/// máx. de 900 snapshots no arquivo nativo, limite de tamanho com
 /// rotação, apagar manual. Compartilhar é ação manual dele e o
 /// arquivo vai como está.
 ///

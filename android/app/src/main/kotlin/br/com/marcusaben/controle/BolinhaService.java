@@ -31,7 +31,7 @@ import android.widget.TextView;
  * declarada, não escondida.
  *
  * O sinal do semáforo (quando ligado) pinta a bolinha por
- * ~20 s e volta ao neutro sozinho. Cor + símbolo (✓ / ! / ✕),
+ * ~8 s e volta ao neutro sozinho. Cor + símbolo (✓ / ! / ✕),
  * nunca cor sozinha.
  */
 public class BolinhaService extends Service {
@@ -42,7 +42,7 @@ public class BolinhaService extends Service {
     static final String SINAL_VERMELHO = "vermelho";
 
     private static final String PREFS = "controle";
-    private static final long SINAL_VISIVEL_MS = 20_000;
+    private static final long SINAL_VISIVEL_MS = 8_000;
 
     private WindowManager janela;
     private TextView bolinha;

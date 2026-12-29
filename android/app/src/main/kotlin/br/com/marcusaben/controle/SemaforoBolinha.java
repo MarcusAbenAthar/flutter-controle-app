@@ -121,7 +121,7 @@ public final class SemaforoBolinha {
         return new double[]{verde, amarelo};
     }
 
-    /** Só o sinal, silencioso, some sozinho em 20 s. */
+    /** Só o sinal, silencioso, some sozinho em 8 s. */
     private static void notificar(Context ctx, String sinal) {
         NotificationManager nm = (NotificationManager)
                 ctx.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -166,7 +166,7 @@ public final class SemaforoBolinha {
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(true);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            b.setTimeoutAfter(20_000);
+            b.setTimeoutAfter(8_000);
         }
         try {
             nm.notify(ID_NOTIFICACAO, b.build());

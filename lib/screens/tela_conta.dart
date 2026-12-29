@@ -341,7 +341,7 @@ String textoMonitoramentoMotorista({
     return '⚠ Falta um passo: o monitoramento está ligado, mas '
         'a leitura está desligada no Android. Ative em '
         'Configurações > Acessibilidade > Apps instalados > '
-        'Controle Diário.';
+        '$nomeServicoAcessibilidade.';
   }
   if (!conectado) {
     return '⚠ Leitura habilitada, mas sem sinal agora: desligue '
@@ -361,6 +361,93 @@ String textoMonitoramentoMotorista({
       'Uber/99 é anotada sozinha. A notificação na gaveta é só '
       'um aviso — o estado de verdade é este aqui.';
 }
+
+/// v84 (auditoria, Imediato): texto do depurador alinhado ao
+/// código nativo (máx. 900 telas, retenção de 144h) e sem
+/// promessa falsa. O interruptor do depurador só aparece para
+/// nível 3 (podeVerDebug); para quem não o vê, o texto não
+/// manda desligar na Conta — diz a verdade: com o
+/// monitoramento desligado, nenhum dump novo é registrado.
+String textoDepuradorPrivacidade({required bool interruptorVisivel}) {
+  final base =
+      'Depurador de tela: para o app aprender as telas reais '
+      'sem você precisar printar, ele grava o dump completo da '
+      'tela da Uber/99 — hierarquia, posição e textos como '
+      'estão, sem máscara — só num arquivo de log neste '
+      'aparelho: nunca em banco, nunca na nuvem, nunca no '
+      'backup. Guarda no máximo 900 telas e apaga sozinho '
+      'depois de 144 horas (6 dias). Compartilhar esse log '
+      'manda o dump como está, inclusive nome/endereço que '
+      'estiverem na tela.';
+  if (interruptorVisivel) {
+    return '$base Você pode desligar e apagar o log na '
+        'subseção "Depurador de tela", logo abaixo.';
+  }
+  return '$base Com o monitoramento desligado (interruptor '
+      'no cabeçalho desta seção), nenhum dump novo é '
+      'registrado.';
+}
+
+/// v84 (auditoria, Imediato): a Conta diz onde o sinal do
+/// semáforo aparece, que ele só avalia oferta exclusiva e
+/// quanto tempo fica. Sem config salva, nunca chama o custo
+/// de exemplo de "seu custo".
+String textoSemaforoConta({
+  required bool bolinhaLigada,
+  required bool bolinhaPermitida,
+  required bool temConfigSalva,
+}) {
+  final custo = temConfigSalva
+      ? 'calculado com o seu custo por km'
+      : 'calculado com o custo do seu carro, depois que '
+            'você configurar';
+  final agora = bolinhaLigada && bolinhaPermitida
+      ? 'Agora o sinal aparece na bolinha.'
+      : 'Agora o sinal aparece na gaveta de notificações.';
+  return 'Quando chega uma oferta exclusiva pra você, mostra '
+      'só o sinal por 8 segundos: 🟢 boa, 🟡 pensa bem, '
+      '🔴 ruim — $custo. Com a bolinha ligada e liberada, o '
+      'sinal pinta a bolinha na tela, por cima da Uber/99. '
+      'Sem a bolinha, o sinal vai numa notificação '
+      'silenciosa na gaveta. $agora Só avalia oferta '
+      'exclusiva: Radar, lista de corridas e corrida '
+      'agendada não recebem sinal. Ao ligar, o app avisa o '
+      'risco de bloqueio da conta.';
+}
+
+/// v84 (auditoria, Imediato): semáforo ligado sem leitura não
+/// pode falhar em silêncio — a Conta avisa o que falta.
+/// Null = nada a avisar.
+String? avisoSemaforoSemLeitura({
+  required bool semaforoLigado,
+  required bool monitoramentoLigado,
+  required bool leituraAtiva,
+}) {
+  if (!semaforoLigado) return null;
+  if (!monitoramentoLigado) {
+    return '⚠ Semáforo ligado, mas sem sinal agora: o '
+        'monitoramento está desligado aqui no app. Religue o '
+        'monitoramento na seção "Leitura automática" pra o '
+        'sinal voltar.';
+  }
+  if (!leituraAtiva) {
+    return '⚠ Semáforo ligado, mas sem sinal agora: a '
+        'leitura está desligada no Android. Ative em '
+        'Configurações > Acessibilidade > Apps instalados > '
+        '$nomeServicoAcessibilidade pra o sinal voltar.';
+  }
+  return null;
+}
+
+/// v84 (auditoria, Imediato): custo sem config salva é
+/// exemplo rotulado, nunca "seu custo".
+String rotuloCustoSemaforo({
+  required bool temConfigSalva,
+  required String custoFormatado,
+}) => temConfigSalva
+    ? 'seu custo de $custoFormatado/km'
+    : 'custo de exemplo de $custoFormatado/km '
+          '(exemplo — não é o custo do seu carro)';
 
 String resumoAparenciaCabecalho(ThemeMode modo, PaletaTema paleta) {
   final m = switch (modo) {
@@ -687,8 +774,11 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
     await Preferencias().salvarSemaforoCorrida(true);
     if (!mounted) return;
     setState(() => _semaforoLigado = true);
-    _avisar('Semáforo ligado: o sinal aparece na bolinha '
-        '(se ligada) ou numa notificação silenciosa.');
+    _avisar(
+      'Semáforo ligado: sinal de 8 segundos na bolinha '
+      '(se ligada e liberada) ou em notificação silenciosa '
+      'na gaveta. Só oferta exclusiva.',
+    );
   }
 
   Future<void> _salvarLimiares() async {
@@ -2175,7 +2265,7 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
                   resumo: 'O que é lido, o que nunca entra e avisos',
                   icone: Icons.privacy_tip_outlined,
                   filhos: [
-                    const Text(
+                    Text(
                       'Não force a parada do app: isso derruba o serviço '
                       'de leitura e o Android não religa sozinho — '
                       'religue o serviço na acessibilidade se o sinal '
@@ -2194,17 +2284,7 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
                       'que fica guardado e para o que sai do app.\n'
                       'Os registros de corrida ficam neste aparelho '
                       'e na sua conta sincronizada.\n'
-                      'Depurador de tela (temporário, abaixo): para o '
-                      'app aprender as telas reais sem você precisar '
-                      'printar, ele grava o dump completo da tela da '
-                      'Uber/99 — hierarquia, posição e textos como '
-                      'estão, sem máscara — só num arquivo de log neste '
-                      'aparelho: nunca em banco, nunca na nuvem, nunca '
-                      'no backup. Apaga sozinho depois de 48 horas (ou '
-                      'quando você mandar) e será desligado quando o '
-                      'leitor estiver resolvido. Compartilhar esse log '
-                      'manda o dump como está, inclusive nome/endereço '
-                      'que estiverem na tela.\n'
+                      '${textoDepuradorPrivacidade(interruptorVisivel: podeVerDebug(_nivel))}\n'
                       'O valor da corrida vem do card da oferta, '
                       'confirmado no aceite. Se o card não for '
                       'capturado, fica marcada "valor do card não '
@@ -2280,8 +2360,8 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
                             ? 'Ligado: o app desenha as telas da Uber/99 '
                                   'no log local pra aprender os textos '
                                   'reais. $_diagQuantidade tela(s) '
-                                  'guardada(s) neste aparelho (máx. 100, '
-                                  'apaga em 48h).'
+                                  'guardada(s) neste aparelho (máx. 900, '
+                                  'apaga em 144h — 6 dias).'
                             : 'Desligado: nenhum dump novo é registrado.',
                       ),
                       value: _diagLigado,
@@ -2446,29 +2526,49 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Semáforo de corrida'),
-                  subtitle: const Text(
-                    'Quando chega uma corrida, mostra só o sinal: '
-                    '🟢 boa, 🟡 pensa bem, 🔴 ruim — calculado '
-                    'com o seu custo por km. Ao ligar, o app '
-                    'avisa o risco de bloqueio da conta.',
+                  subtitle: Text(
+                    textoSemaforoConta(
+                      bolinhaLigada: _bolinhaLigada,
+                      bolinhaPermitida: _bolinhaPermitida,
+                      temConfigSalva: _temConfigSalva,
+                    ),
                   ),
                   value: _semaforoLigado,
                   onChanged: _alternarSemaforo,
                 ),
+                if (avisoSemaforoSemLeitura(
+                      semaforoLigado: _semaforoLigado,
+                      monitoramentoLigado: _monitoramentoLigado,
+                      leituraAtiva: _leituraAtiva,
+                    ) !=
+                    null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    avisoSemaforoSemLeitura(
+                      semaforoLigado: _semaforoLigado,
+                      monitoramentoLigado: _monitoramentoLigado,
+                      leituraAtiva: _leituraAtiva,
+                    )!,
+                    style: tema.textTheme.bodyMedium?.copyWith(
+                      color: tema.colorScheme.error,
+                    ),
+                  ),
+                ],
                 if (!_temConfigSalva) ...[
                   const SizedBox(height: 8),
                   Text(
                     '⚠ Você ainda não configurou o custo do seu '
                     'carro. Sem ele, o semáforo não mostra sinal. '
                     'Configure na tela inicial e volte aqui.',
-                    style: tema.textTheme.bodyMedium
-                        ?.copyWith(color: tema.colorScheme.error),
+                    style: tema.textTheme.bodyMedium?.copyWith(
+                      color: tema.colorScheme.error,
+                    ),
                   ),
                 ],
                 const SizedBox(height: 8),
                 Text(
                   'Quanto precisa sobrar por km, já descontado '
-                  'o seu custo de ${brl(_custoTotalKm)}/km:',
+                  'o ${rotuloCustoSemaforo(temConfigSalva: _temConfigSalva, custoFormatado: brl(_custoTotalKm))}:',
                   style: tema.textTheme.bodyMedium,
                 ),
                 const SizedBox(height: 8),
@@ -2485,7 +2585,7 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
                 Text(
                   'Abaixo do amarelo é 🔴 vermelho. Exemplo: '
                   'corrida de R\$ 30 em 10 km paga R\$ 3,00/km; '
-                  'tirando seu custo de ${brl(_custoTotalKm)}/km, '
+                  'tirando o ${rotuloCustoSemaforo(temConfigSalva: _temConfigSalva, custoFormatado: brl(_custoTotalKm))}, '
                   'sobra ${brl(3 - _custoTotalKm)}/km.',
                   style: tema.textTheme.bodySmall,
                 ),

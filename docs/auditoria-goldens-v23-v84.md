@@ -46,3 +46,7 @@ A branch contém uma etapa restrita que executa `--update-goldens` apenas nos te
 ## v23 — padrão do leitor
 
 `EstadoLeitor.monitoramentoLigado` e `estadoLeitorDeMapa(...)` mantêm `true` como padrão para campo ausente/mapa legado. `depuradorLigado` mantém `false`, por privacidade. O teste anterior exigia `depuradorLigado == true`; foi corrigido para `false`, sem mudar comportamento de produção.
+
+## Comparação adicional no artifact do run #66 (não é falha Golden)
+
+O artifact do run #66 também contém `conta-leitura-backup-claro` e `conta-leitura-backup-escuro`. A comparação acusa, respectivamente, 73,75% (246.929 pixels) e 71,99% (241.053 pixels) de diferença. A inspeção mostra mudança estrutural real: o baseline antigo praticamente não contém os cartões/seções que aparecem na renderização atual. Não é antialiasing. Esses dois arquivos **não** fazem parte das 20 falhas reportadas, e foram deliberadamente excluídos da atualização automática. A etapa de commit usa uma lista explícita dos 20 caminhos falhos; não adiciona o diretório inteiro.

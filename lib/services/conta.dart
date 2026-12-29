@@ -81,6 +81,11 @@ class EstadoConta {
           '${comGoogle ? ' (com Google)' : ''}. Dados sincronizando.';
     }
     if (logado && anonimo) {
+      if (sincronizacaoBloqueada) {
+        return 'Sessão anônima sem sincronização: os dados locais estão '
+            'vinculados a outra conta ou ainda não têm proprietário '
+            'comprovado. Entre na conta proprietária para sincronizar.';
+      }
       return 'Sem conta (anônimo). Crie uma conta para não perder os '
           'dados ao trocar de celular.';
     }

@@ -107,5 +107,40 @@ void main() {
         throwsA(isA<BackupInvalidoException>()),
       );
     });
+
+    test('cast inválido vira erro de backup legível', () {
+      final json = jsonEncode({
+        'aplicativo': aplicativoBackup,
+        'versaoBackup': versaoBackup,
+        'lancamentos': [
+          {'data': 20261227, 'bruto': 100},
+        ],
+        'corridas': [],
+        'fechamentos': [],
+        'configuracoes': {'motorista': {}},
+      });
+      expect(
+        () => analisarBackup(json),
+        throwsA(
+          isA<BackupInvalidoException>().having(
+            (e) => e.mensagem,
+            'mensagem',
+            contains('tipo ou formato inválido'),
+          ),
+        ),
+      );
+    });
+
+    test('número fora de escala é rejeitado antes da importação', () {
+      final json = '''
+        {"aplicativo":"$aplicativoBackup","versaoBackup":$versaoBackup,
+         "lancamentos":[],"corridas":[],"fechamentos":[],
+         "configuracoes":{"motorista":{},"metaDia":1e999}}
+      ''';
+      expect(
+        () => analisarBackup(json),
+        throwsA(isA<BackupInvalidoException>()),
+      );
+    });
   });
 }

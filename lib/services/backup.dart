@@ -133,9 +133,43 @@ bool _dataValida(String s) {
       data.day == dia;
 }
 
+/// Valida números recursivamente antes dos factories tipados.
+void _validarNumeros(Object? valor, [String caminho = 'raiz']) {
+  if (valor is num) {
+    if (!valor.isFinite || valor.abs() > 1e15) {
+      throw BackupInvalidoException(
+        'Backup danificado: número inválido em $caminho.',
+      );
+    }
+    return;
+  }
+  if (valor is Map) {
+    for (final entrada in valor.entries) {
+      _validarNumeros(entrada.value, '$caminho.${entrada.key}');
+    }
+  } else if (valor is List) {
+    for (var i = 0; i < valor.length; i++) {
+      _validarNumeros(valor[i], '$caminho[$i]');
+    }
+  }
+}
+
 /// Valida e interpreta o arquivo. Lança [BackupInvalidoException]
 /// com mensagem simples em pt-BR quando não é um backup válido.
 BackupDados analisarBackup(String texto) {
+  try {
+    return _analisarBackupValidado(texto);
+  } on BackupInvalidoException {
+    rethrow;
+  } catch (_) {
+    throw const BackupInvalidoException(
+      'Backup danificado: há um campo com tipo ou formato inválido. '
+      'Nenhum dado foi importado.',
+    );
+  }
+}
+
+BackupDados _analisarBackupValidado(String texto) {
   Object? bruto;
   try {
     bruto = jsonDecode(texto);
@@ -148,6 +182,7 @@ BackupDados analisarBackup(String texto) {
         'Este arquivo não é um backup válido do Controle Diário.');
   }
   final mapa = bruto;
+  _validarNumeros(mapa);
   if (mapa['aplicativo'] != aplicativoBackup) {
     throw const BackupInvalidoException(
         'Este arquivo não é um backup do Controle Diário.');
@@ -208,10 +243,11 @@ BackupDados analisarBackup(String texto) {
   }
   final configJson = configBruta;
   final motoristaJson = configJson['motorista'] as Map<String, dynamic>;
-  return BackupDados(
-    exportadoEm:
-        DateTime.tryParse(mapa['exportadoEm'] as String? ?? '') ??
-            DateTime.now(),
+  try {
+    return BackupDados(
+      exportadoEm:
+          DateTime.tryParse(mapa['exportadoEm'] as String? ?? '') ??
+              DateTime.now(),
     lancamentos: lancamentos,
     corridas: corridas,
     fechamentos: fechamentos,
@@ -220,8 +256,16 @@ BackupDados analisarBackup(String texto) {
     config: ConfigMotorista.fromJson(motoristaJson),
     metaDia: (configJson['metaDia'] as num?)?.toDouble() ?? 600,
     temaModo: configJson['temaModo'] as String? ?? 'sistema',
-    graficoTipo: configJson['graficoTipo'] as String? ?? 'barras',
-  );
+      graficoTipo: configJson['graficoTipo'] as String? ?? 'barras',
+    );
+  } on BackupInvalidoException {
+    rethrow;
+  } catch (_) {
+    throw const BackupInvalidoException(
+      'Backup danificado: há um campo com tipo ou formato inválido. '
+      'Nenhum dado foi importado.',
+    );
+  }
 }
 
 /// Permite retomar uma importação interrompida: se o dia já existe

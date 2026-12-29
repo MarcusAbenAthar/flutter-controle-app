@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:controle_app/services/politica_migracao_contas.dart';
+import 'package:controle/services/politica_migracao_contas.dart';
 
 void main() {
   group('migração de dados locais entre contas', () {

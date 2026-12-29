@@ -57,7 +57,8 @@ public final class SemaforoBolinha {
                     : liquidoKm >= limiares[1]
                             ? BolinhaService.SINAL_AMARELO
                             : BolinhaService.SINAL_VERMELHO;
-            long agora = System.currentTimeMillis();
+            // Relógio monotônico: não sofre ajustes de hora do sistema e é controlável no Robolectric.
+            long agora = android.os.SystemClock.elapsedRealtime();
             synchronized (SemaforoBolinha.class) {
                 if (sinal.equals(ultimoSinal)
                         && agora - ultimoEmMs < 2000) {
@@ -151,7 +152,9 @@ public final class SemaforoBolinha {
                 titulo = "🔴 Corrida ruim";
                 break;
         }
-        Intent abrir = new Intent(ctx, MainActivity.class);
+        Intent abrir = ctx.getPackageManager()
+                .getLaunchIntentForPackage(ctx.getPackageName());
+        if (abrir == null) return;
         abrir.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT
                 | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M

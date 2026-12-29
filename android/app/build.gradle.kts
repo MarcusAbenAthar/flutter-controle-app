@@ -38,6 +38,16 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension>("android") 
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
+    // Inclui somente o semáforo e seu serviço nativo real.
+    // Evita compilar a MainActivity e os demais canais Flutter/Firebase
+    // que não fazem parte do escopo destes testes JVM.
+    sourceSets {
+        getByName("main") {
+            java.srcDir("src/main/kotlin/br/com/marcusaben/controle/SemaforoBolinha.java")
+            java.srcDir("src/main/kotlin/br/com/marcusaben/controle/BolinhaService.java")
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -68,6 +78,12 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension>("android") 
 
     buildFeatures {
         buildConfig = true
+    }
+
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
     }
 
     signingConfigs {
@@ -116,6 +132,9 @@ dependencies {
     implementation("androidx.car.app:app:1.4.0")
     // OCR local/offline usado por CorridaAccessibilityService.
     implementation("com.google.mlkit:text-recognition:16.0.1")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
 }
 
 // Impede gerar artefatos Release sem uma chave de distribuicao valida.

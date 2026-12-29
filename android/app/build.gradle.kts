@@ -117,8 +117,8 @@ dependencies {
     implementation("androidx.car.app:app:1.4.0")
     // OCR local/offline usado por CorridaAccessibilityService.
     implementation("com.google.mlkit:text-recognition:16.0.1")
-    implementation("com.google.firebase:firebase-auth")
-    implementation("com.google.firebase:firebase-firestore")
+    implementation("com.google.firebase:firebase-auth:24.0.1")
+    implementation("com.google.firebase:firebase-firestore:26.0.1")
     implementation("androidx.credentials:credentials:1.5.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")

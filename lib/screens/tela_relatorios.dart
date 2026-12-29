@@ -247,13 +247,13 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
               children: [
                 IconButton(
                   icon: const Icon(Icons.chevron_left),
-                  tooltip: 'Janela anterior',
+                  tooltip: 'Período anterior',
                   onPressed: () => setState(() => deslocamento--),
                 ),
                 Expanded(
                   child: Text(
                     janela.atual
-                        ? 'Janela atual'
+                        ? 'Período atual'
                         : 'Janela anterior (${-deslocamento} atrás)',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyMedium,
@@ -289,7 +289,7 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
                     '${janela.titulo}.',
                   ),
                   subtitle: const Text(
-                    'Janela vazia não é erro: os KPIs abaixo ficam '
+                    'Período vazio não é erro: os indicadores abaixo ficam '
                     'zerados e o compartilhamento fica bloqueado '
                     'até haver dia com km nesta janela.',
                   ),
@@ -371,7 +371,7 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
               Card(
                 child: ListTile(
                   leading: const Icon(Icons.warning_amber_outlined),
-                  title: const Text('Fontes de total divergem nesta janela'),
+                  title: const Text('Os totais das fontes não batem neste período'),
                   subtitle: Text(
                     'Lançamentos do dia (não-importados): '
                     '${brl(reconciliacao.totalLancamentos)} × corridas '
@@ -514,7 +514,7 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
                 padding: EdgeInsets.only(top: 8),
                 child: Text(
                   'Compartilhamento bloqueado: sem dia completo '
-                  'nesta janela, o resumo seria zero disfarçado.',
+                  'neste período, o resumo seria zero disfarçado.',
                 ),
               ),
             const SizedBox(height: 8),
@@ -551,7 +551,7 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
               ),
             ),
             const SizedBox(height: 8),
-            secao(context, 'Resumo da janela — ${janela.titulo}'),
+            secao(context, 'Resumo do período — ${janela.titulo}'),
             Card(
               child: Column(
                 children: [
@@ -1022,7 +1022,7 @@ class _Rosca extends StatelessWidget {
       return vazio(
         context,
         Icons.pie_chart_outline,
-        'Sem valores positivos para a rosca nesta janela.',
+        'Sem valores positivos para o gráfico neste período.',
       );
     }
     final temNegativo = valores.any((v) => v < 0);
@@ -1375,7 +1375,7 @@ class _GraficoBarrasState extends State<_GraficoBarras> {
       return vazio(
         context,
         Icons.bar_chart_outlined,
-        'Sem dia completo nesta janela para o lucro.',
+        'Sem dia completo neste período para calcular o lucro.',
       );
     }
     final maxPos = comDados.fold(0.0, (a, v) => v > a ? v : a);

@@ -9,9 +9,10 @@ import 'firebase_repository.dart';
 /// Login é OPCIONAL: sem conta, o app funciona local/anônimo como
 /// sempre. Criar conta estando anônimo VINCULA o usuário atual
 /// (`linkWithCredential`): mesmo uid, nenhum dado se perde. Entrar
-/// numa conta existente troca o uid do espelhamento e migra o
-/// histórico local para ela. Sair volta para anônimo (se ativado no
-/// console) sem apagar nada do aparelho.
+/// numa conta existente só migra o histórico local quando o UID
+/// proprietário coincide e não há conflito remoto; caso contrário,
+/// a sincronização é bloqueada sem sobrescrever dados. Sair volta
+/// para anônimo (se ativado no console) sem apagar nada do aparelho.
 ///
 /// Pré-requisito no console do Firebase: Authentication → Método de
 /// login → ativar "E-mail/senha" (e "Anônimo"). Para o login com

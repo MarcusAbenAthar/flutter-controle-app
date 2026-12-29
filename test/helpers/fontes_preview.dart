@@ -9,10 +9,11 @@ import 'package:flutter_test/flutter_test.dart';
 /// (Roboto-Regular.ttf ou roboto-regular.ttf). A busca é feita sem
 /// diferenciar maiúsculas/minúsculas para não depender do filesystem.
 Future<bool> carregarFontesPreview() async {
+  final flutterRoot = Platform.environment['FLUTTER_ROOT'];
   final bases = <String>[
     '../tools/flutter/bin/cache/artifacts/material_fonts',
-    if (Platform.environment['FLUTTER_ROOT'] case final root?)
-      '$root/bin/cache/artifacts/material_fonts',
+    if (flutterRoot != null && flutterRoot.isNotEmpty)
+      '$flutterRoot/bin/cache/artifacts/material_fonts',
   ];
 
   for (final base in bases) {

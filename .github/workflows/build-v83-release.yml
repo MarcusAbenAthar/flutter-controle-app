@@ -106,12 +106,17 @@ jobs:
             # Android Build Tools versions differ in the prefix:
             # "Signer #1 certificate ..." vs "V2 Signer: certificate ...".
             SIGNER_SHA="$(printf '%s\n' "$VERIFY_OUTPUT" | awk '
-              tolower($0) ~ /certificate sha-256 digest:/ {
-                sub(/^.*certificate sha-256 digest:[[:space:]]*/, "")
-                gsub(/:/, "")
-                gsub(/[[:space:]]/, "")
-                print tolower($0)
-                exit
+              {
+                lower = tolower($0)
+                needle = "certificate sha-256 digest:"
+                pos = index(lower, needle)
+                if (pos > 0) {
+                  value = substr($0, pos + length(needle))
+                  gsub(/:/, "", value)
+                  gsub(/[[:space:]]/, "", value)
+                  print tolower(value)
+                  exit
+                }
               }')"
             if [[ "$SIGNER_SHA" =~ ^[0-9a-f]{64}$ && "$SIGNER_SHA" == "$CERT_SHA" ]]; then
               SIGNATURE_STATUS="OK"
@@ -148,11 +153,11 @@ jobs:
           abis = sorted(counts)
           total = sum(sizes.values())
           with open(report, "w", encoding="utf-8") as f:
-              f.write("abis=" + ",".join(abis) + "\\n")
-              f.write(f"native_uncompressed_bytes={total}\\n")
+              f.write("abis=" + ",".join(abis) + "\n")
+              f.write(f"native_uncompressed_bytes={total}\n")
               for abi in abis:
-                  f.write(f"abi.{abi}.so_count={counts[abi]}\\n")
-                  f.write(f"abi.{abi}.uncompressed_bytes={sizes[abi]}\\n")
+                  f.write(f"abi.{abi}.so_count={counts[abi]}\n")
+                  f.write(f"abi.{abi}.uncompressed_bytes={sizes[abi]}\n")
           print(open(report, encoding="utf-8").read(), end="")
           PY
 

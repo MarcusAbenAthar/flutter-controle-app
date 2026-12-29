@@ -300,6 +300,17 @@ const historicoChangelog = <EntradaChangelog>[
       'O aviso aparece uma vez ao abrir o app e dá pra dispensar em "Agora não" — ele não fica prendendo você. A tela principal continua mostrando o estado da leitura.',
     ],
   ),
+  EntradaChangelog(
+    codigo: 84,
+    nome: '1.78.0',
+    data: '29/12/2026',
+    itens: [
+      'Bolinha flutuante opcional na Conta: desligada por padrão, quem quer liga. Não bloqueia o toque fora dela.',
+      'Semáforo de corridas opcional e configurável, com aviso de risco ao ligar. Desligado por padrão.',
+      'O que precisa subir pra nuvem agora espera gravado no aparelho até confirmar — fechar o app no meio não perde a sincronização.',
+      'Ícone com respiro e guia para quando o Android bloqueia a configuração de acessibilidade.',
+    ],
+  ),
 ];
 
 /// Decide o que mostrar na abertura.

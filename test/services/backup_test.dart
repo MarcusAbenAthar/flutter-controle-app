@@ -90,6 +90,88 @@ void main() {
       );
     });
 
+    Map<String, dynamic> backupValido({
+      List<dynamic> lancamentos = const [],
+      Map<String, dynamic>? configuracoes,
+    }) => {
+      'aplicativo': aplicativoBackup,
+      'versaoBackup': versaoBackup,
+      'exportadoEm': '2026-12-27T12:00:00.000Z',
+      'lancamentos': lancamentos,
+      'corridas': <dynamic>[],
+      'fechamentos': <dynamic>[],
+      'configuracoes': configuracoes ??
+          {
+            'motorista': <String, dynamic>{},
+            'metaDia': 600,
+            'temaModo': 'sistema',
+            'graficoTipo': 'barras',
+          },
+    };
+
+    test('cast inválido em campo de lançamento vira erro de backup legível', () {
+      final json = jsonEncode(
+        backupValido(
+          lancamentos: [
+            {'data': '2026-12-27', 'bruto': 'cem'},
+          ],
+        ),
+      );
+      expect(
+        () => analisarBackup(json),
+        throwsA(isA<BackupInvalidoException>()),
+      );
+    });
+
+    test('número fora do limite rejeita backup', () {
+      final json = jsonEncode(
+        backupValido(
+          configuracoes: {
+            'motorista': <String, dynamic>{},
+            'metaDia': 1e13,
+          },
+        ),
+      );
+      expect(
+        () => analisarBackup(json),
+        throwsA(isA<BackupInvalidoException>()),
+      );
+    });
+
+    test('texto acima de 4096 caracteres rejeita backup', () {
+      final json = jsonEncode(
+        backupValido(
+          configuracoes: {
+            'motorista': <String, dynamic>{},
+            'temaModo': 'x' * 4097,
+          },
+        ),
+      );
+      expect(
+        () => analisarBackup(json),
+        throwsA(isA<BackupInvalidoException>()),
+      );
+    });
+
+    test('estrutura JSON excessivamente profunda rejeita backup', () {
+      Object? profundo = 'fim';
+      for (var i = 0; i < 66; i++) {
+        profundo = {'nivel': profundo};
+      }
+      final json = jsonEncode(
+        backupValido(
+          configuracoes: {
+            'motorista': <String, dynamic>{},
+            'detalhes': profundo,
+          },
+        ),
+      );
+      expect(
+        () => analisarBackup(json),
+        throwsA(isA<BackupInvalidoException>()),
+      );
+    });
+
     test('lista com item inválido rejeita backup inteiro', () {
       final json = jsonEncode({
         'aplicativo': aplicativoBackup,

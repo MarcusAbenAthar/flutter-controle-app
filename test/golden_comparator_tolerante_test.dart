@@ -67,7 +67,7 @@ void main() {
       width: width,
       height: height,
       desenhar: (canvas) => canvas.drawRect(
-        const ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+        ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
         branco,
       ),
     );
@@ -75,7 +75,7 @@ void main() {
       width: width,
       height: height,
       desenhar: (canvas) => canvas.drawRect(
-        const ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+        ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
         cinzaSuave,
       ),
     );
@@ -92,7 +92,7 @@ void main() {
       width: width,
       height: height,
       desenhar: (canvas) => canvas.drawRect(
-        const ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+        ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
         branco,
       ),
     );
@@ -101,7 +101,7 @@ void main() {
       height: height,
       desenhar: (canvas) {
         canvas.drawRect(
-          const ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+          ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
           branco,
         );
         canvas.drawRect(
@@ -125,7 +125,7 @@ void main() {
       height: height,
       desenhar: (canvas) {
         canvas.drawRect(
-          const ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+          ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
           branco,
         );
         // Bloco sintético representa a área ocupada pelo valor financeiro.
@@ -139,7 +139,7 @@ void main() {
       width: width,
       height: height,
       desenhar: (canvas) => canvas.drawRect(
-        const ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+        ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
         branco,
       ),
     );
@@ -164,7 +164,7 @@ void main() {
       width: width,
       height: height,
       desenhar: (canvas) => canvas.drawRect(
-        const ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+        ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
         branco,
       ),
     );
@@ -172,7 +172,7 @@ void main() {
       width: width - 1,
       height: height,
       desenhar: (canvas) => canvas.drawRect(
-        const ui.Rect.fromLTWH(0, 0, (width - 1).toDouble(), height.toDouble()),
+        ui.Rect.fromLTWH(0, 0, (width - 1).toDouble(), height.toDouble()),
         branco,
       ),
     );

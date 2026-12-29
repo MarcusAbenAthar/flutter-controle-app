@@ -11,11 +11,13 @@ import 'package:controle/services/leitura_corrida.dart';
 /// nova" de "serviço morto".
 void main() {
   group('estado do leitor / padrões', () {
-    test('mapa vazio/ausente nasce ligado (sem religar na mão)', () {
+    test('mapa vazio/ausente usa padrões seguros sem religar na mão', () {
       for (final m in <Map<String, dynamic>?>[null, {}]) {
         final e = estadoLeitorDeMapa(m);
+        // Monitoramento mantém o padrão ligado para mapas legados.
         expect(e.monitoramentoLigado, isTrue);
-        expect(e.depuradorLigado, isTrue);
+        // Depurador nasce desligado por privacidade; só liga por escolha.
+        expect(e.depuradorLigado, isFalse);
         expect(e.servicoAtivo, isFalse);
         expect(e.ultimoEvento, isNull);
         expect(e.monitorando, isFalse);

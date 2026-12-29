@@ -166,7 +166,9 @@ public class BolinhaService extends Service {
     }
 
     private void abrirApp() {
-        Intent i = new Intent(this, MainActivity.class);
+        Intent i = getPackageManager()
+                .getLaunchIntentForPackage(getPackageName());
+        if (i == null) return;
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                 | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         try {

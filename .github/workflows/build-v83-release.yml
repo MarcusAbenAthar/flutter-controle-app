@@ -40,6 +40,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/v83-output"
           KEYSTORE="$RUNNER_TEMP/v83-ci-disposable.jks"
           STORE_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$STORE_PASSWORD"
           ALIAS="ci-v83-disposable"
           keytool -genkeypair \
             -keystore "$KEYSTORE" \
@@ -77,7 +78,7 @@ jobs:
           cp "$APK" "$RUNNER_TEMP/v83-output/controle-release-v83-ci.apk"
           echo "GRADLE_RELEASE_BUILD_OK"
 
-      - name: Verify disposable signature, zipalign and hashes
+      - name: Verify disposable signature, zipalign, hashes and ABI footprint
         shell: bash
         run: |
           set -euo pipefail
@@ -95,19 +96,65 @@ jobs:
             -alias "$CONTROLE_KEY_ALIAS" \
             -file "$CERT"
 
-          "$BT/apksigner" verify --verbose --min-sdk-version 24 "$APK"
-          SIGNER_SHA="$( "$BT/apksigner" verify --verbose --print-certs "$APK" | sed -n 's/.*Signer #1 certificate SHA-256 digest: //p' | head -1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-          CERT_SHA="$(sha256sum "$CERT" | awk '{print tolower($1)}')"
           APK_SHA="$(sha256sum "$APK" | awk '{print tolower($1)}')"
+          CERT_SHA="$(openssl x509 -inform DER -in "$CERT" -noout -fingerprint -sha256 | sed 's/.*=//; s/://g' | tr '[:upper:]' '[:lower:]')"
 
-          if [[ -z "$SIGNER_SHA" || "$SIGNER_SHA" != "$CERT_SHA" ]]; then
-            echo "ERRO: certificado do signer não corresponde ao certificado descartável."
-            exit 30
+          SIGNATURE_STATUS="FAIL"
+          SIGNER_SHA=""
+          if VERIFY_OUTPUT="$("$BT/apksigner" verify --verbose --print-certs "$APK" 2>&1)"; then
+            printf '%s\n' "$VERIFY_OUTPUT"
+            # Android Build Tools versions differ in the prefix:
+            # "Signer #1 certificate ..." vs "V2 Signer: certificate ...".
+            SIGNER_SHA="$(printf '%s\n' "$VERIFY_OUTPUT" | awk '
+              tolower($0) ~ /certificate sha-256 digest:/ {
+                sub(/^.*certificate sha-256 digest:[[:space:]]*/, "")
+                gsub(/:/, "")
+                gsub(/[[:space:]]/, "")
+                print tolower($0)
+                exit
+              }')"
+            if [[ "$SIGNER_SHA" =~ ^[0-9a-f]{64}$ && "$SIGNER_SHA" == "$CERT_SHA" ]]; then
+              SIGNATURE_STATUS="OK"
+              echo "ASSINATURA_CI_DESCARTAVEL_OK"
+            else
+              echo "ERRO: digest do certificado do APK diverge do certificado exportado."
+              echo "SIGNER_SHA256=${SIGNER_SHA:-NOT_PARSED}"
+              echo "CERT_SHA256=$CERT_SHA"
+            fi
+          else
+            printf '%s\n' "$VERIFY_OUTPUT"
+            echo "ERRO: apksigner verify falhou."
           fi
-          echo "ASSINATURA_CI_DESCARTAVEL_OK"
 
-          "$BT/zipalign" -c -P 16 4 "$APK"
-          echo "ZIPALIGN_OK"
+          ZIPALIGN_STATUS="FAIL"
+          if "$BT/zipalign" -c -P 16 4 "$APK"; then
+            ZIPALIGN_STATUS="OK"
+            echo "ZIPALIGN_OK"
+          else
+            echo "ERRO: zipalign -c falhou."
+          fi
+
+          python3 - "$APK" "$RUNNER_TEMP/v83-output/apk-native-report.txt" <<'PY'
+          import collections, sys, zipfile
+          apk, report = sys.argv[1:]
+          counts = collections.Counter()
+          sizes = collections.Counter()
+          with zipfile.ZipFile(apk) as z:
+              for item in z.infolist():
+                  parts = item.filename.split("/")
+                  if len(parts) >= 3 and parts[0] == "lib" and parts[-1].endswith(".so"):
+                      counts[parts[1]] += 1
+                      sizes[parts[1]] += item.file_size
+          abis = sorted(counts)
+          total = sum(sizes.values())
+          with open(report, "w", encoding="utf-8") as f:
+              f.write("abis=" + ",".join(abis) + "\\n")
+              f.write(f"native_uncompressed_bytes={total}\\n")
+              for abi in abis:
+                  f.write(f"abi.{abi}.so_count={counts[abi]}\\n")
+                  f.write(f"abi.{abi}.uncompressed_bytes={sizes[abi]}\\n")
+          print(open(report, encoding="utf-8").read(), end="")
+          PY
 
           {
             echo "versionName=1.77.0"
@@ -116,15 +163,21 @@ jobs:
             echo "signature=CI_DISPOSABLE_NOT_FOR_DISTRIBUTION"
             echo "apk_sha256=$APK_SHA"
             echo "ci_certificate_sha256=$CERT_SHA"
-            echo "signer_certificate_sha256=$SIGNER_SHA"
-            echo "ASSINATURA_CI_DESCARTAVEL_OK"
-            echo "ZIPALIGN_OK"
+            echo "signer_certificate_sha256=${SIGNER_SHA:-NOT_PARSED}"
+            echo "signature_status=$SIGNATURE_STATUS"
+            echo "zipalign_status=$ZIPALIGN_STATUS"
+            cat "$RUNNER_TEMP/v83-output/apk-native-report.txt"
             echo "ASSINATURA_FINAL_LOCAL"
           } | tee "$RUNNER_TEMP/v83-output/build-metadata.txt"
 
           echo "APK_SHA256=$APK_SHA"
           echo "CI_CERTIFICATE_SHA256=$CERT_SHA"
+          echo "SIGNER_CERTIFICATE_SHA256=${SIGNER_SHA:-NOT_PARSED}"
           echo "ASSINATURA_FINAL_LOCAL"
+
+          if [[ "$SIGNATURE_STATUS" != "OK" || "$ZIPALIGN_STATUS" != "OK" ]]; then
+            exit 31
+          fi
 
       - name: Upload APK, metadata and build log
         if: always()

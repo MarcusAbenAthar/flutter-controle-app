@@ -70,6 +70,12 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension>("android") 
         buildConfig = true
     }
 
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
+
     signingConfigs {
         if (hasReleaseSigning) {
             create("release") {
@@ -116,6 +122,9 @@ dependencies {
     implementation("androidx.car.app:app:1.4.0")
     // OCR local/offline usado por CorridaAccessibilityService.
     implementation("com.google.mlkit:text-recognition:16.0.1")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.14.1")
 }
 
 // Impede gerar artefatos Release sem uma chave de distribuicao valida.

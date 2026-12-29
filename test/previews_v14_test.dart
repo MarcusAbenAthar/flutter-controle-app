@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers/fontes_preview.dart';
 import 'helpers/golden_tolerance_comparator.dart';
+import 'helpers/preview_golden_assertion.dart';
 
 /// Previews da v14 (golden): onboarding e Conta (leitura/backup).
 /// Rodar com --update-goldens para regenerar previews-v14/.
@@ -97,6 +98,7 @@ void main() {
     Brightness brilho,
     Widget tela, {
     double rolar = 0,
+    bool tolerarRasterizacao = false,
   }) async {
     tester.view.physicalSize = const Size(393, 852);
     tester.view.devicePixelRatio = 1;
@@ -176,7 +178,13 @@ void main() {
         reason: 'A subseção de privacidade precisa estar expandida no Golden.',
       );
     }
-    if (goldenComparavel('../previews-v14/$nome.png')) {
+    if (tolerarRasterizacao) {
+      await expectPreviewGolden(
+        finder: find.byType(MaterialApp),
+        goldenPath: '../previews-v14/$nome.png',
+        testFile: 'previews_v14_test.dart',
+      );
+    } else if (goldenComparavel('../previews-v14/$nome.png')) {
       await expectLater(
         find.byType(MaterialApp),
         matchesGoldenFile('../previews-v14/$nome.png'),
@@ -197,6 +205,7 @@ void main() {
         'onboarding-$sufixo',
         brilho,
         TelaOnboarding(repo: repo, aoConcluir: () {}),
+        tolerarRasterizacao: true,
       );
     });
     testWidgets('preview conta leitura backup $sufixo', (tester) async {

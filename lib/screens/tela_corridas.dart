@@ -285,8 +285,12 @@ class _TelaCorridasState extends State<TelaCorridas> {
                 OutlinedButton.icon(
                   icon: const Icon(Icons.download_outlined),
                   label: const Text('Exportar CSV'),
-                  onPressed: () =>
-                      mostrarExportacaoCsvCorridas(context, _corridas),
+                  onPressed: () => mostrarExportacaoCsvCorridas(
+                    context,
+                    visiveis,
+                    rotuloEscopo:
+                        'Filtro: ${rotuloFiltroCorridas(_filtro, _config, _hojeIso)}',
+                  ),
                 ),
               ],
             ),

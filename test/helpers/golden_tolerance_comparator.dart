@@ -191,7 +191,14 @@ class GoldenToleranceLocalFileComparator extends LocalFileComparator {
       protectedRegions: protectedRegions,
     );
     if (!result.matches) {
-      // O retorno false preserva o mecanismo de falha do matcher Flutter.
+      // Diagnóstico explícito no log do CI; não altera limites nem Goldens.
+      // ignore: avoid_print
+      print(
+        'GoldenToleranceLocalFileComparator: $golden: '
+        '${result.reason} '
+        '(pixels=${result.changedPixels}/${result.comparedPixels}, '
+        'ratio=${(result.changedPixelRatio * 100).toStringAsFixed(4)}%).',
+      );
       return false;
     }
     return true;

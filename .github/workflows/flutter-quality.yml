@@ -17,7 +17,7 @@ on:
       - main
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   quality:
@@ -67,6 +67,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -79,6 +81,23 @@ jobs:
 
       - name: Resolve dependencies
         run: flutter pub get
+
+      - name: Temporary regenerate B-10 report Goldens
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'fix/b10-linguagem-relatorios-v84'
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter test test/previews_v15_test.dart --update-goldens --plain-name 'preview relatorios'
+          flutter test test/previews_v16_test.dart --update-goldens --plain-name 'preview relatorios'
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add previews-v15/relatorios-claro.png previews-v15/relatorios-escuro.png previews-v16/relatorios-claro.png previews-v16/relatorios-escuro.png
+          if git diff --cached --quiet; then
+            echo 'No Golden reference changes generated.'
+          else
+            git commit -m 'test(golden): update intentional B-10 report text references'
+            git push origin HEAD:refs/heads/fix/b10-linguagem-relatorios-v84
+          fi
 
       - name: Run each preview test independently (no Golden updates)
         shell: bash

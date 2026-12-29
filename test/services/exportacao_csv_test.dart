@@ -221,7 +221,8 @@ void main() {
         expect(find.text('Exportar corridas (CSV)'), findsOneWidget);
         expect(find.text('Somente corridas confirmadas'), findsOneWidget);
 
-        await tester.tap(find.text('Somente corridas confirmadas'));
+        // Padrão seguro: provisórias ficam fora sem ação adicional.
+        expect(find.textContaining('1 corrida(s) selecionada(s)'), findsOneWidget);
         await tester.tap(find.text('Ponto e vírgula (;)'));
         await tester.pumpAndSettle();
 

@@ -23,7 +23,7 @@ Quando a sincronização é bloqueada, os dados locais permanecem no aparelho e 
 
 - A política não implementa ainda uma mesclagem de conflitos entre dispositivos.
 - O teste automatizado cobre a decisão pura de propriedade e sincronização; não substitui testes de integração com Firebase Emulator.
-- A verificação de que o destino está vazio é uma leitura antes da gravação. Uma escrita concorrente de outro dispositivo entre a verificação e o upload ainda exige proteção transacional por documento para eliminar completamente a janela de corrida.
+- A migração de várias coleções não é uma transação global. Se houver conflito após alguns documentos terem sido criados, esses documentos idênticos permanecem; uma nova tentativa é idempotente, mas o conflito divergente exige reconciliação manual.
 - O conjunto local permanece único por aparelho; não há isolamento físico de snapshots por UID.
 - A outbox durável (achado A-03) continua pendente.
 

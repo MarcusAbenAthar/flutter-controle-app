@@ -31,9 +31,9 @@ import 'repository.dart';
 ///   login com e-mail/senha ligar a sincronização.
 /// - Restauração: se o local estiver vazio (aparelho novo/reinstalação)
 ///   e houver dados na nuvem para o uid, eles são baixados para o local.
-///   Se o local já tem dados, nada é sobrescrito (sem resolução de
-///   conflito multiaparelho nesta fase); em vez disso o histórico local
-///   é espelhado na nuvem (migração inicial).
+///   Se o local já tem dados, só migra quando o UID proprietário está
+///   comprovado e o destino remoto está vazio. Conta divergente, dados
+///   legados sem proprietário ou destino preenchido bloqueiam o espelho.
 const bool firebaseHabilitado = true;
 
 /// Repository com Firebase criado na abertura, para a tela Conta ligar/
@@ -208,9 +208,9 @@ class FirestoreRepository implements ControleRepository {
 
 
   /// Login mudou (entrou, vinculou, saiu): passa a espelhar para o novo
-  /// uid. Ao entrar numa conta, o histórico local é migrado para ela
-  /// (se a nuvem da conta já tiver dados e o local estiver vazio,
-  /// restaura). Nunca lança.
+  /// uid. Só migra dados locais quando o UID proprietário coincide e
+  /// o destino remoto não contém dados; se o local estiver vazio,
+  /// restaura a conta de destino. Falhas deixam o espelhamento bloqueado.
   Future<void> trocarUsuario(String? novoUid, {bool migrar = true}) {
     // Atualiza a identidade ativa imediatamente após a mudança confirmada
     // pelo Firebase Auth. Operações remotas já enfileiradas mantêm o UID
@@ -292,9 +292,9 @@ class FirestoreRepository implements ControleRepository {
     }));
   }
 
-  /// Se o local estiver vazio e a nuvem tiver dados deste uid, baixa
-  /// tudo para o local (restauração). Se o local já tem dados, faz a
-  /// migração inicial: sobe o que existe localmente.
+  /// Se o local estiver vazio, baixa o snapshot deste UID. Se houver
+  /// dados locais, exige proprietário correspondente e destino remoto
+  /// vazio antes de migrar; conflitos não são resolvidos por sobrescrita.
   Future<void> restaurarSeLocalVazio() {
     final uidAlvo = _uid;
     return _enfileirarNuvem(() async {

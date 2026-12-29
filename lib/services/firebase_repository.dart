@@ -322,8 +322,8 @@ class FirestoreRepository implements ControleRepository {
   }
 
   /// Se o local estiver vazio, baixa o snapshot deste UID. Se houver
-  /// dados locais, exige proprietário correspondente e destino remoto
-  /// vazio antes de migrar; conflitos não são resolvidos por sobrescrita.
+  /// dados locais, exige proprietário correspondente; cada documento
+  /// é criado se ausente, mantido se idêntico ou bloqueado se divergente.
   Future<void> restaurarSeLocalVazio() {
     final uidAlvo = _uid;
     return _enfileirarNuvem(() async {
@@ -409,9 +409,6 @@ class FirestoreRepository implements ControleRepository {
       }
       for (final c in corridasLocais) {
         if (retroativoRemovido && c.importada) continue;
-        await raiz
-            .collection('corridas')
-            .doc(_idDocumentoCorrida(c));
         await _gravarMigracaoSeAusenteOuIdentico(
           raiz.collection('corridas').doc(_idDocumentoCorrida(c)),
           c.toJson(),

@@ -8,6 +8,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 
 import org.json.JSONObject;
 
@@ -35,9 +38,26 @@ public final class SemaforoBolinha {
     private static final String K_CONFIG = "config_motorista_v1";
     private static final String CANAL = "semaforo_corrida";
     private static final int ID_NOTIFICACAO = 8401;
+    private static final Handler HANDLER = new Handler(Looper.getMainLooper());
+    private static Context contextoExpiracao;
+
+    // Android anterior ao 8.0 não oferece setTimeoutAfter.
+    // O mesmo Runnable é reagendado para não cancelar uma
+    // notificação nova antes de completar sua janela de 8 s.
+    private static final Runnable EXPIRAR_NOTIFICACAO = () -> {
+        synchronized (SemaforoBolinha.class) {
+            Context app = contextoExpiracao;
+            contextoExpiracao = null;
+            if (app == null) return;
+            NotificationManager manager = (NotificationManager)
+                    app.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager != null) manager.cancel(ID_NOTIFICACAO);
+        }
+    };
 
     // O card reaparece a cada contagem regressiva: mesmo sinal
-    // em menos de 2 s não repete o trabalho.
+    // em menos de 2 s não repete o trabalho. Relógio monotônico
+    // evita mudança manual de hora alterar a janela de dedupe.
     private static String ultimoSinal = "";
     private static long ultimoEmMs = 0;
 
@@ -57,7 +77,7 @@ public final class SemaforoBolinha {
                     : liquidoKm >= limiares[1]
                             ? BolinhaService.SINAL_AMARELO
                             : BolinhaService.SINAL_VERMELHO;
-            long agora = System.currentTimeMillis();
+            long agora = SystemClock.elapsedRealtime();
             synchronized (SemaforoBolinha.class) {
                 if (sinal.equals(ultimoSinal)
                         && agora - ultimoEmMs < 2000) {
@@ -171,7 +191,17 @@ public final class SemaforoBolinha {
             b.setTimeoutAfter(8_000);
         }
         try {
-            nm.notify(ID_NOTIFICACAO, b.build());
+            Notification notificacao = b.build();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                nm.notify(ID_NOTIFICACAO, notificacao);
+            } else {
+                synchronized (SemaforoBolinha.class) {
+                    HANDLER.removeCallbacks(EXPIRAR_NOTIFICACAO);
+                    contextoExpiracao = ctx.getApplicationContext();
+                    nm.notify(ID_NOTIFICACAO, notificacao);
+                    HANDLER.postDelayed(EXPIRAR_NOTIFICACAO, 8_000);
+                }
+            }
         } catch (Exception ignored) {
         }
     }

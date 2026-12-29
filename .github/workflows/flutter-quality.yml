@@ -53,6 +53,15 @@ jobs:
       - name: Test
         run: flutter test
 
+      - name: Upload Golden comparison images
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-comparisons
+          path: test/failures/
+          if-no-files-found: ignore
+          retention-days: 14
+
       # Compila os dois flavors sem depender de keystore de distribuição.
       - name: Build direta debug
         run: flutter build apk --debug --flavor direta
@@ -60,76 +69,3 @@ jobs:
       - name: Build loja debug
         run: flutter build apk --debug --flavor loja
 
-
-  golden-previews:
-    name: Golden previews (v13-v17 + v32)
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-
-      - name: Flutter version
-        run: flutter --version
-
-      - name: Resolve dependencies
-        run: flutter pub get
-
-      - name: Run each preview test independently (no Golden updates)
-        shell: bash
-        run: |
-          set +e
-          mkdir -p golden-test-logs
-          failed=0
-          for test_file in \
-            test/previews_v13_test.dart \
-            test/previews_v14_test.dart \
-            test/previews_v15_test.dart \
-            test/previews_v16_test.dart \
-            test/previews_v17_test.dart \
-            test/v32_test.dart
-          do
-            log="golden-test-logs/$(basename "$test_file").log"
-            echo "::group::$test_file"
-            flutter test "$test_file" --reporter expanded > "$log" 2>&1
-            code=$?
-            cat "$log"
-            echo "::endgroup::"
-            if [ "$code" -eq 0 ]; then
-              echo "| $test_file | PASS |" >> "$GITHUB_STEP_SUMMARY"
-            else
-              echo "| $test_file | FAIL (exit $code) |" >> "$GITHUB_STEP_SUMMARY"
-              failed=$((failed + 1))
-            fi
-          done
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "Arquivos com falha: $failed de 6. Nenhum Golden foi atualizado." >> "$GITHUB_STEP_SUMMARY"
-          echo "Arquivos de comparação gerados pelo Flutter:" >> "$GITHUB_STEP_SUMMARY"
-          if [ -d test/failures ]; then
-            find test/failures -type f -printf '%p (%s bytes)\n' | tee -a "$GITHUB_STEP_SUMMARY"
-          else
-            echo "Nenhum diretório test/failures foi gerado." | tee -a "$GITHUB_STEP_SUMMARY"
-          fi
-          exit "$failed"
-
-      - name: Upload per-file logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: golden-preview-logs
-          path: golden-test-logs/
-
-      - name: Upload Golden comparison images
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: golden-preview-comparisons
-          path: test/failures/
-          if-no-files-found: warn
-          retention-days: 14

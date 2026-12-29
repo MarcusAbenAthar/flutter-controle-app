@@ -230,7 +230,7 @@ List<GoldenProtectedRegion> regioesCriticasPreview(String caminho) {
   }
   if (nome.startsWith('dirigindo-')) {
     return [
-      GoldenProtectedRegion(r(35, 55, 135, 105)),
+      GoldenProtectedRegion(r(40, 70, 120, 85)),
       GoldenProtectedRegion(r(230, 90, 120, 45)),
       GoldenProtectedRegion(r(20, 165, 353, 687)),
     ];

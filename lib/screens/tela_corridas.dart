@@ -182,6 +182,20 @@ class _TelaCorridasState extends State<TelaCorridas> {
     _ => '✓ fechada',
   };
 
+  String _statusAcessivel(Corrida c) => switch (c.status) {
+    'agendada' => 'Agendada',
+    'agendada-vencida' => 'Agendada vencida. Precisa conferir.',
+    'cancelada' =>
+      c.valor > 0 && c.categoria.contains('cancelamento')
+          ? 'Cancelada com taxa.'
+          : 'Cancelada.',
+    'rascunho' => 'Aguardando valor.',
+    'em-andamento' => 'Em andamento.',
+    _ when c.reajusteAConfirmar => 'Reajuste a confirmar.',
+    _ when c.valorLidoDaTela => 'Valor lido da tela. Precisa conferir.',
+    _ => 'Fechada e confirmada.',
+  };
+
   String _dataBr(String iso) {
     final p = iso.split('-');
     return p.length == 3 ? '${p[2]}/${p[1]}' : iso;
@@ -416,13 +430,26 @@ class _TelaCorridasState extends State<TelaCorridas> {
             ? Icons.warning_amber_outlined
             : Icons.check_circle_outline,
       ),
-      title: Text(
-        '${c.origem}${c.categoria.isNotEmpty ? ' ${c.categoria}' : ''} • '
-        '${brl(c.valor)}',
+      title: Semantics(
+        label: '${c.origem}${c.categoria.isNotEmpty ? ' ${c.categoria}' : ''}. '
+            'Valor ${brl(c.valor)}.',
+        excludeSemantics: true,
+        child: Text(
+          '${c.origem}${c.categoria.isNotEmpty ? ' ${c.categoria}' : ''} • '
+          '${brl(c.valor)}',
+        ),
       ),
-      subtitle: Text(
-        '${_dataBr(c.data)} ${c.hora}$km$tempo • ${_rotuloStatus(c)}'
-        '${rota.isNotEmpty ? '\n$rota' : ''}',
+      subtitle: Semantics(
+        label: '${_dataBr(c.data)} às ${c.hora}. '
+            '${km.isEmpty ? '' : 'Distância ${km.substring(3)}. '}'
+            '${tempo.isEmpty ? '' : 'Duração ${tempo.substring(3)}. '}'
+            'Status: ${_statusAcessivel(c)}'
+            '${rota.isNotEmpty ? '. Rota: $rota.' : ''}',
+        excludeSemantics: true,
+        child: Text(
+          '${_dataBr(c.data)} ${c.hora}$km$tempo • ${_rotuloStatus(c)}'
+          '${rota.isNotEmpty ? '\n$rota' : ''}',
+        ),
       ),
       isThreeLine: rota.isNotEmpty,
       trailing: const Icon(Icons.chevron_right),

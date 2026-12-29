@@ -778,17 +778,36 @@ class _TelaLancamentosState extends State<TelaLancamentos>
                             ),
                           ),
                         ),
-                        title: Text(
-                          l.completo
-                              ? '${dataBr(l.data).substring(0, 5)} • ${numeroBr(l.km, casas: 0)} km'
-                              : '${dataBr(l.data).substring(0, 5)} • km não registrado'
-                                    '${l.importado ? ' • importado ${l.origemImportada}' : ''}',
+                        title: Semantics(
+                          label: l.completo
+                              ? 'Lançamento de ${dataBr(l.data)}. '
+                                    '${numeroBr(l.km, casas: 0)} quilômetros.'
+                              : 'Lançamento de ${dataBr(l.data)}. '
+                                    'Quilometragem não registrada.'
+                                    '${l.importado ? ' Importado: ${l.origemImportada}.' : ''}',
+                          excludeSemantics: true,
+                          child: Text(
+                            l.completo
+                                ? '${dataBr(l.data).substring(0, 5)} • ${numeroBr(l.km, casas: 0)} km'
+                                : '${dataBr(l.data).substring(0, 5)} • km não registrado'
+                                      '${l.importado ? ' • importado ${l.origemImportada}' : ''}',
+                          ),
                         ),
-                        subtitle: Text(
-                          l.completo
-                              ? 'Ganhos ${brl(l.totalBruto)} • ${brl(l.appsKm)}/km apps'
-                              : 'Ganhos ${brl(l.totalBruto)} • sem km/despesas — '
-                                    'fora de R\$/km e lucro',
+                        subtitle: Semantics(
+                          label: l.completo
+                              ? 'Ganhos: ${brl(l.totalBruto)}. '
+                                    'Ganho por quilômetro nos aplicativos: '
+                                    '${brl(l.appsKm)}.'
+                              : 'Ganhos: ${brl(l.totalBruto)}. '
+                                    'Sem quilometragem e despesas; fora do '
+                                    'cálculo de custo por quilômetro e lucro.',
+                          excludeSemantics: true,
+                          child: Text(
+                            l.completo
+                                ? 'Ganhos ${brl(l.totalBruto)} • ${brl(l.appsKm)}/km apps'
+                                : 'Ganhos ${brl(l.totalBruto)} • sem km/despesas — '
+                                      'fora de R\$/km e lucro',
+                          ),
                         ),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,

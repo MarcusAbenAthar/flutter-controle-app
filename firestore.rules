@@ -77,15 +77,39 @@ service cloud.firestore {
     // cria o próprio aviso carimbado com o uid; leitura, lista,
     // alteração e exclusão só nível 3.
     match /feedback_avisos/{avisoId} {
+      // Contrato fechado: UID autenticado, campos conhecidos e
+      // limites iguais aos aplicados antes do envio pelo app.
       allow create: if signedIn()
-        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasAll(
+             ['uid', 'nome', 'email', 'versaoCodigo', 'relato',
+              'grupoChave', 'criadoEm'])
         && request.resource.data.keys().hasOnly(
              ['uid', 'nome', 'email', 'versaoCodigo', 'relato',
               'grupoChave', 'criadoEm'])
+        && request.resource.data.uid is string
+        && request.resource.data.uid.size() > 0
+        && request.resource.data.uid.size() <= 128
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.nome is string
+        && request.resource.data.nome.size() <= 120
+        && request.resource.data.email is string
+        && request.resource.data.email.size() <= 200
+        && (request.resource.data.email == ''
+            || request.resource.data.email.matches(
+                 '^[^@ ]+@[^@ ]+[.][^@ ]+$'))
+        && request.resource.data.versaoCodigo is int
+        && request.resource.data.versaoCodigo >= 1
+        && request.resource.data.versaoCodigo <= 999999
         && request.resource.data.relato is string
         && request.resource.data.relato.size() <= 2000
-        && request.resource.data.email is string
-        && request.resource.data.email.size() <= 200;
+        && request.resource.data.grupoChave is string
+        && request.resource.data.grupoChave.size() >= 11
+        && request.resource.data.grupoChave.size() <= 16
+        && request.resource.data.grupoChave.matches(
+             '^v[1-9][0-9]{0,5}-[0-9a-f]{8}$')
+        && request.resource.data.criadoEm is string
+        && request.resource.data.criadoEm.size() >= 20
+        && request.resource.data.criadoEm.size() <= 40;
       allow get, list, update, delete: if signedIn()
         && nivelDoSolicitante() >= 3;
     }

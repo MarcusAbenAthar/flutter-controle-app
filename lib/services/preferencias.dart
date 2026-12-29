@@ -26,6 +26,7 @@ class Preferencias {
   static const _kAtualizacaoAutomatica = 'atualizacao_automatica_v41';
   static const _kUltimaVersaoVista = 'ultima_versao_vista_v41';
   static const _kUidMigrado = 'firestore_uid_migrado_v56';
+  static const _kUidDonoDados = 'firestore_uid_dono_dados_v1';
   static const _kChangelogVisto = 'changelog_ultimo_visto_v70';
   static const _kNivelCache = 'nivel_cache_v81';
 
@@ -173,6 +174,13 @@ class Preferencias {
   Future<String?> uidMigrado() => _get(_kUidMigrado);
 
   Future<void> salvarUidMigrado(String uid) => _set(_kUidMigrado, uid);
+
+  /// Identidade da conta proprietária do conjunto local de dados.
+  /// Diferente de uidMigrado: este vínculo não é removido ao sair da conta.
+  Future<String?> uidDonoDados() => _get(_kUidDonoDados);
+
+  Future<void> salvarUidDonoDados(String uid) =>
+      _set(_kUidDonoDados, uid);
 
   /// v70: maior versionCode cujo "O que mudou" já foi visto
   /// neste aparelho. null = nunca (instalação nova ou versão

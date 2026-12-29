@@ -8,6 +8,7 @@ on:
       - fix/v73-qualidade-fuso
       - feat/mapeamento-bairros-fluxo
       - fix/firestore-rules-versionadas
+      - fix/golden-comparator-tolerancia-controlada-2026-12-28
   pull_request:
     branches:
       - main
@@ -28,12 +29,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
 
       - name: Flutter version
         run: flutter --version

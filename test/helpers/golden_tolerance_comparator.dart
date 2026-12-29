@@ -179,7 +179,7 @@ class GoldenToleranceLocalFileComparator extends LocalFileComparator {
 
   @override
   Future<bool> compare(Uint8List imageBytes, Uri golden) async {
-    final expectedFile = File.fromUri(getTestUri(golden, null));
+    final expectedFile = File.fromUri(Uri.base.resolve('test/').resolveUri(golden));
     if (!await expectedFile.exists()) {
       // Diagnóstico de resolução do Golden no CI antes do fallback padrão.
       // ignore: avoid_print

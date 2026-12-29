@@ -38,6 +38,15 @@ extensions.configure<com.android.build.api.dsl.ApplicationExtension>("android") 
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
+    // O projeto mantém os arquivos nativos Java no diretório
+    // src/main/kotlin; incluí-lo explicitamente no source set Java
+    // garante que app e testes compilem as classes nativas reais.
+    sourceSets {
+        getByName("main") {
+            java.srcDir("src/main/kotlin")
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

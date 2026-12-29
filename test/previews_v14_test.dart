@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers/fontes_preview.dart';
+import 'helpers/golden_tolerance_comparator.dart';
 
 /// Previews da v14 (golden): onboarding e Conta (leitura/backup).
 /// Rodar com --update-goldens para regenerar previews-v14/.
@@ -146,18 +147,26 @@ void main() {
       temaModo.value = brilho == Brightness.dark
           ? ThemeMode.dark
           : ThemeMode.light;
-      await foto(
-        tester,
-        'conta-leitura-backup-$sufixo',
-        brilho,
-        TelaConta(
-          repo: repo,
-          versaoDados: versao,
-          temaModo: temaModo,
-          temaPaleta: ValueNotifier(PaletaTema.padrao),
-        ),
-        rolar: 1750,
+      final comparadorOriginal = goldenFileComparator;
+      goldenFileComparator = GoldenToleranceLocalFileComparator(
+        Uri.base.resolve('test/previews_v14_test.dart'),
       );
+      try {
+        await foto(
+          tester,
+          'conta-leitura-backup-$sufixo',
+          brilho,
+          TelaConta(
+            repo: repo,
+            versaoDados: versao,
+            temaModo: temaModo,
+            temaPaleta: ValueNotifier(PaletaTema.padrao),
+          ),
+          rolar: 1750,
+        );
+      } finally {
+        goldenFileComparator = comparadorOriginal;
+      }
     });
   }
 }

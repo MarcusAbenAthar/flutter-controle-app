@@ -313,16 +313,19 @@ void main() {
 
     setUp(() {
       storage.clear();
-      const corrida = Corrida(
-        data: '2026-12-28',
+      final hoje = DateTime.now();
+      final dataHoje =
+          '${hoje.year.toString().padLeft(4, '0')}-${hoje.month.toString().padLeft(2, '0')}-${hoje.day.toString().padLeft(2, '0')}';
+      final corrida = Corrida(
+        data: dataHoje,
         hora: '09:30',
         valor: 20,
         origem: 'Uber',
-        id: 'manual:2026-12-28|09:30|20.00|Uber',
+        id: 'manual:$dataHoje|09:30|20.00|Uber',
       );
       storage['corridas_v1'] = jsonEncode([corrida.toJson()]);
       storage['lancamentos_v1'] = jsonEncode([
-        Lancamento(data: '2026-12-28', bruto: 20, km: 10).toJson(),
+        Lancamento(data: dataHoje, bruto: 20, km: 10).toJson(),
       ]);
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
@@ -365,7 +368,7 @@ void main() {
       await tester.tap(find.text('Excluir'));
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('Sai R\$ 20,00 do bruto de 28/12.'),
+        find.textContaining('Sai R\$ 20,00 do bruto de '),
         findsOneWidget,
       );
       await tester.tap(

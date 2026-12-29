@@ -146,7 +146,8 @@ void main() {
       final manifest =
           File('android/app/src/main/AndroidManifest.xml')
               .readAsStringSync();
-      expect(manifest, isNot(contains('SYSTEM_ALERT_WINDOW')));
+      // v84 bolinha opcional declara overlay; permissao so ao ligar.
+      expect(manifest, contains('SYSTEM_ALERT_WINDOW'));
       expect(manifest, isNot(contains('USE_FULL_SCREEN_INTENT')));
     });
   });

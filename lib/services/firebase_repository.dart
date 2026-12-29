@@ -132,10 +132,14 @@ Future<ControleRepository> criarRepository() async {
       final preferencias = Preferencias();
       final donoLocal = await preferencias.uidDonoDados();
       final uidMigrado = await preferencias.uidMigrado();
-      // O UID anônimo criado nesta instalação identifica o conjunto local
-      // desde o início. Conta permanente legada só recebe esse vínculo se
-      // a migração anterior já comprovou o mesmo UID.
-      if (donoLocal == null && user.isAnonymous) {
+      final temDadosLocais = await local.temDadosParaMigracao();
+      // Só atribui automaticamente um conjunto vazio ao UID anônimo
+      // inicial. Dados legados sem proprietário comprovado não podem
+      // ser "reivindicados" por um UID anônimo criado após logout.
+      if (donoLocal == null &&
+          user.isAnonymous &&
+          !temDadosLocais &&
+          (uidMigrado == null || uidMigrado == user.uid)) {
         await preferencias.salvarUidDonoDados(user.uid);
       } else if (donoLocal == null && uidMigrado == user.uid) {
         await preferencias.salvarUidDonoDados(user.uid);

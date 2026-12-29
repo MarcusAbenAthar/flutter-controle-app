@@ -1,4 +1,4 @@
-name: Build v83 release direta
+name: Build v83 release direta (assinatura CI descartavel)
 
 on:
   push:
@@ -11,54 +11,53 @@ permissions:
 
 jobs:
   release-apk:
-    name: Build, sign and verify v83 APK
+    name: Build and verify v83 release APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
-      - name: Configure historical signing key
+
+      # A chave é criada dentro do runner efêmero. Nenhuma chave histórica,
+      # senha histórica ou fingerprint v82 é lida de Secrets.
+      - name: Create disposable CI signing key
         shell: bash
-        env:
-          KEYSTORE_B64: ${{ secrets.CONTROLE_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.CONTROLE_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.CONTROLE_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.CONTROLE_KEY_PASSWORD }}
-          V82_CERT_SHA256: ${{ secrets.V82_CERT_SHA256 }}
         run: |
           set -euo pipefail
           exec > >(tee -a "$RUNNER_TEMP/build-v83.log") 2>&1
-          for name in KEYSTORE_B64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD V82_CERT_SHA256; do
-            if [[ -z "$(printenv "$name")" ]]; then
-              echo "ERRO: segredo obrigatório ausente: $name"
-              exit 20
-            fi
-          done
-          expected="$(printf '%s' "$V82_CERT_SHA256" | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]')"
-          if [[ ! "$expected" =~ ^[0-9a-f]{64}$ ]]; then
-            echo "ERRO: V82_CERT_SHA256 precisa conter o SHA-256 completo (64 hex) do certificado v82."
-            exit 21
-          fi
-          key="$RUNNER_TEMP/controle-historico.jks"
-          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$key"
-          test -s "$key"
-          echo "CONTROLE_KEYSTORE_PATH=$key" >> "$GITHUB_ENV"
-          echo "CONTROLE_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
-          echo "CONTROLE_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
-          echo "CONTROLE_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
-          echo "V82_CERT_SHA256_NORMALIZED=$expected" >> "$GITHUB_ENV"
-          keytool -list -keystore "$key" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
-          echo "CHAVE_HISTORICA_CARREGADA"
+          mkdir -p "$RUNNER_TEMP/v83-output"
+          KEYSTORE="$RUNNER_TEMP/v83-ci-disposable.jks"
+          STORE_PASSWORD="$(openssl rand -hex 24)"
+          ALIAS="ci-v83-disposable"
+          keytool -genkeypair \
+            -keystore "$KEYSTORE" \
+            -storetype JKS \
+            -storepass "$STORE_PASSWORD" \
+            -keypass "$STORE_PASSWORD" \
+            -alias "$ALIAS" \
+            -keyalg RSA -keysize 2048 -validity 365 \
+            -dname "CN=Controle CI Disposable v83, OU=CI, O=Controle App, L=CI, ST=CI, C=BR"
+          {
+            echo "CONTROLE_KEYSTORE_PATH=$KEYSTORE"
+            echo "CONTROLE_KEYSTORE_PASSWORD=$STORE_PASSWORD"
+            echo "CONTROLE_KEY_ALIAS=$ALIAS"
+            echo "CONTROLE_KEY_PASSWORD=$STORE_PASSWORD"
+          } >> "$GITHUB_ENV"
+          echo "CHAVE_CI_DESCARTAVEL_CRIADA"
+          echo "A chave existe somente no runner efêmero e não é exportada como artifact."
+
       - name: Resolve dependencies
         shell: bash
         run: |
@@ -66,6 +65,7 @@ jobs:
           exec > >(tee -a "$RUNNER_TEMP/build-v83.log") 2>&1
           flutter --version
           flutter pub get
+
       - name: Build release flavor direta
         shell: bash
         run: |
@@ -74,58 +74,63 @@ jobs:
           flutter build apk --release --flavor direta --build-name 1.77.0 --build-number 83
           APK="build/app/outputs/flutter-apk/app-direta-release.apk"
           test -s "$APK"
-          mkdir -p "$RUNNER_TEMP/v83-output"
-          cp "$APK" "$RUNNER_TEMP/v83-output/controle-release-v83.apk"
-      - name: Verify signature, historical certificate and zipalign
+          cp "$APK" "$RUNNER_TEMP/v83-output/controle-release-v83-ci.apk"
+          echo "GRADLE_RELEASE_BUILD_OK"
+
+      - name: Verify disposable signature, zipalign and hashes
         shell: bash
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.CONTROLE_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.CONTROLE_KEY_ALIAS }}
         run: |
           set -euo pipefail
           exec > >(tee -a "$RUNNER_TEMP/build-v83.log") 2>&1
-          APK="$RUNNER_TEMP/v83-output/controle-release-v83.apk"
+          APK="$RUNNER_TEMP/v83-output/controle-release-v83-ci.apk"
           SDK="$ANDROID_HOME"
           BT="$(find "$SDK/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
           test -x "$BT/apksigner"
           test -x "$BT/zipalign"
-          key="$CONTROLE_KEYSTORE_PATH"
-          cert="$RUNNER_TEMP/v83-output/certificate-v83.der"
-          keytool -exportcert -keystore "$key" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" -file "$cert"
-          cert_sha="$(sha256sum "$cert" | awk '{print tolower($1)}')"
-          apk_sha="$(sha256sum "$APK" | awk '{print tolower($1)}')"
-          signer_sha="$("$BT/apksigner" verify --verbose --print-certs "$APK" | sed -n 's/.*Signer #1 certificate SHA-256 digest: //p' | head -1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-          if [[ -z "$signer_sha" || "$signer_sha" != "$cert_sha" ]]; then
-            echo "ERRO: certificado extraído do keystore não corresponde ao signer do APK."
+
+          CERT="$RUNNER_TEMP/v83-output/certificate-ci-disposable.der"
+          keytool -exportcert \
+            -keystore "$CONTROLE_KEYSTORE_PATH" \
+            -storepass "$CONTROLE_KEYSTORE_PASSWORD" \
+            -alias "$CONTROLE_KEY_ALIAS" \
+            -file "$CERT"
+
+          "$BT/apksigner" verify --verbose --min-sdk-version 24 "$APK"
+          SIGNER_SHA="$( "$BT/apksigner" verify --verbose --print-certs "$APK" | sed -n 's/.*Signer #1 certificate SHA-256 digest: //p' | head -1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          CERT_SHA="$(sha256sum "$CERT" | awk '{print tolower($1)}')"
+          APK_SHA="$(sha256sum "$APK" | awk '{print tolower($1)}')"
+
+          if [[ -z "$SIGNER_SHA" || "$SIGNER_SHA" != "$CERT_SHA" ]]; then
+            echo "ERRO: certificado do signer não corresponde ao certificado descartável."
             exit 30
           fi
-          if [[ "$cert_sha" != "$V82_CERT_SHA256_NORMALIZED" ]]; then
-            echo "ERRO: certificado do APK difere do certificado histórico v82."
-            echo "v82 esperado: $V82_CERT_SHA256_NORMALIZED"
-            echo "v83 obtido:   $cert_sha"
-            exit 31
-          fi
-          "$BT/apksigner" verify --verbose --min-sdk-version 24 "$APK"
-          echo "ASSINATURA_OK"
+          echo "ASSINATURA_CI_DESCARTAVEL_OK"
+
           "$BT/zipalign" -c -P 16 4 "$APK"
           echo "ZIPALIGN_OK"
+
           {
             echo "versionName=1.77.0"
             echo "versionCode=83"
             echo "flavor=direta"
-            echo "apk_sha256=$apk_sha"
-            echo "certificate_sha256=$cert_sha"
-            echo "signer_certificate_sha256=$signer_sha"
-            echo "ASSINATURA_OK"
+            echo "signature=CI_DISPOSABLE_NOT_FOR_DISTRIBUTION"
+            echo "apk_sha256=$APK_SHA"
+            echo "ci_certificate_sha256=$CERT_SHA"
+            echo "signer_certificate_sha256=$SIGNER_SHA"
+            echo "ASSINATURA_CI_DESCARTAVEL_OK"
             echo "ZIPALIGN_OK"
+            echo "ASSINATURA_FINAL_LOCAL"
           } | tee "$RUNNER_TEMP/v83-output/build-metadata.txt"
-          echo "APK_SHA256=$apk_sha"
-          echo "CERTIFICATE_SHA256=$cert_sha"
-      - name: Upload APK, certificate, metadata and build log
+
+          echo "APK_SHA256=$APK_SHA"
+          echo "CI_CERTIFICATE_SHA256=$CERT_SHA"
+          echo "ASSINATURA_FINAL_LOCAL"
+
+      - name: Upload APK, metadata and build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: controle-v83-release-direta
+          name: controle-v83-release-direta-ci-disposable
           path: |
             ${{ runner.temp }}/v83-output/
             ${{ runner.temp }}/build-v83.log

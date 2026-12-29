@@ -137,7 +137,16 @@ bool _dataValida(String s) {
 const int _maxRegistrosBackup = 100000;
 const int _maxTextoBackup = 10 * 1024 * 1024;
 
-void _validarEstruturaBackup(Object? valor, [String caminho = 'raiz']) {
+void _validarEstruturaBackup(
+  Object? valor, [
+  String caminho = 'raiz',
+  int profundidade = 0,
+]) {
+  if (profundidade > 64) {
+    throw BackupInvalidoException(
+      'Backup danificado: estrutura profunda demais em $caminho.',
+    );
+  }
   if (valor is num) {
     if (!valor.isFinite || valor.abs() > 1e12) {
       throw BackupInvalidoException('Backup danificado: número inválido em $caminho.');
@@ -148,14 +157,14 @@ void _validarEstruturaBackup(Object? valor, [String caminho = 'raiz']) {
     }
   } else if (valor is Map) {
     for (final entrada in valor.entries) {
-      _validarEstruturaBackup(entrada.value, '$caminho.${entrada.key}');
+      _validarEstruturaBackup(entrada.value, '$caminho.${entrada.key}', profundidade + 1);
     }
   } else if (valor is List) {
     if (valor.length > _maxRegistrosBackup) {
       throw BackupInvalidoException('Backup danificado: lista excede o limite em $caminho.');
     }
     for (var i = 0; i < valor.length; i++) {
-      _validarEstruturaBackup(valor[i], '$caminho[$i]');
+      _validarEstruturaBackup(valor[i], '$caminho[$i]', profundidade + 1);
     }
   }
 }

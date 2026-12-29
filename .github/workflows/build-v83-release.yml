@@ -39,12 +39,12 @@ jobs:
           set -euo pipefail
           exec > >(tee -a "$RUNNER_TEMP/build-v83.log") 2>&1
           for name in KEYSTORE_B64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD V82_CERT_SHA256; do
-            if [[ -z "$"'{!name}' ]]; then
+            if [[ -z "$(printenv "$name")" ]]; then
               echo "ERRO: segredo obrigatório ausente: $name"
               exit 20
             fi
           done
-          expected="$(printf '%s' "$V82_CERT_SHA256" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          expected="$(printf '%s' "$V82_CERT_SHA256" | tr -d '[:space:]:' | tr '[:upper:]' '[:lower:]')"
           if [[ ! "$expected" =~ ^[0-9a-f]{64}$ ]]; then
             echo "ERRO: V82_CERT_SHA256 precisa conter o SHA-256 completo (64 hex) do certificado v82."
             exit 21
@@ -85,7 +85,7 @@ jobs:
           set -euo pipefail
           exec > >(tee -a "$RUNNER_TEMP/build-v83.log") 2>&1
           APK="$RUNNER_TEMP/v83-output/controle-release-v83.apk"
-          SDK="$ANDROID_SDK_ROOT"
+          SDK="$ANDROID_HOME"
           BT="$(find "$SDK/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
           test -x "$BT/apksigner"
           test -x "$BT/zipalign"

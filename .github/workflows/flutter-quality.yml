@@ -8,6 +8,7 @@ on:
       - fix/v73-qualidade-fuso
       - feat/mapeamento-bairros-fluxo
       - fix/firestore-rules-versionadas
+      - fix/golden-comparator-tolerancia-controlada-2026-12-28
   pull_request:
     branches:
       - main

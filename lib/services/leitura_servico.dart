@@ -283,6 +283,10 @@ LeituraHome leituraHomeDe(EstadoLeitor estado, DateTime agora) {
         'Toque em "Ligar agora" — abre as configurações do Android.',
         'Procure "$nomeServicoAcessibilidade" na lista e toque nele.',
         'Ligue o interruptor e confirme em "Permitir".',
+        'Se aparecer "Configuração restrita": volte, abra '
+            'Configurações > Apps > Controle Diário, toque nos '
+            'três pontinhos e em "Permitir configurações '
+            'restritas". Depois repita os passos acima.',
         'Volte pra cá: esta tela mostra "ligada" sozinha.',
       ],
     );

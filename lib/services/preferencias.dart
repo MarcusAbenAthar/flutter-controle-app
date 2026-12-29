@@ -28,6 +28,9 @@ class Preferencias {
   static const _kUidMigrado = 'firestore_uid_migrado_v56';
   static const _kChangelogVisto = 'changelog_ultimo_visto_v70';
   static const _kNivelCache = 'nivel_cache_v81';
+  static const _kBolinha = 'bolinha_flutuante_v84';
+  static const _kSemaforo = 'semaforo_corrida_v84';
+  static const _kSemaforoLimiares = 'semaforo_limiares_v84';
 
   Future<String?> _get(String key) async {
     try {
@@ -198,6 +201,29 @@ class Preferencias {
 
   Future<void> salvarNivelCache(String uid, int nivel) =>
       _set(_kNivelCache, '$uid|$nivel');
+
+  /// Bolinha flutuante opcional (padrão: desligada). Quem
+  /// quer, liga na Conta; permissão de sobreposição só é
+  /// pedida ao ligar.
+  Future<bool> bolinhaFlutuante() async => (await _get(_kBolinha)) == '1';
+
+  Future<void> salvarBolinhaFlutuante(bool ligada) =>
+      _set(_kBolinha, ligada ? '1' : '0');
+
+  /// Semáforo de corridas opcional (padrão: desligado, com
+  /// aviso de risco de banimento ao ligar — módulo isolado,
+  /// removível sem tocar no leitor).
+  Future<bool> semaforoCorrida() async => (await _get(_kSemaforo)) == '1';
+
+  Future<void> salvarSemaforoCorrida(bool ligado) =>
+      _set(_kSemaforo, ligado ? '1' : '0');
+
+  /// Limiares do semáforo do motorista: "verde|amarelo" em
+  /// R$/km líquido. null = padrão do serviço.
+  Future<String?> semaforoLimiares() => _get(_kSemaforoLimiares);
+
+  Future<void> salvarSemaforoLimiares(double verde, double amarelo) =>
+      _set(_kSemaforoLimiares, '$verde|$amarelo');
 
   /// Já existe configuração do motorista salva neste aparelho?
   /// (mesma chave do LocalRepository; só leitura de presença)

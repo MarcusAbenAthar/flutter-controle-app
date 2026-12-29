@@ -219,7 +219,11 @@ class FirestoreRepository implements ControleRepository {
     _uid = novoUid;
     _sincronizacaoBloqueada = false;
     return _enfileirarNuvem(() async {
-      if (novoUid == null || !migrar) return;
+      if (novoUid == null) return;
+      if (!migrar) {
+        _sincronizacaoBloqueada = !await _podeEspelharPara(novoUid);
+        return;
+      }
       try {
         await _restaurarSeLocalVazioInterno(uidAlvo: novoUid);
         _sincronizacaoBloqueada = false;

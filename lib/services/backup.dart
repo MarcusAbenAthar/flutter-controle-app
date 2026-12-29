@@ -133,9 +133,60 @@ bool _dataValida(String s) {
       data.day == dia;
 }
 
+/// Limites defensivos para impedir backups excessivos ou numericamente inválidos.
+const int _maxRegistrosBackup = 100000;
+const int _maxTextoBackup = 10 * 1024 * 1024;
+
+void _validarEstruturaBackup(
+  Object? valor, [
+  String caminho = 'raiz',
+  int profundidade = 0,
+]) {
+  if (profundidade > 64) {
+    throw BackupInvalidoException(
+      'Backup danificado: estrutura profunda demais em $caminho.',
+    );
+  }
+  if (valor is num) {
+    if (!valor.isFinite || valor.abs() > 1e12) {
+      throw BackupInvalidoException('Backup danificado: número inválido em $caminho.');
+    }
+  } else if (valor is String) {
+    if (valor.length > 4096) {
+      throw BackupInvalidoException('Backup danificado: campo de texto excede o limite em $caminho.');
+    }
+  } else if (valor is Map) {
+    for (final entrada in valor.entries) {
+      _validarEstruturaBackup(entrada.value, '$caminho.${entrada.key}', profundidade + 1);
+    }
+  } else if (valor is List) {
+    if (valor.length > _maxRegistrosBackup) {
+      throw BackupInvalidoException('Backup danificado: lista excede o limite em $caminho.');
+    }
+    for (var i = 0; i < valor.length; i++) {
+      _validarEstruturaBackup(valor[i], '$caminho[$i]', profundidade + 1);
+    }
+  }
+}
+
 /// Valida e interpreta o arquivo. Lança [BackupInvalidoException]
 /// com mensagem simples em pt-BR quando não é um backup válido.
 BackupDados analisarBackup(String texto) {
+  try {
+    return _analisarBackupInterno(texto);
+  } on BackupInvalidoException {
+    rethrow;
+  } catch (_) {
+    throw const BackupInvalidoException(
+      'Backup danificado: há um campo com tipo ou formato inválido. Nenhum dado foi importado.',
+    );
+  }
+}
+
+BackupDados _analisarBackupInterno(String texto) {
+  if (texto.length > _maxTextoBackup) {
+    throw const BackupInvalidoException('Backup danificado: arquivo excede 10 MB.');
+  }
   Object? bruto;
   try {
     bruto = jsonDecode(texto);
@@ -148,6 +199,7 @@ BackupDados analisarBackup(String texto) {
         'Este arquivo não é um backup válido do Controle Diário.');
   }
   final mapa = bruto;
+  _validarEstruturaBackup(mapa);
   if (mapa['aplicativo'] != aplicativoBackup) {
     throw const BackupInvalidoException(
         'Este arquivo não é um backup do Controle Diário.');
@@ -206,12 +258,14 @@ BackupDados analisarBackup(String texto) {
       'Backup danificado: as configurações do motorista estão inválidas.',
     );
   }
+  final exportadoEmTexto = mapa['exportadoEm'];
+  if (exportadoEmTexto is! String || DateTime.tryParse(exportadoEmTexto) == null) {
+    throw const BackupInvalidoException('Backup danificado: data de exportação inválida.');
+  }
   final configJson = configBruta;
   final motoristaJson = configJson['motorista'] as Map<String, dynamic>;
   return BackupDados(
-    exportadoEm:
-        DateTime.tryParse(mapa['exportadoEm'] as String? ?? '') ??
-            DateTime.now(),
+    exportadoEm: DateTime.parse(exportadoEmTexto),
     lancamentos: lancamentos,
     corridas: corridas,
     fechamentos: fechamentos,

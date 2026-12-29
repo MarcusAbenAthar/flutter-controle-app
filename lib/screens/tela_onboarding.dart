@@ -299,10 +299,82 @@ class _TelaOnboardingState extends State<TelaOnboarding> {
               precoComb,
               hint: 'Exemplo',
             ),
-            campo(
-              'Meta por dia — só referência, pode pular (opcional) R\$',
-              meta,
-              hint: 'Exemplo',
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(bottom: 8),
+              title: const Text('Definir meta diária (opcional)'),
+              subtitle: const Text('Você pode configurar isso depois.'),
+              children: [
+                campo(
+                  'Meta por dia — só referência R\
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: salvando ? null : () => _concluir(salvar: true),
+              child: const Text('Começar'),
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: salvando ? null : () => _concluir(salvar: false),
+              child: const Text('Configurar depois'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Bloco visual de período do onboarding: "configurar uma vez"
+/// (destaque) contra "lançar todo dia" (apagado). Sem manual:
+/// dois blocos, duas frases.
+class _BlocoPeriodo extends StatelessWidget {
+  final IconData icone;
+  final String titulo;
+  final String texto;
+  final bool destaque;
+  const _BlocoPeriodo({
+    required this.icone,
+    required this.titulo,
+    required this.texto,
+    required this.destaque,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context);
+    final cor = destaque
+        ? tema.colorScheme.primary
+        : tema.colorScheme.onSurfaceVariant;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: destaque
+            ? tema.colorScheme.primaryContainer.withValues(alpha: 0.45)
+            : tema.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: cor.withValues(alpha: 0.45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icone, size: 20, color: cor),
+          const SizedBox(height: 6),
+          Text(
+            titulo,
+            style: tema.textTheme.titleSmall?.copyWith(color: cor),
+          ),
+          const SizedBox(height: 2),
+          Text(texto, style: tema.textTheme.bodySmall),
+        ],
+      ),
+    );
+  }
+}
+,
+                  meta,
+                  hint: 'Exemplo',
+                ),
+              ],
             ),
             const SizedBox(height: 16),
             FilledButton(

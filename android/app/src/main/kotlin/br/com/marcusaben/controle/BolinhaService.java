@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
+import android.graphics.Point;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
@@ -94,6 +95,7 @@ public class BolinhaService extends Service {
             return START_NOT_STICKY;
         }
         if (bolinha == null) criarBolinha();
+        if (bolinha != null) ajustarPosicao(true);
         String sinal = intent == null
                 ? null : intent.getStringExtra(EXTRA_SINAL);
         if (sinal != null && !SINAL_NEUTRO.equals(sinal)) {
@@ -126,6 +128,7 @@ public class BolinhaService extends Service {
                 getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         params.x = prefs.getInt("bolinha_x", dp(16));
         params.y = prefs.getInt("bolinha_y", dp(240));
+        ajustarPosicao(true);
         bolinha.setOnTouchListener(new Arrastar());
         try {
             janela.addView(bolinha, params);
@@ -133,6 +136,57 @@ public class BolinhaService extends Service {
             bolinha = null;
             stopSelf();
         }
+    }
+
+    /**
+     * Recupera coordenadas antigas ou fora da área útil após
+     * rotação, mudança de resolução ou restauração do processo.
+     * Mantém a bolinha inteira visível, longe das barras do sistema.
+     */
+    private void ajustarPosicao(boolean persistir) {
+        if (janela == null || params == null) return;
+        Point tela = new Point();
+        try {
+            janela.getDefaultDisplay().getRealSize(tela);
+        } catch (Exception ignored) {
+            tela.x = getResources().getDisplayMetrics().widthPixels;
+            tela.y = getResources().getDisplayMetrics().heightPixels;
+        }
+        if (tela.x <= 0 || tela.y <= 0) return;
+
+        int margem = dp(8);
+        int topo = dp(32);
+        int rodape = dp(64);
+        int maxX = Math.max(0, tela.x - params.width - margem);
+        int maxY = Math.max(0, tela.y - params.height - rodape);
+        int minX = Math.min(margem, maxX);
+        int minY = Math.min(topo, maxY);
+        int x = Math.max(minX, Math.min(params.x, maxX));
+        int y = Math.max(minY, Math.min(params.y, maxY));
+        boolean mudou = x != params.x || y != params.y;
+        params.x = x;
+        params.y = y;
+
+        if (persistir && mudou) {
+            getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit()
+                    .putInt("bolinha_x", x)
+                    .putInt("bolinha_y", y)
+                    .apply();
+        }
+        if (bolinha != null && bolinha.getParent() != null) {
+            try {
+                janela.updateViewLayout(bolinha, params);
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    @Override
+    public void onConfigurationChanged(
+            android.content.res.Configuration novaConfiguracao) {
+        super.onConfigurationChanged(novaConfiguracao);
+        ajustarPosicao(true);
     }
 
     private void pintar(String sinal) {
@@ -209,10 +263,7 @@ public class BolinhaService extends Service {
                     if (arrastou) {
                         params.x = inicioX + dx;
                         params.y = inicioY + dy;
-                        try {
-                            janela.updateViewLayout(bolinha, params);
-                        } catch (Exception ignored) {
-                        }
+                        ajustarPosicao(false);
                     }
                     return true;
                 case MotionEvent.ACTION_UP:

@@ -549,6 +549,85 @@ String montarPacoteFeedback({
   return b.toString();
 }
 
+/// Marcus 30/12 13:43: "Tem que ir tudo num botão só".
+/// Pacote completo do botão Enviar feedback: diagnóstico
+/// mascarado (base) + log do depurador de tela quando ligado
+/// + última imagem OCR recente em base64. A caixa central
+/// aceita texto até 200.000 caracteres (RLS do Supabase):
+/// o depurador entra pela cauda (mais recente) e qualquer
+/// corte é declarado com tamanhos — nada some em silêncio.
+/// Imagem já vem reduzida do nativo para caber; se mesmo
+/// assim não couber, ela é declarada fora, nunca cortada
+/// no meio (base64 quebrado não serve).
+const int limitePacoteFeedbackCentral = 195000;
+
+String montarPacoteFeedbackCompleto({
+  required String pacoteBase,
+  required bool depuradorLigado,
+  required String logDepurador,
+  String imagemBase64 = '',
+  int limite = limitePacoteFeedbackCentral,
+}) {
+  final b = StringBuffer(pacoteBase.trimRight());
+  b.writeln();
+  b.writeln();
+  b.writeln('== Depurador de tela (botão único) ==');
+  if (!depuradorLigado) {
+    b.writeln(
+      'Depurador desligado neste aparelho: nenhum dump '
+      'coletado para enviar.',
+    );
+  } else if (logDepurador.trim().isEmpty) {
+    b.writeln('Depurador ligado, mas sem dump registrado ainda.');
+  } else {
+    // Reserva para a seção da imagem (cabeçalho + base64).
+    final reservaImagem = imagemBase64.isEmpty
+        ? 200
+        : imagemBase64.length + 300;
+    final cabecalho =
+        'Dump bruto da tela como coletado (exceção de um '
+        'toque do motorista).\n';
+    final disponivel = limite - b.length - reservaImagem - cabecalho.length;
+    if (disponivel <= 0) {
+      b.writeln(
+        'Dump de ${logDepurador.length} caracteres NÃO coube '
+        'no limite da caixa central junto do diagnóstico; '
+        'use Compartilhar log do depurador.',
+      );
+    } else if (logDepurador.length <= disponivel) {
+      b.write(cabecalho);
+      b.write(logDepurador.trimRight());
+      b.writeln();
+    } else {
+      final cauda = logDepurador.substring(logDepurador.length - disponivel);
+      b.writeln(
+        'Dump truncado pela cauda: ${cauda.length} de '
+        '${logDepurador.length} caracteres (os mais recentes); '
+        'o começo ficou no aparelho.',
+      );
+      b.write(cabecalho);
+      b.write(cauda.trimRight());
+      b.writeln();
+    }
+  }
+  b.writeln();
+  b.writeln('== Última imagem OCR (botão único) ==');
+  if (imagemBase64.isEmpty) {
+    b.writeln('Nenhuma imagem recente (≤30 min) para enviar.');
+  } else if (b.length + imagemBase64.length + 120 > limite) {
+    b.writeln(
+      'Imagem de ${imagemBase64.length} caracteres em base64 '
+      'NÃO coube no limite da caixa central; use '
+      'Compartilhar feedback.',
+    );
+  } else {
+    b.writeln('JPEG reduzido em base64 (decodificar a linha abaixo):');
+    b.writeln(imagemBase64);
+  }
+  final texto = b.toString().trimRight();
+  return texto.length <= limite ? texto : texto.substring(0, limite);
+}
+
 /// Interpreta o mapa nativo do estado; campo ausente = padrão
 /// ligado (estado inicial não depende de religar na mão).
 EstadoLeitor estadoLeitorDeMapa(Map<String, dynamic>? m) {
@@ -926,6 +1005,27 @@ class ServicoLeituraCorrida {
     } catch (e) {
       return (ok: false, detalhe: '$e');
     }
+  }
+
+  /// Botão único (Marcus 30/12): última imagem OCR recente
+  /// reduzida em base64 para caber na caixa central, sem
+  /// apagar a origem — apaga só após o envio confirmar
+  /// ([apagarImagemFeedback]). Vazio sem imagem recente.
+  Future<String> imagemFeedbackBase64() async {
+    try {
+      final r = await _channel.invokeMapMethod<String, dynamic>(
+        'imagemFeedback',
+      );
+      return r?['base64'] as String? ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  Future<void> apagarImagemFeedback() async {
+    try {
+      await _channel.invokeMethod('apagarImagemFeedback');
+    } catch (_) {}
   }
 
   /// v27 alternativa manual: salva o zip em Downloads e

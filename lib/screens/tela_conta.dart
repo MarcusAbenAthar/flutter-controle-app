@@ -1286,11 +1286,14 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Vai para a caixa central com seu nome, e-mail, '
-              'versão do app e modelo do aparelho, junto do '
-              'diagnóstico e das últimas corridas anotadas '
-              '(data, hora, valor, km e bairro/cidade) — sem '
-              'nome de passageiro nem endereço completo.',
+              'Um toque manda tudo para a caixa central: seu '
+              'nome, e-mail, versão e aparelho, diagnóstico, '
+              'últimas corridas, o log do depurador de tela '
+              'se ele estiver ligado e a última imagem '
+              'coletada se for recente. O registro das '
+              'corridas nunca guarda nome de passageiro nem '
+              'endereço completo; depurador e imagem são a '
+              'exceção deste envio, só neste toque.',
             ),
             const SizedBox(height: 12),
             TextField(
@@ -1341,8 +1344,19 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
       );
       return;
     }
-    final pacote = await _montarPacote();
-    final aparelho = await ServicoLeituraCorrida().infoAparelho();
+    // Botão único (Marcus 30/12): diagnóstico + depurador
+    // ligado + imagem OCR recente, tudo neste envio.
+    final servico = ServicoLeituraCorrida();
+    final statusDepurador = await servico.diagnosticoDetalhadoStatus();
+    final pacote = montarPacoteFeedbackCompleto(
+      pacoteBase: await _montarPacote(),
+      depuradorLigado: statusDepurador.ligado,
+      logDepurador: statusDepurador.ligado
+          ? await servico.textoDiagnosticoDetalhado()
+          : '',
+      imagemBase64: await servico.imagemFeedbackBase64(),
+    );
+    final aparelho = await servico.infoAparelho();
     try {
       await ServicoFeedbackCentral().enviar(
         montarLinhaFeedback(
@@ -1357,6 +1371,8 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
           pacote: pacote,
         ),
       );
+      // Imagem só apaga depois do envio confirmado.
+      await servico.apagarImagemFeedback();
       if (mounted) _avisar('Feedback enviado. Obrigado!');
     } on FeedbackCentralException catch (e) {
       if (mounted) _avisar(e.mensagem);

@@ -337,6 +337,8 @@ const historicoChangelog = <EntradaChangelog>[
     data: '30/12/2026',
     itens: [
       'Leitor: quando a tela mostra parcela e total, vale o total rotulado da corrida.',
+      'Enviar feedback agora manda tudo num botão só: diagnóstico, depurador de tela se estiver ligado e última imagem coletada se for recente.',
+      'Reajuste maior que o card só confirma com excesso de tempo ou km provado; sem prova, fica para você confirmar.',
     ],
   ),
 ];

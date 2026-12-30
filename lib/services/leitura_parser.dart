@@ -468,7 +468,9 @@ LeituraTela? interpretarTela(
   final temMinKm =
       linhas.any(
         (l) =>
-            RegExp(r'\d+\s*min(?:\d+s|\b).*\d+(?:[.,]\d+)?\s*km\b').hasMatch(l) ||
+            RegExp(
+              r'\d+\s*min(?:\d+s|\b).*\d+(?:[.,]\d+)?\s*km\b',
+            ).hasMatch(l) ||
             RegExp(r'\d+(?:[.,]\d+)?\s*km\b.*\d+\s*min(?:\d+s|\b)').hasMatch(l),
       ) ||
       (linhas.any((l) => RegExp(r'\d+\s*min(?:\d+s|\b)').hasMatch(l)) &&
@@ -851,7 +853,6 @@ LeituraTela? interpretarTela(
   // ultima viagem/ultima corrida/voce ganhou; secao de
   // ganhos/total/hoje/semana/resumo rejeita. Encerrada sem
   // rotulo forte nao fornece valor final.
-  var valorFinalSecaoForte = false;
   if (fase == FaseCorrida.encerrada) {
     var valorSecao = 0.0;
     // Feedback 30/12 (Harley, Uber): detalhe da última viagem
@@ -924,14 +925,10 @@ LeituraTela? interpretarTela(
       }
     }
     valor = valorSecaoRotulado > 0 ? valorSecaoRotulado : valorSecao;
-    // Harley 30/12: Comfort card R$ 23,00, final R$ 33,03 na
-    // seção última viagem sem rótulo "total/ganhou" — valor
-    // de seção forte já é final provado (ganhos do dia são
-    // rejeitados acima); inequívoco mesmo sem o rótulo.
-    // Só com km+tempo da viagem na mesma tela (lista de
-    // ganhos) a seção é prova completa; última viagem pelada
-    // já mostrou total do dia (v64) e não vira inequívoco.
-    valorFinalSecaoForte = valor > 0 && temMinKm;
+    // Marcus 30/12 12:06: seção com km+tempo NÃO confirma
+    // sozinha. Final maior que o card só confirma com excesso
+    // de tempo/km provado contra o card (leitura_filas);
+    // sem excesso, reajuste a confirmar fora do bruto.
   }
   // v66: em aceite/embarque/andamento o R$ da tela é o total
   // do dia no cabeçalho, nunca o valor da corrida (o valor
@@ -1398,13 +1395,12 @@ LeituraTela? interpretarTela(
     passageiroVerificado: passageiroVerificado,
     valorFinalInequivoco:
         fase == FaseCorrida.encerrada &&
-        (valorFinalSecaoForte ||
-            _contem(linhas, [
-              'voce ganhou',
-              'ganhos da viagem',
-              'ganhos da corrida',
-              'total da viagem',
-            ])),
+        _contem(linhas, [
+          'voce ganhou',
+          'ganhos da viagem',
+          'ganhos da corrida',
+          'total da viagem',
+        ]),
   );
 }
 

@@ -1992,7 +1992,22 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
       final referencia = valorCard > 0 ? valorCard : base.valor;
       final cardEraOcrDiv =
           base.valorLidoDaTela || (cardConfirmado?.lidoDaTela ?? false);
-      if (referencia > 0 && !cardEraOcrDiv && !leitura.valorFinalInequivoco) {
+      // Excesso provado contra o card (tempo/km finais >20%
+      // acima do estimado) libera a divergência grande;
+      // seção forte sozinha não libera (Marcus 30/12 12:06).
+      final estimadoGate = base.tempoEstimadoMin > 0
+          ? base.tempoEstimadoMin
+          : (cardConfirmado?.tempoMin ?? 0);
+      final kmEstimadoGate = base.kmDestino > 0
+          ? base.kmDestino
+          : (cardConfirmado?.kmDestino ?? 0);
+      final excessoProvado =
+          (estimadoGate > 0 && leitura.tempoMin > estimadoGate * 1.2) ||
+          (kmEstimadoGate > 0 && leitura.kmDestino > kmEstimadoGate * 1.2);
+      if (referencia > 0 &&
+          !cardEraOcrDiv &&
+          !leitura.valorFinalInequivoco &&
+          !excessoProvado) {
         final diff = (valorFinalVisto - referencia).abs();
         if (diff > 1.00 && diff > referencia * 0.10) {
           valorAplicado = referencia;
@@ -2136,8 +2151,7 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
             ? base.kmDestino
             : (cardConfirmado?.kmDestino ?? 0);
         final excedeuKm =
-            kmEstimado > 0 &&
-            leitura.kmDestino > kmEstimado * 1.2;
+            kmEstimado > 0 && leitura.kmDestino > kmEstimado * 1.2;
         final referenciaDiv = valorCard > 0 ? valorCard : base.valor;
         final diffDiv = referenciaDiv > 0
             ? (valorFinalVisto - referenciaDiv).abs()

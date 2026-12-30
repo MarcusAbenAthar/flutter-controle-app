@@ -655,6 +655,24 @@ public class LeituraCorridaChannel {
                     result.success(compartilharLogDepurador());
                     break;
                 }
+                case "imagemFeedback": {
+                    // Botao unico (Marcus 30/12): ultima imagem
+                    // OCR recente reduzida em base64 p/ caixa
+                    // central; origem NAO apaga aqui.
+                    result.success(imagemFeedbackBase64());
+                    break;
+                }
+                case "apagarImagemFeedback": {
+                    try {
+                        java.nio.file.Files.deleteIfExists(
+                                CorridaAccessibilityService
+                                        .arquivoImagemFeedback(activity)
+                                        .toPath());
+                    } catch (Throwable ignored) {
+                    }
+                    result.success(null);
+                    break;
+                }
                 case "salvarLogDownloads": {
                     // v27 alternativa manual: zip em Downloads,
                     // caminho exato devolvido para a tela.
@@ -913,6 +931,56 @@ public class LeituraCorridaChannel {
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    /** Imagem OCR recente reduzida (JPEG <=45 KB) em base64,
+     *  para caber no limite de texto da caixa central junto
+     *  do diagnostico e do depurador. Vazio sem imagem. */
+    private Map<String, Object> imagemFeedbackBase64() {
+        Map<String, Object> r = new HashMap<>();
+        r.put("base64", "");
+        try {
+            CorridaAccessibilityService
+                    .apagarImagemFeedbackExpirada(activity);
+            java.io.File imagem = CorridaAccessibilityService
+                    .arquivoImagemFeedback(activity);
+            if (!imagem.exists() || imagem.length() == 0) return r;
+            android.graphics.Bitmap bmp =
+                    android.graphics.BitmapFactory.decodeFile(
+                            imagem.getAbsolutePath());
+            if (bmp == null) return r;
+            int largura = Math.min(bmp.getWidth(), 720);
+            if (largura < bmp.getWidth()) {
+                int altura = Math.max(1, Math.round(
+                        bmp.getHeight() * (largura
+                                / (float) bmp.getWidth())));
+                android.graphics.Bitmap menor =
+                        android.graphics.Bitmap.createScaledBitmap(
+                                bmp, largura, altura, true);
+                bmp.recycle();
+                bmp = menor;
+            }
+            byte[] dados = null;
+            for (int qualidade = 70; qualidade >= 25;
+                    qualidade -= 15) {
+                java.io.ByteArrayOutputStream saida =
+                        new java.io.ByteArrayOutputStream();
+                bmp.compress(
+                        android.graphics.Bitmap.CompressFormat.JPEG,
+                        qualidade, saida);
+                dados = saida.toByteArray();
+                if (dados.length <= 45000) break;
+            }
+            bmp.recycle();
+            if (dados != null && dados.length <= 60000) {
+                r.put("base64", android.util.Base64.encodeToString(
+                        dados, android.util.Base64.NO_WRAP));
+                r.put("bytes", (long) dados.length);
+            }
+        } catch (Throwable ignored) {
+            r.put("base64", "");
+        }
+        return r;
     }
 
     private Map<String, Object> compartilharLogDepurador() {

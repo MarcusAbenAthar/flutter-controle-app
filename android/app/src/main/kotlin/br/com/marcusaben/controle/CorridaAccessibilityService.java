@@ -2233,7 +2233,12 @@ public class CorridaAccessibilityService extends AccessibilityService {
                 && !l.contains(" corrida ") && !l.contains(" passageiro ")
                 && !l.contains(" parada ") && !l.contains(" destino ")
                 && !l.contains(" embarque ") && !l.contains(" min ")
-                && !l.contains(" km ");
+                && !l.contains(" km ")
+                // "Hoje, mais tarde" e data da tela, nao bairro
+                // (print Marcus 30/12 11:53).
+                && !l.contains(" hoje ") && !l.contains(" amanha ")
+                && !l.contains(" ontem ") && !l.contains(" agora ")
+                && !l.contains(" mais tarde ");
     }
 
     /** v62 mascara de SAIDA: o que vai pra fila/log/registro

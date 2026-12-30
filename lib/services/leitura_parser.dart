@@ -35,6 +35,14 @@ bool _localPlausivel(String t) {
       'ganhos',
       'tendencias',
       'spotify',
+      // Print Marcus 30/12 11:53: "Hoje, mais tarde" (data da
+      // tela) virou bairro destino. Palavra temporal não é
+      // bairro nem cidade.
+      'hoje',
+      'amanha',
+      'ontem',
+      'agora',
+      'mais tarde',
     ],
   );
 }

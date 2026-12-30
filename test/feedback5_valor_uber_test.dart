@@ -95,4 +95,16 @@ void main() {
     expect(r.tocadas.single.valor, 18.20);
     expect(r.tocadas.single.reajusteAConfirmar, isTrue);
   });
+
+  test('data da tela não vira bairro (print 30/12 11:53)', () {
+    final l = interpretarTela(uber, [
+      'UberX',
+      'R\$ 28,42',
+      '8 min (20,2 km)',
+      'Local: Hoje, mais tarde',
+      'Aceitar',
+    ]);
+    expect(l?.bairroDestino, isNot('Hoje'));
+    expect(l?.bairroEmbarque, isNot('Hoje'));
+  });
 }

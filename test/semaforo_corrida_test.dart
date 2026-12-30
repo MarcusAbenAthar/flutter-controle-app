@@ -78,5 +78,36 @@ void main() {
       expect(java, contains('valor / km - custoKm'));
       expect(java, contains('liquidoKm >= limiares[0]'));
     });
+
+    test('sem bolinha usa aviso silencioso por 8 s com dedupe de 2 s', () {
+      final java = File(
+        'android/app/src/main/kotlin/br/com/marcusaben/controle/'
+        'SemaforoBolinha.java',
+      ).readAsStringSync();
+      final bolinha = File(
+        'android/app/src/main/kotlin/br/com/marcusaben/controle/'
+        'BolinhaService.java',
+      ).readAsStringSync();
+
+      // Os dois recursos continuam opcionais e desligados por padrão.
+      expect(java, contains('prefs.getString(K_SEMAFORO, "0")'));
+      expect(java, contains('prefs.getString(K_BOLINHA, "0")'));
+      // Sem bolinha ou sem permissão, só o sinal vai para a notificação.
+      expect(
+        java,
+        contains('if (bolinhaLigada && BolinhaService.temPermissao(ctx))'),
+      );
+      expect(java, contains('notificar(ctx, sinal)'));
+      expect(java, contains('setContentTitle(titulo)'));
+      expect(java, isNot(contains('setContentText(')));
+
+      // Dedupe monotônico de 2 s e janela visual de 8 s nos dois caminhos.
+      expect(java, contains('SystemClock.elapsedRealtime()'));
+      expect(java, contains('agora - ultimoEmMs < 2000'));
+      expect(java, contains('b.setTimeoutAfter(8_000)'));
+      expect(java, contains('HANDLER.postDelayed(EXPIRAR_NOTIFICACAO, 8_000)'));
+      expect(java, contains('manager.cancel(ID_NOTIFICACAO)'));
+      expect(bolinha, contains('SINAL_VISIVEL_MS = 8_000'));
+    });
   });
 }

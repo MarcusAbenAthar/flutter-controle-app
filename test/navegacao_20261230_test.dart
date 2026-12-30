@@ -81,9 +81,7 @@ void main() {
     expect(t.texto('nav.relatorios'), 'Relatórios');
   });
 
-  testWidgets('Hoje: resumo + 4 botões grandes levam às abas', (
-    tester,
-  ) async {
+  testWidgets('Hoje: resumo + 4 botões grandes levam às abas', (tester) async {
     tester.view.physicalSize = const Size(800, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -108,6 +106,21 @@ void main() {
     // Resumo do dia reaproveitado, sem formulário nem histórico.
     expect(find.text('R\$ 493,19'), findsOneWidget);
     expect(find.text('Salvar dia'), findsNothing);
+    // Meta com indicador (Marcus 30/12): valor, estado e
+    // botão de alterar visíveis — bandeira não é enfeite.
+    expect(find.byKey(const ValueKey('meta-alterar')), findsOneWidget);
+    expect(find.textContaining('meta de hoje'), findsWidgets);
+    // Paleta anterior: botão grande em superfície neutra,
+    // sem o verde-azulado forte do tonal.
+    final estilo = tester
+        .widget<FilledButton>(
+          find.byKey(const ValueKey('hoje-botao-orcamento')),
+        )
+        .style;
+    expect(
+      estilo?.backgroundColor?.resolve({}),
+      temaControle(Brightness.dark).colorScheme.surface,
+    );
     expect(find.text('Histórico'), findsNothing);
 
     for (final chave in [
@@ -123,8 +136,8 @@ void main() {
       await tester.tap(botao);
       await tester.pump();
     }
-    // Orçamento, Corridas, Relatórios, Conta — nessa ordem de toque.
-    expect(abas, [2, 1, 4, 3]);
+    // Orçamento, Corridas, Relatórios, Conta (por último).
+    expect(abas, [2, 1, 3, 4]);
 
     await tester.tap(find.byKey(const ValueKey('hoje-atalho-lancamentos')));
     await tester.tap(find.byKey(const ValueKey('hoje-atalho-dirigindo')));
@@ -142,8 +155,8 @@ void main() {
       home.indexOf('TelaHoje('),
       home.indexOf('TelaCorridas('),
       home.indexOf('TelaOrcamento('),
-      home.indexOf('TelaConta('),
       home.indexOf('TelaRelatorios('),
+      home.indexOf('TelaConta('),
     ];
     expect(ordem.every((i) => i >= 0), isTrue);
     expect(ordem, [...ordem]..sort());
@@ -154,8 +167,8 @@ void main() {
       'nav.hoje',
       'nav.corridas',
       'nav.orcamento',
-      'nav.conta',
       'nav.relatorios',
+      'nav.conta',
     ]) {
       expect(barra, contains(chave), reason: chave);
     }

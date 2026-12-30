@@ -7,7 +7,7 @@
 
 > Convenção de leitura: fato confirmado, decisão do Marcus e plano ainda não construído são coisas diferentes e estão marcados como tal. Número sem fonte não entra como fato. Concluído, parcial e pendente são distinguidos; nada é marcado 100% com limitação relevante aberta.
 
-> **v88 (1.82.0, versionCode 88) em preparação — não publicada até prova completa:** 5 abas Hoje/Corridas/Orçamento/Conta/Relatórios, orçamento com número, custo aluguel/semana ou financiamento/mês sem carro próprio, relatórios apps+particular, bairro/localização precisa opt-in, desligar total sem notificação. Base main v85; aparelho do Marcus em v87 sem fonte no repo — versão final maior para não colidir.
+> **v89 (1.83.0, versionCode 89):** paleta anterior restaurada nas 5 telas e meta do dia com indicador (valor, progresso, quanto falta, Alterar meta). v88 publicada em 30/12 com: 5 abas Hoje/Corridas/Orçamento/Relatórios/Conta, orçamento com número, custo aluguel/semana ou financiamento/mês sem carro próprio, relatórios apps+particular, bairro/localização precisa opt-in, desligar total sem notificação. Base main v85; aparelho do Marcus em v87 sem fonte no repo — versão final maior para não colidir.
 
 ## Índice
 

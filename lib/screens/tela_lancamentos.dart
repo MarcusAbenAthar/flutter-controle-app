@@ -207,6 +207,39 @@ class _TelaLancamentosState extends State<TelaLancamentos>
     return buffer.toString();
   }
 
+  Future<void> _editarMeta(BuildContext context) async {
+    final controller = TextEditingController(text: fmtCampo(metaDia, casas: 0));
+    final valor = await showDialog<double>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Meta do dia'),
+        content: TextField(
+          controller: controller,
+          inputFormatters: const [formatadorDinheiro],
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(
+            labelText: 'Líquido alvo R\$',
+            hintText: '600',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, parseNum(controller.text)),
+            child: const Text('Salvar meta'),
+          ),
+        ],
+      ),
+    );
+    if (valor != null && valor > 0) {
+      await Preferencias().salvarMetaDia(valor);
+      if (mounted) setState(() => metaDia = valor);
+    }
+  }
+
   /// Resumo de hoje + meta do dia num card só (sem repetir os
   /// números nas métricas do formulário quando é o dia de hoje).
   Widget _resumoHoje(BuildContext context) {
@@ -253,173 +286,152 @@ class _TelaLancamentosState extends State<TelaLancamentos>
     );
     return Card(
       color: tema.colorScheme.primaryContainer,
+      clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
         side: BorderSide(
           color: tema.colorScheme.primary.withValues(alpha: 0.45),
         ),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: ad.infoCentro
-              ? CrossAxisAlignment.center
-              : CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'HOJE • LÍQUIDO',
-                    textAlign: ad.infoCentro ? TextAlign.center : null,
-                    style: tema.textTheme.labelSmall,
+      child: InkWell(
+        key: const ValueKey('meta-card'),
+        onTap: () => _editarMeta(context),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: ad.infoCentro
+                ? CrossAxisAlignment.center
+                : CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'HOJE • LÍQUIDO',
+                      textAlign: ad.infoCentro ? TextAlign.center : null,
+                      style: tema.textTheme.labelSmall,
+                    ),
                   ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.flag_outlined, size: 20),
-                  tooltip: 'Editar meta do dia',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () async {
-                    final controller = TextEditingController(
-                      text: fmtCampo(metaDia, casas: 0),
-                    );
-                    final valor = await showDialog<double>(
-                      context: context,
-                      builder: (ctx) => AlertDialog(
-                        title: const Text('Meta do dia'),
-                        content: TextField(
-                          controller: controller,
-                          inputFormatters: const [formatadorDinheiro],
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          decoration: const InputDecoration(
-                            labelText: 'Líquido alvo R\$',
-                            hintText: '600',
-                          ),
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.pop(ctx),
-                            child: const Text('Cancelar'),
-                          ),
-                          FilledButton(
-                            onPressed: () =>
-                                Navigator.pop(ctx, parseNum(controller.text)),
-                            child: const Text('Salvar meta'),
-                          ),
-                        ],
-                      ),
-                    );
-                    if (valor != null && valor > 0) {
-                      await Preferencias().salvarMetaDia(valor);
-                      if (mounted) setState(() => metaDia = valor);
-                    }
-                  },
-                ),
-              ],
-            ),
-            // Número crítico: direto, sem contagem animada —
-            // entre corridas ele lê quanto fez e quanto falta
-            // na hora, sem esperar animação nenhuma.
-            Text(
-              // Daltonismo/alto contraste: símbolo junto do
-              // sinal, nunca só a cor (v36).
-              '${tema.cores.prefixoSinal(liquido)}${brl(liquido)}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 36,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.6,
-                fontFeatures: const [FontFeature.tabularFigures()],
-                color: tema.cores.sinalComSimbolo && liquido != 0
-                    ? (liquido > 0 ? tema.cores.lucro : tema.cores.prejuizo)
-                    : tema.colorScheme.onPrimaryContainer,
-              ),
-            ),
-            const SizedBox(height: 10),
-            // v79 (Marcus 28/12): UMA barra só — azul do
-            // bruto por baixo, na mesma trilha, e verde do
-            // líquido sobrepondo por cima. O trecho azul que
-            // sobra à direita do verde é o gasto do dia em
-            // relação à meta.
-            Stack(
-              children: [
-                BarraProgressoAnimada(
-                  fracao: metaDia > 0 ? ganhos / metaDia : 0,
-                  cor: const Color(0xFF3B82F6),
-                  fundo: tema.colorScheme.onPrimaryContainer.withValues(
-                    alpha: 0.18,
+                  // Bandeira com rótulo: sem texto parecia enfeite
+                  // (Marcus 30/12). Tocar aqui ou no card inteiro
+                  // abre a alteração da meta.
+                  TextButton.icon(
+                    key: const ValueKey('meta-alterar'),
+                    icon: const Icon(Icons.flag_outlined, size: 18),
+                    label: const Text('Alterar meta'),
+                    onPressed: () => _editarMeta(context),
                   ),
-                ),
-                BarraProgressoAnimada(
-                  fracao: progresso.fracao,
-                  cor: tema.colorScheme.primary,
-                  fundo: Colors.transparent,
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Bruto ${brl(ganhos)}'
-              '${metaDia > 0 ? ' • ${(ganhos / metaDia * 100).toStringAsFixed(0)}% da meta' : ''}',
-              style: tema.textTheme.bodySmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: const Color(0xFF3B82F6),
+                ],
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              progresso.batida
-                  ? 'Meta de ${brl(metaDia)} batida (${progresso.percentual.toStringAsFixed(0)}%)'
-                  : '${progresso.percentual.toStringAsFixed(0)}% da meta de ${brl(metaDia)} • faltam ${brl(progresso.falta)}',
-              style: tema.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w700,
+              // Número crítico: direto, sem contagem animada —
+              // entre corridas ele lê quanto fez e quanto falta
+              // na hora, sem esperar animação nenhuma.
+              Text(
+                // Daltonismo/alto contraste: símbolo junto do
+                // sinal, nunca só a cor (v36).
+                '${tema.cores.prefixoSinal(liquido)}${brl(liquido)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 36,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.6,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: tema.cores.sinalComSimbolo && liquido != 0
+                      ? (liquido > 0 ? tema.cores.lucro : tema.cores.prejuizo)
+                      : tema.colorScheme.onPrimaryContainer,
+                ),
               ),
-            ),
-            // v39/v69: home com corrida pendente não pode
-            // parecer turno vazio — pendente fica fora do
-            // bruto, mas aparece, contado sem duplicar e com
-            // caminho pra aba Corridas.
-            if (textoPendentesHoje(corridasHoje).isNotEmpty) ...[
+              const SizedBox(height: 10),
+              // v79 (Marcus 28/12): UMA barra só — azul do
+              // bruto por baixo, na mesma trilha, e verde do
+              // líquido sobrepondo por cima. O trecho azul que
+              // sobra à direita do verde é o gasto do dia em
+              // relação à meta.
+              Stack(
+                children: [
+                  BarraProgressoAnimada(
+                    fracao: metaDia > 0 ? ganhos / metaDia : 0,
+                    cor: const Color(0xFF3B82F6),
+                    fundo: tema.colorScheme.onPrimaryContainer.withValues(
+                      alpha: 0.18,
+                    ),
+                  ),
+                  BarraProgressoAnimada(
+                    fracao: progresso.fracao,
+                    cor: tema.colorScheme.primary,
+                    fundo: Colors.transparent,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Bruto ${brl(ganhos)}'
+                '${metaDia > 0 ? ' • ${(ganhos / metaDia * 100).toStringAsFixed(0)}% da meta' : ''}',
+                style: tema.textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: const Color(0xFF3B82F6),
+                ),
+              ),
               const SizedBox(height: 8),
               Text(
-                textoPendentesHoje(corridasHoje),
+                progresso.batida
+                    ? 'Bateu a meta de hoje: ${brl(metaDia)} '
+                          '(${progresso.percentual.toStringAsFixed(0)}%)'
+                    : progresso.percentual >= 80
+                    ? 'Perto da meta de hoje: ${brl(metaDia)} • '
+                          '${progresso.percentual.toStringAsFixed(0)}% • '
+                          'faltam ${brl(progresso.falta)}'
+                    : 'Meta de hoje: ${brl(metaDia)} • '
+                          '${progresso.percentual.toStringAsFixed(0)}% • '
+                          'faltam ${brl(progresso.falta)}',
                 style: tema.textTheme.bodyMedium?.copyWith(
                   fontWeight: FontWeight.w700,
-                  color: tema.colorScheme.primary,
                 ),
               ),
-            ],
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                mini('Ganhos', brl(ganhos)),
-                mini('KM', numeroBr(kmHoje, casas: 0)),
-                mini(
-                  'R\$/km apps',
-                  brl(hoje == null ? 0 : appsKmDoDia(hoje, todasCorridas)),
+              // v39/v69: home com corrida pendente não pode
+              // parecer turno vazio — pendente fica fora do
+              // bruto, mas aparece, contado sem duplicar e com
+              // caminho pra aba Corridas.
+              if (textoPendentesHoje(corridasHoje).isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  textoPendentesHoje(corridasHoje),
+                  style: tema.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: tema.colorScheme.primary,
+                  ),
                 ),
-                mini('Horas', horas ?? '—'),
               ],
-            ),
-            if (ad.canaisDuplos) ...[
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.volume_up_outlined),
-                label: const Text('Ouvir o resumo de hoje'),
-                onPressed: () => VozNativa().falar(
-                  'Hoje você fez ${brl(liquido)} de líquido, '
-                  '${progresso.percentual.toStringAsFixed(0)} por cento '
-                  'da meta de ${brl(metaDia)}'
-                  '${progresso.batida ? ', meta batida' : ', faltam ${brl(progresso.falta)}'}. '
-                  'Ganhos ${brl(ganhos)}, ${numeroBr(kmHoje, casas: 0)} '
-                  'quilômetros.',
-                ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  mini('Ganhos', brl(ganhos)),
+                  mini('KM', numeroBr(kmHoje, casas: 0)),
+                  mini(
+                    'R\$/km apps',
+                    brl(hoje == null ? 0 : appsKmDoDia(hoje, todasCorridas)),
+                  ),
+                  mini('Horas', horas ?? '—'),
+                ],
               ),
+              if (ad.canaisDuplos) ...[
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.volume_up_outlined),
+                  label: const Text('Ouvir o resumo de hoje'),
+                  onPressed: () => VozNativa().falar(
+                    'Hoje você fez ${brl(liquido)} de líquido, '
+                    '${progresso.percentual.toStringAsFixed(0)} por cento '
+                    'da meta de ${brl(metaDia)}'
+                    '${progresso.batida ? ', meta batida' : ', faltam ${brl(progresso.falta)}'}. '
+                    'Ganhos ${brl(ganhos)}, ${numeroBr(kmHoje, casas: 0)} '
+                    'quilômetros.',
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -947,7 +959,7 @@ class TelaHoje extends StatelessWidget {
   final ValueNotifier<int>? versaoDados;
 
   /// Troca de aba da barra inferior (índices da HomePage:
-  /// 0 Hoje, 1 Corridas, 2 Orçamento, 3 Conta, 4 Relatórios).
+  /// 0 Hoje, 1 Corridas, 2 Orçamento, 3 Relatórios, 4 Conta).
   final ValueChanged<int> aoAbrirAba;
   final VoidCallback aoAbrirLancamentos;
   final VoidCallback aoAbrirDirigindo;
@@ -974,19 +986,25 @@ class TelaHoje extends StatelessWidget {
     final tema = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.only(top: 12),
-      child: FilledButton.tonal(
+      // Paleta anterior (Marcus 30/12): superfície neutra do
+      // tema, como os cards de sempre — nada de verde-azulado
+      // forte preenchendo o botão inteiro.
+      child: FilledButton(
         key: ValueKey(chave),
         onPressed: aoTocar,
         style: FilledButton.styleFrom(
+          backgroundColor: tema.colorScheme.surface,
+          foregroundColor: tema.colorScheme.onSurface,
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
           alignment: Alignment.centerLeft,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: tema.colorScheme.outline),
           ),
         ),
         child: Row(
           children: [
-            Icon(icone, size: 28),
+            Icon(icone, size: 28, color: tema.colorScheme.primary),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -1042,7 +1060,7 @@ class TelaHoje extends StatelessWidget {
           icone: Icons.bar_chart_outlined,
           titulo: 'Como foi a semana',
           subtitulo: 'Resumo simples',
-          aoTocar: () => aoAbrirAba(4),
+          aoTocar: () => aoAbrirAba(3),
         ),
         _botaoGrande(
           context,
@@ -1050,7 +1068,7 @@ class TelaHoje extends StatelessWidget {
           icone: Icons.settings_outlined,
           titulo: 'Meu custo',
           subtitulo: 'Carro, combustível, meta',
-          aoTocar: () => aoAbrirAba(3),
+          aoTocar: () => aoAbrirAba(4),
         ),
         const SizedBox(height: 8),
         Row(

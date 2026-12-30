@@ -827,8 +827,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   /// Navegação 30/12: Dirigindo (voz) e Lançamento do dia são
   /// telas internas, abertas por cima da barra — que continua
-  /// visível nas 5 abas (Hoje, Corridas, Orçamento, Conta,
-  /// Relatórios) e nunca esconde opção atrás dela.
+  /// visível nas 5 abas (Hoje, Corridas, Orçamento,
+  /// Relatórios, Conta por último) e nunca esconde opção atrás dela.
   void _abrirDirigindo() {
     Navigator.push(
       context,
@@ -852,7 +852,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             versaoDados: versaoDados,
             aoConfigurarCustos: () {
               Navigator.pop(context);
-              _irParaAba(2);
+              _irParaAba(4);
             },
           ),
         ),
@@ -868,10 +868,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         aoAbrirAba: _irParaAba,
         aoAbrirLancamentos: _abrirLancamentos,
         aoAbrirDirigindo: _abrirDirigindo,
-        aoConfigurarCustos: () => _irParaAba(2),
+        aoConfigurarCustos: () => _irParaAba(4),
       ),
       TelaCorridas(repo: repo, versaoDados: versaoDados),
       TelaOrcamento(repo: repo, versaoDados: versaoDados),
+      TelaRelatorios(repo: repo, versaoDados: versaoDados),
+      // Conta por último na barra (Marcus 30/12 11:03).
       TelaConta(
         repo: repo,
         versaoDados: versaoDados,
@@ -879,7 +881,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         temaPaleta: widget.temaPaleta,
         comoAba: true,
       ),
-      TelaRelatorios(repo: repo, versaoDados: versaoDados),
     ];
     return Scaffold(
       appBar: AppBar(
@@ -942,14 +943,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               label: context.texto('nav.orcamento'),
             ),
             NavigationDestination(
-              icon: const Icon(Icons.settings_outlined),
-              selectedIcon: const Icon(Icons.settings),
-              label: context.texto('nav.conta'),
-            ),
-            NavigationDestination(
               icon: const Icon(Icons.bar_chart_outlined),
               selectedIcon: const Icon(Icons.bar_chart),
               label: context.texto('nav.relatorios'),
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.settings_outlined),
+              selectedIcon: const Icon(Icons.settings),
+              label: context.texto('nav.conta'),
             ),
           ],
         ),

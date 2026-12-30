@@ -191,7 +191,7 @@ void main() {
     );
     // "Quanto falta" também legível no mesmo quadro.
     expect(
-      find.text('82% da meta de R\$ 600,00 • faltam R\$ 106,81'),
+      find.text('Perto da meta de hoje: R\$ 600,00 • 82% • faltam R\$ 106,81'),
       findsOneWidget,
     );
     await tester.pumpWidget(envolver(const SizedBox()));

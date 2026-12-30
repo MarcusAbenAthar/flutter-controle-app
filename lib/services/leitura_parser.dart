@@ -1027,7 +1027,11 @@ LeituraTela? interpretarTela(
       }
     }
   }
-  if (kmsSemContexto.isNotEmpty) {
+  // 30/12: mais de 2 km sem contexto = numeros de secoes
+  // diferentes; posicao nao decide dono. Fica pendente.
+  final extracaoAmbigua =
+      kmsSemContexto.length > 2 || temposSemContexto.length > 2;
+  if (kmsSemContexto.isNotEmpty && !extracaoAmbigua) {
     if (fase == FaseCorrida.aceita || fase == FaseCorrida.oferta) {
       if (kmIda == 0) kmIda = kmsSemContexto.first;
       if (kmDestino == 0 && kmsSemContexto.length > 1) {
@@ -1086,14 +1090,14 @@ LeituraTela? interpretarTela(
       valor = candidatos.first;
     }
   }
-  if (tempo == 0 && temposSemContexto.isNotEmpty) {
+  if (tempo == 0 && temposSemContexto.isNotEmpty && !extracaoAmbigua) {
     tempo = temposSemContexto.reduce((a, b) => a > b ? a : b);
   }
   // v60 (desenho do Marcus): registro nasce no card com
   // valor + km dos dois trechos + tempo total (ida +
   // viagem); andamento só confirma/complementa. Sem
   // contexto, o primeiro tempo é a ida e o maior, a viagem.
-  if (tempoIda == 0 && temposSemContexto.length >= 2) {
+  if (tempoIda == 0 && temposSemContexto.length >= 2 && !extracaoAmbigua) {
     tempoIda = temposSemContexto.first;
   }
 
@@ -1401,6 +1405,7 @@ LeituraTela? interpretarTela(
           'ganhos da corrida',
           'total da viagem',
         ]),
+    extracaoAmbigua: extracaoAmbigua,
   );
 }
 

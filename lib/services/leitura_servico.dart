@@ -524,6 +524,9 @@ String montarPacoteFeedback({
           : estado.truncamentoDiagnostico,
     )
     ..writeln()
+    ..writeln('== Ciclos de leitura (rastreio) ==')
+    ..writeln(resumoCiclos(logMascarado))
+    ..writeln()
     ..writeln('== Corridas automáticas recentes ==');
   if (corridasRecentes.isEmpty) {
     b.writeln('Nenhuma corrida automática registrada ainda.');

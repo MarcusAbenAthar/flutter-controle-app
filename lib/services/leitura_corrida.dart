@@ -4,10 +4,12 @@ import 'package:flutter/services.dart';
 
 import '../models/lancamento.dart';
 import 'detector_oferta.dart';
+import 'rastreio_ciclo.dart';
 import 'taxonomia_falha.dart';
 import 'orcamento.dart' show parseNum;
 
 export 'detector_oferta.dart';
+export 'rastreio_ciclo.dart';
 export 'taxonomia_falha.dart';
 import 'repository.dart';
 import 'rota.dart' show buscarSugestoes;
@@ -131,6 +133,10 @@ class LeituraTela {
   // secao ultima viagem (onde total do dia se infiltra)
   // nao vence sem confirmar.
   final bool valorFinalInequivoco;
+  // 30/12 extracao contextual: km/tempo sem contexto em
+  // excesso (>2) nao ganha dono por posicao; campo fica
+  // pendente e a leitura nasce ambigua/conferir.
+  final bool extracaoAmbigua;
   const LeituraTela({
     required this.app,
     required this.fase,
@@ -165,6 +171,7 @@ class LeituraTela {
     this.viagensPassageiro = 0,
     this.passageiroVerificado = false,
     this.valorFinalInequivoco = false,
+    this.extracaoAmbigua = false,
   });
   bool get cardAmbiguo => valoresCandidatos.length > 1;
 }

@@ -856,6 +856,27 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
     if (falhasVistas.add(chave)) falhas.add(f);
   }
 
+  // 30/12 rastreio: transicao explicita por ciclo, dedupe
+  // por linha. So etiqueta; nenhuma decisao muda.
+  final ciclosVistos = <String>{};
+  void emitirCiclo(
+    String app,
+    DateTime quando,
+    String assinatura,
+    EtapaCiclo etapa,
+    ResultadoCiclo resultado,
+    String motivo,
+  ) {
+    final t = TransicaoCiclo(
+      id: idCiclo(app, quando, assinatura),
+      quando: quando,
+      etapa: etapa,
+      resultado: resultado,
+      motivo: motivo,
+    );
+    if (ciclosVistos.add(t.linha())) avisos.add(t.linha());
+  }
+
   var valoresDoCard = 0;
   var valoresLidosDaTela = 0;
   for (final evento in ordenarEventosLeitura(eventos)) {
@@ -874,12 +895,28 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
         evento.quando,
         '${candidato.app}|${candidato.quandoMs}|estrutural',
       );
+      emitirCiclo(
+        candidato.app,
+        evento.quando,
+        '${candidato.app}|${candidato.quandoMs}|estrutural',
+        EtapaCiclo.oferta,
+        ResultadoCiclo.expirado,
+        'retrato-expirado',
+      );
     }
     // v70 detector barato: sem farejo, a leitura pesada
     // (parser completo) dorme. Ciclo forte e oferta provável
     // sempre acordam — sinal forte nunca cai no portão.
     if (!detector.acordaLeituraPesada(evento.textos)) {
       eventosSemFarejo++;
+      emitirCiclo(
+        appDoPacote(evento.pacote) ?? '99',
+        evento.quando,
+        evento.textos.join('|'),
+        EtapaCiclo.capturado,
+        ResultadoCiclo.descartado,
+        'sem-farejo',
+      );
       // v71 CLS: contexto conhecido descartado pelo portão
       // barato ganha sigla sem acordar o parser pesado.
       final motivoCls = motivoClassificacaoDescartada(evento.textos);
@@ -900,7 +937,23 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
       evento.textos,
       quando: evento.quando,
     );
+    emitirCiclo(
+      appDoPacote(evento.pacote) ?? '99',
+      evento.quando,
+      evento.textos.join('|'),
+      EtapaCiclo.capturado,
+      ResultadoCiclo.ok,
+      'farejado',
+    );
     if (leitura == null) {
+      emitirCiclo(
+        appDoPacote(evento.pacote) ?? '99',
+        evento.quando,
+        evento.textos.join('|'),
+        EtapaCiclo.interpretado,
+        ResultadoCiclo.descartado,
+        'parser-null',
+      );
       // v71 CLS: descarte de contexto que o parser já fazia
       // ganha sigla; sem-fase genérica não vira falha (seria
       // ruído no placar). Decisão inalterada: continua null.
@@ -918,6 +971,14 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
       continue;
     }
 
+    emitirCiclo(
+      leitura.app,
+      evento.quando,
+      evento.textos.join('|'),
+      EtapaCiclo.interpretado,
+      leitura.valor > 0 ? ResultadoCiclo.ok : ResultadoCiclo.semValor,
+      'farejado',
+    );
     // v72 (item A): parcela de deslocamento descartada num
     // card válido ganha sigla CLS no placar (decisão já tomada
     // no parser; aqui só etiqueta, sem PII).
@@ -1036,6 +1097,14 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
           evento.textos.join('|'),
         );
       }
+      emitirCiclo(
+        leitura.app,
+        evento.quando,
+        '${leitura.app}|${retrato.quandoMs}|${retrato.chaveRetrato}',
+        EtapaCiclo.oferta,
+        registrouRetrato ? ResultadoCiclo.ok : ResultadoCiclo.descartado,
+        registrouRetrato ? 'retrato-registrado' : 'retrato-dedupe',
+      );
       if (!registrouRetrato) continue;
       final kmCard = leitura.kmIda + leitura.kmDestino;
       final rotuloTipo = switch (leitura.tipoOferta) {
@@ -1758,6 +1827,14 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
           alvo = null;
         }
         cardConfirmado = card;
+        emitirCiclo(
+          card.app,
+          evento.quando,
+          '${card.app}|${card.quandoMs}|${card.chaveRetrato}',
+          EtapaCiclo.aceite,
+          ResultadoCiclo.ok,
+          'aceite-casado',
+        );
         // Escolhido casou: retratos do app morrem aqui
         // (nota/selos junto, nunca persistem).
         filaOfertas.descartarImediatosDoApp(card.app);
@@ -1818,6 +1895,14 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
         'aceite-sem-retrato',
         evento.quando,
         evento.textos.join('|'),
+      );
+      emitirCiclo(
+        leitura.app,
+        evento.quando,
+        evento.textos.join('|'),
+        EtapaCiclo.aceite,
+        ResultadoCiclo.pendente,
+        'aceite-sem-retrato',
       );
     }
     // v27: sinal fraco (km/h, gravação) sem corrida aberta na
@@ -2334,6 +2419,32 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
       trabalho.add(atualizada);
     }
     tocadas[atualizada.id] = atualizada;
+    emitirCiclo(
+      leitura.app,
+      evento.quando,
+      evento.textos.join('|'),
+      EtapaCiclo.persistida,
+      ResultadoCiclo.ok,
+      'registro-tocado',
+    );
+    if (leitura.fase == FaseCorrida.encerrada) {
+      emitirCiclo(
+        leitura.app,
+        evento.quando,
+        evento.textos.join('|'),
+        EtapaCiclo.confirmada,
+        atualizada.reajusteAConfirmar
+            ? ResultadoCiclo.pendente
+            : atualizada.valor > 0
+            ? ResultadoCiclo.ok
+            : ResultadoCiclo.semValor,
+        atualizada.reajusteAConfirmar
+            ? 'reajuste-a-confirmar'
+            : atualizada.valor > 0
+            ? 'valor-confirmado'
+            : 'valor-pendente',
+      );
+    }
     // v61: desfecho da encerrada-forte no log mascarado
     // (só app/valor/hora) — aplicada no registro existente,
     // criou registro, ou valor não veio. Sem isto, "valor

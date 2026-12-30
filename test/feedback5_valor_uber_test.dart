@@ -16,7 +16,7 @@ void main() {
   EventoLeitura ev(DateTime q, List<String> t) =>
       EventoLeitura(quando: q, pacote: uber, textos: t);
 
-  Corrida pendente({double valor = 18.20}) => Corrida(
+  Corrida pendente({double valor = 18.20, double km = 0, int tempoEst = 0}) => Corrida(
     data: '2026-12-30',
     hora: '10:00',
     valor: valor,
@@ -29,6 +29,8 @@ void main() {
     fimMs: h(10, 20).millisecondsSinceEpoch,
     atualizadaMs: h(10, 20).millisecondsSinceEpoch,
     valorDoCard: true,
+    kmDestino: km,
+    tempoEstimadoMin: tempoEst,
   );
 
   test('card: ganho estimado rotulado vence parcela anterior', () {
@@ -61,19 +63,29 @@ void main() {
     expect(l?.valor, 12.22);
   });
 
-  test('final maior que card segue reajuste, fora do bruto', () {
+  // Harley 30/12, lista Uber x Controle: Comfort 8:29 card
+  // R$ 23,00, final R$ 33,03; diferença do dia R$ 10,08 =
+  // 10,03 dessa corrida + 0,05 da taxa de cancelamento
+  // (4,55 x 4,50). Final provado na seção última viagem
+  // confirma mesmo divergindo grande do card; reajuste sem
+  // prova segue fora do bruto.
+  test('final provado maior que card confirma (Harley 23→33,03)', () {
     final r = processarEventosLeituraDetalhado(
-      existentes: [pendente(valor: 15.00)],
+      existentes: [pendente(valor: 23.00, km: 12.0, tempoEst: 15)],
       eventos: [
-        ev(h(10, 25), ['Última viagem de Uber X', 'R\$ 18,20']),
+        ev(h(10, 25), [
+          'Última viagem de Uber X',
+          'R\$ 33,03',
+          '20min40s',
+          '18,49 km',
+        ]),
       ],
     );
-    expect(r.tocadas.single.valor, 15.00);
-    expect(r.tocadas.single.reajusteAConfirmar, isTrue);
-    expect(r.tocadas.single.confirmado, isFalse);
+    expect(r.tocadas.single.valor, 33.03);
+    expect(r.tocadas.single.reajusteAConfirmar, isFalse);
   });
 
-  test('final menor divergente não apaga o card em silêncio', () {
+  test('final menor sem prova completa não apaga o card', () {
     final r = processarEventosLeituraDetalhado(
       existentes: [pendente()],
       eventos: [

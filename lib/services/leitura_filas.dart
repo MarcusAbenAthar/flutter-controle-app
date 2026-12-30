@@ -1777,7 +1777,12 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
               ? leitura.valor
               : (card.valor > 0 ? card.valor : leitura.valor),
           kmIda: card.kmIda,
-          kmDestino: card.kmDestino,
+          // Encerrada traz o km final (lista de ganhos);
+          // sem ele, fica o estimado do card.
+          kmDestino:
+              leitura.fase == FaseCorrida.encerrada && leitura.kmDestino > 0
+              ? leitura.kmDestino
+              : card.kmDestino,
           // Tempo estimado do card; encerrada traz o tempo final.
           tempoMin:
               leitura.fase == FaseCorrida.encerrada && leitura.tempoMin > 0
@@ -2124,6 +2129,15 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
                         : 0));
         final excedeuTempo =
             estimadoMin > 0 && realMinFinal > estimadoMin * 1.2;
+        // Harley 30/12: Comfort card 12,0 km, final 18,49 km
+        // na lista de ganhos — excesso de km também prova o
+        // reajuste (23,00 → 33,03), igual ao de tempo.
+        final kmEstimado = base.kmDestino > 0
+            ? base.kmDestino
+            : (cardConfirmado?.kmDestino ?? 0);
+        final excedeuKm =
+            kmEstimado > 0 &&
+            leitura.kmDestino > kmEstimado * 1.2;
         final referenciaDiv = valorCard > 0 ? valorCard : base.valor;
         final diffDiv = referenciaDiv > 0
             ? (valorFinalVisto - referenciaDiv).abs()
@@ -2136,6 +2150,7 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
             !finalAplicado ||
             (!cardEraOcr &&
                 !excedeuTempo &&
+                !excedeuKm &&
                 !divergenciaPequena &&
                 referenciaDiv > 0 &&
                 valorFinalVisto > referenciaDiv + 0.01);

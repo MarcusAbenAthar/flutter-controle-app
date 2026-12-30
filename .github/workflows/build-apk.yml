@@ -44,12 +44,15 @@ jobs:
       - name: Build APK
         run: flutter build apk --release --flavor direta --target-platform android-arm64
 
-      - name: Publicar release v85
+      - name: Conferir APK por dentro e publicar release v88
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp build/app/outputs/flutter-apk/app-direta-release.apk controle-release-v85.apk
-          gh release create v85 controle-release-v85.apk --title v85 --notes "APK do app Controle — versão v85 (arm64)." || gh release upload v85 controle-release-v85.apk --clobber
+          APK=build/app/outputs/flutter-apk/app-direta-release.apk
+          unzip -p "$APK" classes.dex | strings | grep -q MainActivity
+          unzip -p "$APK" classes.dex | strings | grep -q CorridaAccessibilityService
+          cp "$APK" controle-release-v88.apk
+          gh release create v88 controle-release-v88.apk --title v88 --notes "APK do app Controle — versão v88 (arm64)." || gh release upload v88 controle-release-v88.apk --clobber
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

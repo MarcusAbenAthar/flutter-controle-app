@@ -827,7 +827,15 @@ LeituraTela? interpretarTela(
       }
     }
   }
-  var valor = ehCard && candidatos.length > 1
+  // Feedback 30/12 (Harley, Uber): componente antes do total
+  // rotulado ("Ganho estimado R$ 18,20" depois de um R$ 11,30
+  // de parcela) fazia o app apurar menos que a Uber — o
+  // primeiro candidato vencia o rótulo específico da corrida.
+  // Rótulo específico vence; candidatos ficam para a marca
+  // de conferir (ambiguidade não some, valor é o do rótulo).
+  var valor = valorRotuladoCorrida > 0
+      ? valorRotuladoCorrida
+      : ehCard && candidatos.length > 1
       ? candidatos.first
       : (valorRotulado > 0 ? valorRotulado : valorMaior);
   // v64 (dump 26/12 10:30): mesma tela trocou R$ 12,22 por
@@ -837,6 +845,13 @@ LeituraTela? interpretarTela(
   // rotulo forte nao fornece valor final.
   if (fase == FaseCorrida.encerrada) {
     var valorSecao = 0.0;
+    // Feedback 30/12 (Harley, Uber): detalhe da última viagem
+    // lista parcela antes do total ("Tarifa R$ 11,30" /
+    // "Total da viagem R$ 18,20") e o primeiro R$ da seção
+    // vencia — app apurava menos que a Uber. Varre a seção
+    // inteira: total/ganho rotulado vence parcela; sem
+    // rótulo, fica o primeiro valor (comportamento v64).
+    var valorSecaoRotulado = 0.0;
     var secaoForte = false;
     for (var i = 0; i < linhas.length; i++) {
       final l = linhas[i];
@@ -867,7 +882,7 @@ LeituraTela? interpretarTela(
       )) {
         secaoForte = false;
       }
-      if (!secaoForte || valorSecao > 0) continue;
+      if (!secaoForte) continue;
       var m = reValor.firstMatch(textos[i].toLowerCase());
       m ??= RegExp(r'(\d{1,4},\d{2})\b').firstMatch(l);
       if (m == null) continue;
@@ -882,9 +897,24 @@ LeituraTela? interpretarTela(
         continue;
       }
       final v = parseNum(m.group(1)!);
-      if (v > 0 && v <= 2000) valorSecao = v;
+      if (v <= 0 || v > 2000) continue;
+      if (valorSecao == 0) valorSecao = v;
+      if (_contem(
+        [l],
+        [
+          'total da viagem',
+          'total da corrida',
+          'voce ganhou',
+          'ganhos da viagem',
+          'ganhos da corrida',
+          'valor da viagem',
+          'valor da corrida',
+        ],
+      )) {
+        valorSecaoRotulado = v;
+      }
     }
-    valor = valorSecao;
+    valor = valorSecaoRotulado > 0 ? valorSecaoRotulado : valorSecao;
   }
   // v66: em aceite/embarque/andamento o R$ da tela é o total
   // do dia no cabeçalho, nunca o valor da corrida (o valor
@@ -1036,7 +1066,9 @@ LeituraTela? interpretarTela(
       valor = 0;
     } else if (!valorSao(valor)) {
       valor = candidatos.first;
-    } else if (candidatos.length > 1) {
+    } else if (candidatos.length > 1 && valorRotuladoCorrida == 0) {
+      // Sem rótulo específico, provisório é o primeiro (v44);
+      // com rótulo, o total rotulado fica (feedback 30/12).
       valor = candidatos.first;
     }
   }

@@ -949,30 +949,38 @@ public class LeituraCorridaChannel {
                     android.graphics.BitmapFactory.decodeFile(
                             imagem.getAbsolutePath());
             if (bmp == null) return r;
-            int largura = Math.min(bmp.getWidth(), 720);
-            if (largura < bmp.getWidth()) {
-                int altura = Math.max(1, Math.round(
-                        bmp.getHeight() * (largura
-                                / (float) bmp.getWidth())));
-                android.graphics.Bitmap menor =
-                        android.graphics.Bitmap.createScaledBitmap(
-                                bmp, largura, altura, true);
-                bmp.recycle();
-                bmp = menor;
-            }
+            // Auditoria 30/12: reduzir largura tambem, senao
+            // imagem densa voltava vazia e o pacote dizia
+            // "nenhuma imagem recente" havendo imagem.
             byte[] dados = null;
-            for (int qualidade = 70; qualidade >= 25;
-                    qualidade -= 15) {
-                java.io.ByteArrayOutputStream saida =
-                        new java.io.ByteArrayOutputStream();
-                bmp.compress(
-                        android.graphics.Bitmap.CompressFormat.JPEG,
-                        qualidade, saida);
-                dados = saida.toByteArray();
-                if (dados.length <= 45000) break;
+            int[] larguras = {720, 540, 420, 320};
+            for (int alvo : larguras) {
+                int largura = Math.min(bmp.getWidth(), alvo);
+                android.graphics.Bitmap atual = bmp;
+                if (largura < bmp.getWidth()) {
+                    int altura = Math.max(1, Math.round(
+                            bmp.getHeight() * (largura
+                                    / (float) bmp.getWidth())));
+                    atual = android.graphics.Bitmap
+                            .createScaledBitmap(
+                                    bmp, largura, altura, true);
+                }
+                for (int qualidade = 70; qualidade >= 25;
+                        qualidade -= 15) {
+                    java.io.ByteArrayOutputStream saida =
+                            new java.io.ByteArrayOutputStream();
+                    atual.compress(
+                            android.graphics.Bitmap
+                                    .CompressFormat.JPEG,
+                            qualidade, saida);
+                    dados = saida.toByteArray();
+                    if (dados.length <= 45000) break;
+                }
+                if (atual != bmp) atual.recycle();
+                if (dados != null && dados.length <= 45000) break;
             }
             bmp.recycle();
-            if (dados != null && dados.length <= 60000) {
+            if (dados != null && dados.length <= 45000) {
                 r.put("base64", android.util.Base64.encodeToString(
                         dados, android.util.Base64.NO_WRAP));
                 r.put("bytes", (long) dados.length);

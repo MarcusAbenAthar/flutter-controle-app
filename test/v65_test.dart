@@ -230,4 +230,44 @@ void main() {
       expect(r.tocadas.single.valorConfirmado, 10.54);
     });
   });
+
+  test('30/12: 20,3 km em 8 min vira conferir mesmo com estimativa maior', () {
+    final reparadas = repararHistoricoContaminado([
+      const Corrida(
+        data: '2026-12-30',
+        hora: '11:03',
+        valor: 28.42,
+        origem: 'Uber',
+        categoria: 'UberX',
+        id: 'auto-1103',
+        automatica: true,
+        kmDestino: 20.3,
+        tempoMin: 8,
+        tempoEstimadoMin: 35,
+      ),
+    ]);
+    expect(reparadas.single.reajusteAConfirmar, isTrue);
+  });
+
+  test('auditoria: bairro temporal gravado na v89 é limpo no reparo', () {
+    final reparadas = repararHistoricoContaminado([
+      const Corrida(
+        data: '2026-12-30',
+        hora: '11:03',
+        valor: 28.42,
+        origem: 'Uber',
+        categoria: 'UberX',
+        id: 'auto-hoje',
+        automatica: true,
+        kmDestino: 20.3,
+        tempoMin: 25,
+        bairroDestino: 'Hoje',
+        cidadeDestino: 'mais tarde',
+        ufDestino: 'SP',
+      ),
+    ]);
+    expect(reparadas.single.bairroDestino, isEmpty);
+    expect(reparadas.single.cidadeDestino, isEmpty);
+    expect(reparadas.single.valor, 28.42);
+  });
 }

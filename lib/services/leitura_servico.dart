@@ -568,7 +568,19 @@ String montarPacoteFeedbackCompleto({
   String imagemBase64 = '',
   int limite = limitePacoteFeedbackCentral,
 }) {
-  final b = StringBuffer(pacoteBase.trimRight());
+  // Auditoria 30/12: base maior que o limite era cortada no
+  // fim em silêncio, podendo partir o base64. Base trunca
+  // declarado, reservando as seções seguintes.
+  var base = pacoteBase.trimRight();
+  final reservaSecoes = 700 + imagemBase64.length;
+  if (base.length + reservaSecoes > limite) {
+    final corte = limite - reservaSecoes;
+    final mantido = corte > 0 ? base.substring(0, corte) : '';
+    base =
+        '$mantido\n[Diagnóstico truncado: ${mantido.length} de '
+        '${pacoteBase.trimRight().length} caracteres.]';
+  }
+  final b = StringBuffer(base);
   b.writeln();
   b.writeln();
   b.writeln('== Depurador de tela (botão único) ==');

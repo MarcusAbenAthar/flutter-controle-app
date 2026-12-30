@@ -248,7 +248,14 @@ class _TelaLancamentosState extends State<TelaLancamentos>
     final hoje = historico.where((e) => e.data == hojeIso()).firstOrNull;
     final ganhos = hoje?.totalBruto ?? 0;
     final liquido = hoje?.liquido ?? 0;
-    final kmHoje = hoje?.km ?? 0;
+    // 30/12 15:06: "KM 85" parecia km do dia (parcial dele:
+    // 196,4 km). É km em corrida confirmado; o km lançado do
+    // dia (odômetro/manual) só aparece separado, quando maior.
+    // A fonte é a mesma do R$/km (kmEfetivoDoDia), não o
+    // lançamento cru, que ficava atrás da soma das corridas.
+    final kmCorridasHoje =
+        kmCorridasConfirmadoDoDia(hojeIso(), todasCorridas);
+    final kmLancadoHoje = hoje?.km ?? 0;
     final progresso = calcularProgressoMeta(metaDia, liquido);
     String? horas;
     if (corridasHoje.length >= 2) {
@@ -407,13 +414,23 @@ class _TelaLancamentosState extends State<TelaLancamentos>
               Row(
                 children: [
                   mini('Ganhos', brl(ganhos)),
-                  mini('KM', numeroBr(kmHoje, casas: 0)),
+                  mini('KM em corrida', numeroBr(kmCorridasHoje, casas: 0)),
                   mini(
                     'R\$/km apps',
                     brl(hoje == null ? 0 : appsKmDoDia(hoje, todasCorridas)),
                   ),
                   mini('Horas', horas ?? '—'),
                 ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                kmLancadoHoje > kmCorridasHoje + 0.05
+                    ? 'KM do dia lançado: '
+                          '${numeroBr(kmLancadoHoje, casas: 0)} km '
+                          '(inclui deslocamento vazio).'
+                    : 'KM em corrida confirmado; deslocamento '
+                          'vazio só entra no km do dia quando lançado.',
+                style: tema.textTheme.bodySmall,
               ),
               if (ad.canaisDuplos) ...[
                 const SizedBox(height: 12),
@@ -425,8 +442,8 @@ class _TelaLancamentosState extends State<TelaLancamentos>
                     '${progresso.percentual.toStringAsFixed(0)} por cento '
                     'da meta de ${brl(metaDia)}'
                     '${progresso.batida ? ', meta batida' : ', faltam ${brl(progresso.falta)}'}. '
-                    'Ganhos ${brl(ganhos)}, ${numeroBr(kmHoje, casas: 0)} '
-                    'quilômetros.',
+                    'Ganhos ${brl(ganhos)}, ${numeroBr(kmCorridasHoje, casas: 0)} '
+                    'quilômetros em corrida.',
                   ),
                 ),
               ],

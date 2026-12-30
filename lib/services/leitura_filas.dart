@@ -2982,11 +2982,13 @@ List<Corrida> repararHistoricoContaminado(List<Corrida> todas) {
     if (!c.automatica || c.agendada || c.cancelada || c.valor <= 0) {
       return false;
     }
-    final tempo = [
-      c.tempoMin,
-      c.tempoTotalEstimadoMin,
-      c.duracao?.inMinutes ?? 0,
-    ].reduce((a, b) => a > b ? a : b);
+    // 30/12: 20,3 km em 8 min (152 km/h) seguia confirmado
+    // porque o tempo ESTIMADO do card, maior, mascarava o
+    // tempo registrado no max(). Plausibilidade usa duração
+    // real ou tempo registrado; estimativa não absolve.
+    final tempo = (c.duracao?.inMinutes ?? 0) > 0
+        ? c.duracao!.inMinutes
+        : c.tempoMin;
     if (tempo > 0 && c.kmTotal > 0 && c.kmTotal / (tempo / 60) > 120) {
       return true;
     }
@@ -3000,12 +3002,38 @@ List<Corrida> repararHistoricoContaminado(List<Corrida> todas) {
 
   final implausiveis = todas.where(implausivel).toList();
   final alteradas = <Corrida>[];
+  bool temporal(String t) => const {
+    'hoje',
+    'amanha',
+    'amanhã',
+    'ontem',
+    'agora',
+    'mais tarde',
+  }.contains(t.trim().toLowerCase());
   for (final c in todas) {
-    if (!c.automatica ||
-        c.agendada ||
-        c.cancelada ||
-        c.valor <= 0 ||
-        c.reajusteAConfirmar) {
+    if (!c.automatica || c.agendada || c.cancelada || c.valor <= 0) {
+      continue;
+    }
+    // Auditoria 30/12: registro da v89 com bairro "Hoje
+    // (mais tarde/SP)" não se limpa sozinho com o parser
+    // novo. Limpa local temporal gravado, sem mexer valor.
+    var atual = c;
+    if (temporal(c.bairroDestino) || temporal(c.cidadeDestino)) {
+      atual = atual.copiarCom(
+        bairroDestino: '',
+        cidadeDestino: '',
+        ufDestino: '',
+      );
+    }
+    if (temporal(c.bairroEmbarque) || temporal(c.cidadeEmbarque)) {
+      atual = atual.copiarCom(
+        bairroEmbarque: '',
+        cidadeEmbarque: '',
+        ufEmbarque: '',
+      );
+    }
+    if (c.reajusteAConfirmar) {
+      if (!identical(atual, c)) alteradas.add(atual);
       continue;
     }
     // Mesmo valor exato de um implausível do mesmo dia/app:
@@ -3021,7 +3049,9 @@ List<Corrida> repararHistoricoContaminado(List<Corrida> todas) {
           (o.valor - c.valor).abs() < 0.01,
     );
     if (implausivel(c) || gemeoDoTotal) {
-      alteradas.add(c.copiarCom(reajusteAConfirmar: true));
+      alteradas.add(atual.copiarCom(reajusteAConfirmar: true));
+    } else if (!identical(atual, c)) {
+      alteradas.add(atual);
     }
   }
   return alteradas;

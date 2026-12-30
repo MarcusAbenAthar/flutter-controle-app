@@ -157,4 +157,37 @@ void main() {
     );
     expect(lista.single.appsKm, closeTo(24.90 / 19.8, 0.001));
   });
+
+  test('print 30/12 15:06: KM da Hoje é km em corrida, não do dia', () {
+    const diaPrint = Lancamento(
+      data: '2026-12-30',
+      bruto: 185.98,
+      bonus: 75.70,
+      km: 85,
+    );
+    const corridasPrint = [
+      Corrida(
+        data: '2026-12-30',
+        hora: '13:50',
+        valor: 185.98,
+        origem: '99',
+        kmDestino: 115.5,
+      ),
+      Corrida(
+        data: '2026-12-30',
+        hora: '07:00',
+        valor: 75.70,
+        origem: 'Particular',
+        kmDestino: 57,
+      ),
+    ];
+    expect(
+      kmCorridasConfirmadoDoDia('2026-12-30', corridasPrint),
+      closeTo(172.5, 0.001),
+    );
+    expect(kmEfetivoDoDia(diaPrint, corridasPrint), closeTo(172.5, 0.001));
+    expect(appsKmDoDia(diaPrint, corridasPrint).toStringAsFixed(2), '1.61');
+    const diaOdometro = Lancamento(data: '2026-12-30', km: 196.4);
+    expect(kmEfetivoDoDia(diaOdometro, corridasPrint), closeTo(196.4, 0.001));
+  });
 }

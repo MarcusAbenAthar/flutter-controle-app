@@ -1348,13 +1348,14 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
     // ligado + imagem OCR recente, tudo neste envio.
     final servico = ServicoLeituraCorrida();
     final statusDepurador = await servico.diagnosticoDetalhadoStatus();
+    final imagemBase64 = await servico.imagemFeedbackBase64();
     final pacote = montarPacoteFeedbackCompleto(
       pacoteBase: await _montarPacote(),
       depuradorLigado: statusDepurador.ligado,
       logDepurador: statusDepurador.ligado
           ? await servico.textoDiagnosticoDetalhado()
           : '',
-      imagemBase64: await servico.imagemFeedbackBase64(),
+      imagemBase64: imagemBase64,
     );
     final aparelho = await servico.infoAparelho();
     try {
@@ -1371,8 +1372,12 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
           pacote: pacote,
         ),
       );
-      // Imagem só apaga depois do envio confirmado.
-      await servico.apagarImagemFeedback();
+      // Imagem só apaga depois do envio confirmado E se ela
+      // realmente foi no pacote (auditoria 30/12: declarada
+      // fora por limite não pode ser apagada sem enviar).
+      if (imagemBase64.isNotEmpty && pacote.contains(imagemBase64)) {
+        await servico.apagarImagemFeedback();
+      }
       if (mounted) _avisar('Feedback enviado. Obrigado!');
     } on FeedbackCentralException catch (e) {
       if (mounted) _avisar(e.mensagem);

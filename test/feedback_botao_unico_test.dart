@@ -9,6 +9,7 @@ import 'package:controle/services/leitura_corrida.dart';
 /// 200.000 da RLS; pacote mira 195.000). Corte declarado,
 /// imagem nunca cortada no meio.
 void main() {
+  _auditoria();
   test('tudo junto: base + depurador + imagem', () {
     final p = montarPacoteFeedbackCompleto(
       pacoteBase: 'DIAGNOSTICO',
@@ -54,8 +55,11 @@ void main() {
       imagemBase64: 'C' * 1000,
       limite: 2000,
     );
-    expect(p, contains('NÃO coube'));
-    expect(p, isNot(contains('C' * 100)));
+    // Auditoria: base trunca declarado para a imagem caber
+    // inteira; imagem nunca é cortada no meio.
+    expect(p, contains('Diagnóstico truncado'));
+    expect(p, contains('C' * 1000));
+    expect(p.length, lessThanOrEqualTo(2000));
   });
 
   // Marcus 30/12 12:06: reajuste sem excesso provado volta a
@@ -96,5 +100,20 @@ void main() {
     );
     expect(r.tocadas.single.valor, 23.00);
     expect(r.tocadas.single.reajusteAConfirmar, isTrue);
+  });
+}
+
+void _auditoria() {
+  test('auditoria: base gigante trunca declarado, imagem inteira', () {
+    final p = montarPacoteFeedbackCompleto(
+      pacoteBase: 'B' * 5000,
+      depuradorLigado: false,
+      logDepurador: '',
+      imagemBase64: 'QUJD' * 50,
+      limite: 2000,
+    );
+    expect(p.length, lessThanOrEqualTo(2000));
+    expect(p, contains('Diagnóstico truncado'));
+    expect(p, contains('QUJD' * 50));
   });
 }

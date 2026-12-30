@@ -80,12 +80,22 @@ double kmParticularConfirmado(String data, List<Corrida> corridas) {
 /// manual não consolida km no lançamento; sem isto o km dela
 /// sumia do relatório (30/12). Km manual de odômetro maior
 /// que os cards (deslocamento vazio) continua mandando.
-double kmEfetivoDoDia(Lancamento dia, List<Corrida> corridas) {
-  var somaCorridas = 0.0;
+/// Km em corrida confirmado do dia: soma do km confirmado
+/// das corridas (ida até o passageiro + viagem). NÃO é o
+/// odômetro do dia: deslocamento vazio entre corridas não é
+/// lido e não é inventado (print Marcus 30/12 15:06: Hoje
+/// mostrava "KM 85" sem dizer que era km em corrida, contra
+/// 196,4 km do dia na parcial dele).
+double kmCorridasConfirmadoDoDia(String data, List<Corrida> corridas) {
+  var soma = 0.0;
   for (final c in corridas) {
-    if (c.data == dia.data) somaCorridas += c.kmConfirmado;
+    if (c.data == data) soma += c.kmConfirmado;
   }
-  if (!somaCorridas.isFinite) somaCorridas = 0;
+  return soma.isFinite && soma > 0 ? soma : 0;
+}
+
+double kmEfetivoDoDia(Lancamento dia, List<Corrida> corridas) {
+  final somaCorridas = kmCorridasConfirmadoDoDia(dia.data, corridas);
   return somaCorridas > dia.km ? somaCorridas : dia.km;
 }
 

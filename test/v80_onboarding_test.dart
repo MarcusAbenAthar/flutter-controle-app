@@ -181,7 +181,8 @@ void main() {
       expect(find.text('Como você paga o carro?'), findsOneWidget);
       expect(find.text('Aluguel'), findsOneWidget);
       expect(find.text('Financiamento'), findsOneWidget);
-      expect(find.text('Carro próprio'), findsOneWidget);
+      // Carro próprio saiu das opções (30/12).
+      expect(find.text('Carro próprio'), findsNothing);
       expect(find.text('Começar'), findsOneWidget);
       expect(find.text('Configurar depois'), findsOneWidget);
     });
@@ -202,18 +203,28 @@ void main() {
       expect(repo.config.custoCarroSemana, closeTo(415.3846, 0.001));
     });
 
-    testWidgets('carro próprio salva custo fixo zero', (tester) async {
+    testWidgets('trocar tipo converte o valor digitado, sem perder',
+        (tester) async {
       final repo = await abrir(tester);
-      await tester.tap(find.text('Carro próprio'));
+      // Digitou aluguel de 800/semana e troca pra financiamento:
+      // o campo vira o mensal equivalente (800 × 52/12), não o
+      // exemplo de 1.800 nem os mesmos 800 em outro período.
+      // Máscara de dinheiro: 80000 digitado vira 800,00.
+      await tester.enterText(find.byType(TextField).first, '80000');
       await tester.pumpAndSettle();
-      expect(find.textContaining('não tem custo fixo'), findsOneWidget);
+      await tester.tap(find.text('Financiamento'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('financiamento por mês'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byType(TextField).first).controller!.text,
+        '3.466,67',
+      );
       await tester.ensureVisible(find.widgetWithText(FilledButton, 'Começar'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Começar'));
       await tester.pumpAndSettle();
-      expect(repo.config.tipoCustoCarro, TipoCustoCarro.proprio);
-      expect(repo.config.custoCarroSemana, 0);
-      expect(repo.config.custoCarroKm, 0);
+      expect(repo.config.tipoCustoCarro, TipoCustoCarro.financiamento);
+      expect(repo.config.custoCarroSemana, closeTo(800, 0.01));
     });
   });
 }

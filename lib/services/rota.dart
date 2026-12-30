@@ -22,6 +22,13 @@ import 'pedagios.dart';
 /// Endereço digitado sem selecionar sugestão é geocodificado no
 /// Nominatim, no máximo 1x ao calcular.
 ///
+/// O número da casa tem campo separado na tela e entra na
+/// consulta, na geocodificação e no texto do cliente via
+/// [enderecoComNumero]. Sugestão sem aquele número guarda o
+/// número digitado e a tela avisa ponto aproximado
+/// ([pontoAproximado]): a coordenada é a da rua encontrada,
+/// não a da porta, e o km pode variar.
+///
 /// v45: variações de consulta quando o nome não casa forte (ex.
 /// "azaléias do campo" -> "portal azaléias do campo"), dedupe de
 /// trechos da mesma rua, ordenação por proximidade do ponto de
@@ -99,8 +106,7 @@ class SugestaoEndereco {
     }
     var tituloFinal = titulo;
     if (numero.isEmpty) {
-      final m = RegExp(r'(?:,|\s)(\d{1,6})(?:\s|,|$)').firstMatch(textoDigitado);
-      final num = m?.group(1);
+      final num = extrairNumeroDigitado(textoDigitado);
       if (num != null && !tituloFinal.contains(num)) {
         tituloFinal = '$tituloFinal, $num';
       }
@@ -111,6 +117,57 @@ class SugestaoEndereco {
         .toList();
     return partes.join(', ');
   }
+}
+
+/// Número da casa digitado dentro do texto do endereço, quando
+/// ele vem depois de vírgula ou no fim ("Rua X, 191",
+/// "Rua X 191"). Número no meio do nome da rua ("Rua 15 de
+/// Novembro") NÃO é número da casa e não casa aqui. Pura para
+/// teste. O campo Número separado da tela é o caminho normal;
+/// isto só aproveita quem digitou tudo num campo só.
+String? extrairNumeroDigitado(String texto) {
+  final m = RegExp(r'(?:,\s*|\s)(\d{1,6}[A-Za-z]?)\s*(?:,|$)')
+      .firstMatch(texto.trim());
+  return m?.group(1);
+}
+
+/// Endereço com o número do campo separado encaixado logo
+/// depois da rua ("Rua X, 191, Bairro, Cidade - SP"). É o
+/// texto que vai pra consulta do Photon, pra geocodificação
+/// (Nominatim, quando não há sugestão selecionada) e pro texto
+/// do cliente — o número digitado nunca some no caminho.
+/// Se o texto já traz esse número como trecho, não duplica; se
+/// a sugestão traz outro número, o digitado substitui o dela
+/// no texto (o ponto continua o da sugestão — ver
+/// [pontoAproximado]). Pura para teste.
+String enderecoComNumero(String endereco, String numero,
+    {SugestaoEndereco? sugestao}) {
+  final texto = endereco.trim();
+  final num = numero.trim();
+  if (texto.isEmpty || num.isEmpty) return texto;
+  final partes = texto.split(',').map((p) => p.trim()).toList();
+  if (partes.contains(num)) return texto;
+  final numeroSugestao = sugestao?.numero.trim() ?? '';
+  if (numeroSugestao.isNotEmpty && partes.contains(numeroSugestao)) {
+    partes[partes.indexOf(numeroSugestao)] = num;
+    return partes.join(', ');
+  }
+  partes.insert(1, num);
+  return partes.join(', ');
+}
+
+/// Verdadeiro quando o motorista digitou um número e a
+/// sugestão selecionada não é esse número (a rua existe no
+/// mapa, o número não — ou é outro). O ponto da rota é o da
+/// rua encontrada, não o da porta: a tela guarda o número
+/// digitado e avisa que o ponto é aproximado e o km pode
+/// variar. Sem isto, o km saía do ponto da rua em silêncio
+/// (caso 47,9 km contra 57 do Waze, com pedágio exato: a rota
+/// era a mesma, o ponto de chegada é que não era o número).
+bool pontoAproximado(SugestaoEndereco? sugestao, String numeroDigitado) {
+  final num = numeroDigitado.trim();
+  if (sugestao == null || num.isEmpty) return false;
+  return sugestao.numero.trim() != num;
 }
 
 class RotaResultado {
@@ -284,6 +341,18 @@ int _pontuacaoBusca(SugestaoEndereco s, String consulta) {
     pontos += 40;
   }
   if (s.ehEmpresa) pontos += 10;
+  // Número exato manda: sugestão que É o número digitado passa
+  // na frente do ponto genérico da mesma rua, mesmo que o
+  // ponto da rua esteja mais perto da referência. Sem isto a
+  // ordenação ignorava o número (tokens só têm letras) e o km
+  // saía do trecho errado da rua.
+  if (s.numero.isNotEmpty) {
+    final numerosConsulta = RegExp(r'\d{1,6}[A-Za-z]?')
+        .allMatches(consulta)
+        .map((m) => m.group(0))
+        .toSet();
+    if (numerosConsulta.contains(s.numero.trim())) pontos += 50;
+  }
   return pontos;
 }
 

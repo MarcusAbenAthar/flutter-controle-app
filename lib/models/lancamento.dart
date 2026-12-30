@@ -103,6 +103,11 @@ class Lancamento {
 
 /// v80: como o motorista paga o carro. Ele digita o número que
 /// conhece; o app converte pra custo semanal por trás.
+/// `proprio` saiu das telas (30/12: ficam Aluguel e
+/// Financiamento) e só existe como legado salvo: config antiga
+/// com `proprio` é migrada na tela de Orçamento mantendo o
+/// custo semanal que já valia, com aviso — nunca trocada por
+/// um padrão silencioso.
 enum TipoCustoCarro { aluguel, financiamento, proprio }
 
 /// Semanas por mês na conversão do financiamento: 52 semanas
@@ -120,6 +125,20 @@ double custoSemanalDe(TipoCustoCarro tipo, double valorInformado) =>
       TipoCustoCarro.financiamento => valorInformado / semanasPorMes,
       TipoCustoCarro.proprio => valorInformado,
     };
+
+/// Troca de tipo na tela sem mudar o custo: o valor digitado é
+/// convertido pro período do tipo novo (aluguel semanal ↔
+/// financiamento mensal), preservando o custo semanal exato.
+/// Sem isto, trocar o segmento reinterpretava o mesmo número
+/// em outro período e o custo/km mudava em silêncio.
+double converterValorCusto(
+    TipoCustoCarro de, TipoCustoCarro para, double valor) {
+  if (de == para) return valor;
+  final semanal = custoSemanalDe(de, valor);
+  return para == TipoCustoCarro.financiamento
+      ? semanal * semanasPorMes
+      : semanal;
+}
 
 class ConfigMotorista {
   /// Custo semanal canônico (já convertido). É o que entra em

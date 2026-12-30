@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/lancamento.dart';
-import '../services/orcamento.dart' show parseNum;
+import '../services/orcamento.dart' show numeroBr, parseNum;
 import '../services/preferencias.dart';
 import '../services/repository.dart';
 import '../widgets/polimento.dart';
@@ -39,6 +39,10 @@ class _TelaOnboardingState extends State<TelaOnboarding> {
   final precoComb = TextEditingController(text: '3,70');
   final meta = TextEditingController(text: '600');
   bool mexeu = false;
+
+  /// Mexeu especificamente no valor do carro: trocar o tipo
+  /// converte o número dele em vez de voltar pro exemplo.
+  bool _mexeuCusto = false;
   bool salvando = false;
 
   List<TextEditingController> get _campos => [
@@ -59,6 +63,9 @@ class _TelaOnboardingState extends State<TelaOnboarding> {
         if (!_trocandoTipo) mexeu = true;
       });
     }
+    custoCarro.addListener(() {
+      if (!_trocandoTipo) _mexeuCusto = true;
+    });
   }
 
   @override
@@ -69,23 +76,32 @@ class _TelaOnboardingState extends State<TelaOnboarding> {
     super.dispose();
   }
 
+  // Só Aluguel (por semana) e Financiamento (por mês): o
+  // período vai no nome do campo, sem truncar (padrão Paulo).
   String get _rotuloCusto => switch (tipo) {
-    TipoCustoCarro.aluguel => 'Quanto você paga de aluguel por semana? R\$',
     TipoCustoCarro.financiamento =>
       'Quanto você paga de financiamento por mês? R\$',
-    TipoCustoCarro.proprio => 'Manutenção por semana (opcional) R\$',
+    _ => 'Quanto você paga de aluguel por semana? R\$',
   };
 
   void _trocarTipo(TipoCustoCarro novo) {
+    if (novo == tipo) return;
     setState(() {
-      tipo = novo;
       _trocandoTipo = true;
-      // Exemplo acompanha o tipo, sempre rotulado como exemplo.
-      custoCarro.text = switch (novo) {
-        TipoCustoCarro.aluguel => '935',
-        TipoCustoCarro.financiamento => '1.800',
-        TipoCustoCarro.proprio => '',
-      };
+      if (_mexeuCusto) {
+        // Número dele: converte pro período novo, custo semanal
+        // não muda (935/semana viram 4.051,67/mês, não somem).
+        final convertido =
+            converterValorCusto(tipo, novo, parseNum(custoCarro.text));
+        custoCarro.text = numeroBr(convertido, casas: 2);
+      } else {
+        // Exemplo acompanha o tipo, sempre rotulado como exemplo.
+        custoCarro.text = switch (novo) {
+          TipoCustoCarro.financiamento => '1.800',
+          _ => '935',
+        };
+      }
+      tipo = novo;
       _trocandoTipo = false;
     });
   }
@@ -241,17 +257,7 @@ class _TelaOnboardingState extends State<TelaOnboarding> {
                 ),
                 ButtonSegment(
                   value: TipoCustoCarro.financiamento,
-                  label: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text('Financiamento', maxLines: 1),
-                  ),
-                ),
-                ButtonSegment(
-                  value: TipoCustoCarro.proprio,
-                  label: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text('Carro próprio', maxLines: 1),
-                  ),
+                  label: Text('Financiamento', maxLines: 1),
                 ),
               ],
               selected: {tipo},
@@ -259,17 +265,6 @@ class _TelaOnboardingState extends State<TelaOnboarding> {
             ),
             const SizedBox(height: 16),
             campo(_rotuloCusto, custoCarro, hint: 'Exemplo'),
-            if (tipo == TipoCustoCarro.proprio)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Text(
-                  'Carro próprio não tem custo fixo. Se quiser, '
-                  'some uma manutenção estimada por semana.',
-                  style: tema.textTheme.bodySmall?.copyWith(
-                    color: tema.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
             Row(
               children: [
                 Expanded(

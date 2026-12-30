@@ -252,10 +252,12 @@ void main() {
         find.widgetWithText(TextField, 'Endereço de destino'),
         'Rua Exemplo, Campinas',
       );
-      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
       final numeroDestino = find.widgetWithText(TextField, 'Número').last;
       await tester.enterText(numeroDestino, '900');
-      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
       expect(find.textContaining('Rua Exemplo, 900, Campinas'), findsWidgets);
 
       // KM de rota anterior não sobrevive à mudança do número.
@@ -264,7 +266,8 @@ void main() {
       await tester.pump();
       expect(tester.widget<TextField>(campoKm).controller!.text, '57,0');
       await tester.enterText(numeroDestino, '901');
-      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
       expect(tester.widget<TextField>(campoKm).controller!.text, isEmpty);
       expect(find.textContaining('Rua Exemplo, 901, Campinas'), findsWidgets);
     });

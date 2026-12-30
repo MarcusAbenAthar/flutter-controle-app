@@ -81,10 +81,22 @@ Map<String, Object?> montarLinhaFeedback({
   'pacote': pacote,
 };
 
-/// v81: aviso leve no Firestore para a vigia do Piloto acordar
-/// (feedback caía no Supabase e ninguém via — Marcus 28/12).
-/// Só quem/versão/relato/hora, SEM pacote. Leitura só nível 3
-/// pelas regras; quem manda só cria o próprio aviso.
+/// A2: limites locais espelham firestore.rules. O contrato não
+/// aceita pacote nem campos de passageiro/endereço.
+const int limiteAvisoUid = 128;
+const int limiteAvisoNome = 120;
+const int limiteAvisoEmail = 200;
+const int limiteAvisoRelato = 2000;
+const int limiteAvisoVersao = 999999;
+
+String _textoAviso(String valor, int limite) {
+  final semControles = String.fromCharCodes(
+    valor.runes.map((runa) => runa < 32 || runa == 127 ? 32 : runa),
+  );
+  final limpo = semControles.replaceAll(RegExp(r'\s+'), ' ').trim();
+  return limpo.length > limite ? limpo.substring(0, limite) : limpo;
+}
+
 Map<String, Object?> montarAvisoFeedback({
   required String uid,
   required String nome,
@@ -92,17 +104,42 @@ Map<String, Object?> montarAvisoFeedback({
   required int versaoCodigo,
   required String relato,
   required DateTime agora,
-}) => {
-  'uid': uid,
-  'nome': nome.trim(),
-  'email': email.trim().toLowerCase(),
-  'versaoCodigo': versaoCodigo,
-  'relato': relato.trim().length > 2000
-      ? relato.trim().substring(0, 2000)
-      : relato.trim(),
-  'grupoChave': grupoChaveFeedback(relato, versaoCodigo),
-  'criadoEm': agora.toUtc().toIso8601String(),
-};
+}) {
+  final uidLimpo = uid.trim();
+  final nomeLimpo = _textoAviso(nome, limiteAvisoNome);
+  final emailLimpo = email.trim().toLowerCase();
+  final relatoLimpo = _textoAviso(relato, limiteAvisoRelato);
+
+  if (uidLimpo.isEmpty || uidLimpo.length > limiteAvisoUid) {
+    throw ArgumentError.value(uid, 'uid', 'UID vazio ou acima de 128 caracteres.');
+  }
+  if (versaoCodigo < 1 || versaoCodigo > limiteAvisoVersao) {
+    throw ArgumentError.value(
+      versaoCodigo,
+      'versaoCodigo',
+      'Versão fora do intervalo permitido.',
+    );
+  }
+  if (emailLimpo.length > limiteAvisoEmail ||
+      (emailLimpo.isNotEmpty &&
+          !RegExp(r'^[^@ ]+@[^@ ]+[.][^@ ]+$').hasMatch(emailLimpo))) {
+    throw ArgumentError.value(
+      email,
+      'email',
+      'E-mail inválido ou acima de 200 caracteres.',
+    );
+  }
+
+  return {
+    'uid': uidLimpo,
+    'nome': nomeLimpo,
+    'email': emailLimpo,
+    'versaoCodigo': versaoCodigo,
+    'relato': relatoLimpo,
+    'grupoChave': grupoChaveFeedback(relatoLimpo, versaoCodigo),
+    'criadoEm': agora.toUtc().toIso8601String(),
+  };
+}
 
 class ServicoFeedbackCentral {
   /// Lê a configuração da caixa central do Firestore. Devolve

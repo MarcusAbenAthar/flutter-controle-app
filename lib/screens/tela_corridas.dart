@@ -436,10 +436,20 @@ class _TelaCorridasState extends State<TelaCorridas> {
   Widget _item(Corrida c) {
     final km = c.kmTotal > 0 ? ' • ${numeroBr(c.kmTotal)} km' : '';
     final tempo = c.tempoMin > 0 ? ' • ${c.tempoMin} min' : '';
+    // Bairro + cidade (+UF): só bairro confunde homônimo
+    // (Marcus 30/12).
+    String local(String bairro, String cidade, String uf) =>
+        cidade.isEmpty
+        ? bairro
+        : uf.isEmpty
+        ? '$bairro ($cidade)'
+        : '$bairro ($cidade/$uf)';
     final rota = [
-      if (c.bairroEmbarque.isNotEmpty) c.bairroEmbarque,
-      for (final b in c.bairrosParadas) b.split(',').first.trim(),
-      if (c.bairroDestino.isNotEmpty) c.bairroDestino,
+      if (c.bairroEmbarque.isNotEmpty)
+        local(c.bairroEmbarque, c.cidadeEmbarque, c.ufEmbarque),
+      for (final b in c.bairrosParadas) b.trim(),
+      if (c.bairroDestino.isNotEmpty)
+        local(c.bairroDestino, c.cidadeDestino, c.ufDestino),
     ].join(' → ');
     return ListTile(
       leading: Icon(

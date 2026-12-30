@@ -600,6 +600,38 @@ MapaBairrosResultado calcularMapaBairros(
       }
     }
 
+    // Paradas (Marcus 30/12): bairro+cidade(+UF), chave igual
+    // à de embarque/destino — Centro de Sumaré não funde com
+    // Centro de Campinas. Conta no geral do bairro, sem virar
+    // embarque nem destino.
+    for (final parada in c.bairrosParadas) {
+      final m = RegExp(r'^(.+?),\s*(.+?)(?:\s*-\s*([A-Z]{2}))?$')
+          .firstMatch(parada.trim());
+      if (m == null) continue;
+      final bPar = m.group(1)!.trim();
+      final cPar = m.group(2)!.trim();
+      final ufPar = (m.group(3) ?? '').trim();
+      if (bPar.isEmpty || cPar.isEmpty) continue;
+      if (cidadeFiltro != 'Todas' &&
+          cPar.toLowerCase() != cidadeFiltroNorm) {
+        continue;
+      }
+      cidadesSet.putIfAbsent(cPar.toLowerCase(), () => cPar);
+      final chavePar = _chaveBairro(bPar, cPar, ufPar);
+      if (chavePar == chaveEmb || chavePar == chaveDest) continue;
+      bairrosMap
+          .putIfAbsent(chavePar, () => _BairroBuilder(bPar, cPar, ufPar))
+          .registrar(
+            ehEmbarque: false,
+            ehDestino: false,
+            app: app,
+            valor: valor,
+            km: km,
+            duracao: duracao,
+            hora: hora,
+          );
+    }
+
     if (chaveEmb != null && chaveDest != null) {
       final chaveRota = '$chaveEmb->$chaveDest';
       final atual = rotasMap.putIfAbsent(

@@ -315,6 +315,36 @@ void main() {
       expect(soHortolandia.bairros.single.cidade, 'Hortolândia');
     });
 
+    test('parada homônima entra com bairro+cidade sem fundir', () {
+      const corridas = [
+        Corrida(
+          id: 'p1',
+          data: '2026-12-30',
+          hora: '08:00',
+          valor: 30.0,
+          origem: '99',
+          automatica: true,
+          status: 'fechada',
+          kmDestino: 10.0,
+          tempoMin: 20,
+          paradas: 1,
+          bairroEmbarque: 'Centro',
+          cidadeEmbarque: 'Campinas',
+          ufEmbarque: 'SP',
+          bairrosParadas: ['Centro, Sumaré - SP'],
+          bairroDestino: 'Centro',
+          cidadeDestino: 'Hortolândia',
+          ufDestino: 'SP',
+        ),
+      ];
+      final res = calcularMapaBairros(corridas, papel: PapelBairro.todos);
+      expect(res.bairros.map((b) => '${b.bairro}|${b.cidade}|${b.uf}').toSet(), {
+        'Centro|Campinas|SP',
+        'Centro|Sumaré|SP',
+        'Centro|Hortolândia|SP',
+      });
+    });
+
     test(
       'trava amostra pequena: bairro com <3 chamadas não lidera ranking de R\$/km ou R\$/h',
       () {

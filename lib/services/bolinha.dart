@@ -9,9 +9,13 @@ import 'preferencias.dart';
 /// A permissão "aparecer por cima de outros apps"
 /// (SYSTEM_ALERT_WINDOW) só é pedida quando o motorista liga
 /// o interruptor na Conta — nunca na abertura do app.
+///
+/// Monitoramento desligado (30/12/2026) = bolinha some e não
+/// volta, mesmo com a preferência dela ligada. A preferência
+/// fica guardada: religar o monitoramento traz a bolinha de
+/// volta como estava, sem conceder permissão de novo.
 class ServicoBolinha {
-  static const _channel =
-      MethodChannel('br.com.marcusaben.controle/bolinha');
+  static const _channel = MethodChannel('br.com.marcusaben.controle/bolinha');
 
   /// O Android já liberou aparecer por cima de outros apps?
   Future<bool> temPermissao() async {
@@ -33,6 +37,15 @@ class ServicoBolinha {
     }
   }
 
+  /// Portão único do ligado/desligado (nativo).
+  Future<bool> monitoramentoLigado() async {
+    try {
+      return await _channel.invokeMethod<bool>('monitoramentoLigado') ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
   Future<void> mostrar() async {
     try {
       await _channel.invokeMethod('mostrar');
@@ -45,12 +58,13 @@ class ServicoBolinha {
     } catch (_) {}
   }
 
-  /// Aplica a preferência salva: ligada + permissão = mostra;
-  /// qualquer outro caso = esconde. Chamado na abertura do app
-  /// e ao voltar das configurações do Android.
+  /// Aplica a preferência salva: monitoramento ligado +
+  /// bolinha ligada + permissão = mostra; qualquer outro caso
+  /// = esconde (preferência intacta). Chamado na abertura do
+  /// app e ao voltar das configurações do Android.
   Future<void> sincronizar() async {
     final ligada = await Preferencias().bolinhaFlutuante();
-    if (ligada && await temPermissao()) {
+    if (ligada && await monitoramentoLigado() && await temPermissao()) {
       await mostrar();
     } else {
       await esconder();

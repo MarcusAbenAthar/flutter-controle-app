@@ -4,9 +4,14 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 
-/** v25: acao da notificacao persistente liga/desliga o
+/** v25: acao da notificacao persistente desliga o
  *  monitoramento sem abrir o app (economia de bateria fora de
- *  servico). So inverte a preferencia e republica a persistente. */
+ *  servico). 30/12/2026: desligar some com a propria
+ *  persistente e toda notificacao do leitor — nao existe
+ *  persistente "desligado" pra religar pela gaveta; religar
+ *  e no interruptor da Conta, sem conceder acessibilidade
+ *  de novo. Acao "ligar" de notificacao antiga (versao
+ *  anterior) continua valendo e restaura tudo. */
 public class MonitoramentoReceiver extends BroadcastReceiver {
     static final String ACAO_ALTERNAR =
             "br.com.marcusaben.controle.ALTERNAR_MONITORAMENTO";
@@ -27,6 +32,8 @@ public class MonitoramentoReceiver extends BroadcastReceiver {
                 CorridaAccessibilityService.definirMonitoramento(
                         ctx, desejado, "notificacao");
             }
+            // Sincroniza sem postar desligado: mostrarPersistente
+            // cancela tudo se o portao estiver desligado.
             NotificacoesLeitor.mostrarPersistente(ctx);
         } catch (Throwable ignored) {
         }

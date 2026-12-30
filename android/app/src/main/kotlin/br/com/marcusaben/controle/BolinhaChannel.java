@@ -22,6 +22,13 @@ public class BolinhaChannel {
         new MethodChannel(messenger, CHANNEL)
                 .setMethodCallHandler((call, result) -> {
                     switch (call.method) {
+                        case "monitoramentoLigado":
+                            // Portão único do ligado/desligado:
+                            // o Dart sincroniza a bolinha sem
+                            // mostrar nada com ele desligado.
+                            result.success(CorridaAccessibilityService
+                                    .monitoramentoLigado(activity));
+                            break;
                         case "permissao":
                             result.success(
                                     BolinhaService.temPermissao(activity));

@@ -33,6 +33,11 @@ import android.widget.TextView;
  * O sinal do semáforo (quando ligado) pinta a bolinha por
  * ~8 s e volta ao neutro sozinho. Cor + símbolo (✓ / ! / ✕),
  * nunca cor sozinha.
+ *
+ * Monitoramento desligado (30/12/2026) = bolinha some e não
+ * volta, mesmo com a preferência dela ligada; a preferência
+ * fica guardada e religar o monitoramento traz a bolinha de
+ * volta como estava, sem conceder permissão de novo.
  */
 public class BolinhaService extends Service {
     static final String EXTRA_SINAL = "sinal";
@@ -55,7 +60,23 @@ public class BolinhaService extends Service {
                 || Settings.canDrawOverlays(ctx);
     }
 
+    /** Preferência da bolinha (mesma chave do Dart). */
+    static boolean preferenciaLigada(Context ctx) {
+        try {
+            return "1".equals(ctx.getSharedPreferences(
+                            PREFS, Context.MODE_PRIVATE)
+                    .getString("bolinha_flutuante_v84", "0"));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     static void mostrar(Context ctx) {
+        if (!CorridaAccessibilityService
+                .monitoramentoLigado(ctx)) {
+            esconder(ctx);
+            return;
+        }
         if (!temPermissao(ctx)) return;
         try {
             ctx.startService(new Intent(ctx, BolinhaService.class));
@@ -66,6 +87,11 @@ public class BolinhaService extends Service {
     }
 
     static void mostrarSinal(Context ctx, String sinal) {
+        if (!CorridaAccessibilityService
+                .monitoramentoLigado(ctx)) {
+            esconder(ctx);
+            return;
+        }
         if (!temPermissao(ctx)) return;
         try {
             Intent i = new Intent(ctx, BolinhaService.class);
@@ -89,6 +115,13 @@ public class BolinhaService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        // Desligado de verdade: nem START_STICKY ressuscita a
+        // bolinha enquanto o monitoramento estiver desligado.
+        if (!CorridaAccessibilityService
+                .monitoramentoLigado(this)) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         if (!temPermissao(this)) {
             stopSelf();
             return START_NOT_STICKY;

@@ -5,10 +5,12 @@ import 'dart:ui';
 /// mudar o outro; test/v47_test.dart e test/v49_test.dart
 /// conferem contraste e direção (oposta/estado).
 ///
-/// Persistente: ligado x desligado distinguível num relance
-/// por símbolo E cor (nunca só cor): ● verde/azul ligado,
-/// ○ âmbar/laranja desligado. Daltonismo usa azul x laranja
-/// (Okabe–Ito); alto contraste, preto/branco puros.
+/// Persistente só existe com o monitoramento LIGADO
+/// (30/12/2026): desligado = nenhuma notificação do leitor,
+/// nem persistente "desligado". O estado desligado abaixo
+/// descreve só símbolo/cor do estado na Conta e o contraste
+/// histórico — nunca é postado na gaveta. Ligado: ●
+/// verde/azul (daltonismo azul). Nunca só cor.
 /// "Corrida anotada": corpo em cor oposta ao tema vigente
 /// (pedido do Marcus, 24/12), incluindo troca automática
 /// claro/escuro pelo relógio (06h–18h claro).

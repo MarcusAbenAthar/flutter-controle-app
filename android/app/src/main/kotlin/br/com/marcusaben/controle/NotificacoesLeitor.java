@@ -19,12 +19,15 @@ import java.util.Calendar;
  * Notificações do leitor de corrida (v19).
  *
  * Duas notificações, sem foreground service:
- * - PERSISTENTE (ongoing, importância baixa): "Leitor de corridas
- *   ativo" com o monitoramento ligado; com o monitoramento
- *   desligado na Conta (v23, permissão do Android intacta) vira
- *   "Monitoramento desligado — toque para religar", para o
- *   estado nunca ficar ambíguo na barra de notificações;
- *   com última corrida anotada / total do dia quando houver.
+ * - PERSISTENTE (ongoing, importância baixa): "Monitoramento
+ *   ligado" com última corrida anotada / total do dia quando
+ *   houver. Desligado na Conta (30/12/2026) = NENHUMA
+ *   notificação do leitor: nem persistente "desligado", nem
+ *   anotada, nem sem-sinal, nem semáforo; a bolinha some e o
+ *   app fica quieto. A permissão de acessibilidade do Android
+ *   continua concedida — religar no interruptor restaura a
+ *   persistente e as preferências (bolinha/semáforo) sem
+ *   conceder nada de novo.
  *   Postada pelo próprio serviço de acessibilidade (que o sistema
  *   já mantém ligado) e republicada a cada evento/app aberto —
  *   custo de bateria desprezível, nenhum processo novo acordado.
@@ -190,18 +193,27 @@ public class NotificacoesLeitor {
                 .edit().putString(KEY_RESUMO, resumo).apply();
     }
 
-    /** Posta/atualiza a persistente refletindo o portão do
-     *  monitoramento (v23). Chamar só com o serviço de
-     *  acessibilidade concedido no Android; sem ele, cancelar. */
+    /** Posta/atualiza a persistente do monitoramento LIGADO.
+     *  Desligado (30/12/2026): cancela persistente, anotada,
+     *  sem-sinal e semáforo e esconde a bolinha — nenhuma
+     *  notificação "desligado" sobra na gaveta, venha o pedido
+     *  do serviço, do vigia, do receiver ou do canal Dart.
+     *  Chamar só com o serviço de acessibilidade concedido no
+     *  Android; sem ele, cancelar. */
     static void mostrarPersistente(Context ctx) {
         synchronized (TRAVA_POSTAGEM) {
         try {
+            if (!CorridaAccessibilityService
+                    .monitoramentoLigado(ctx)) {
+                cancelarTodasLeitor(ctx);
+                BolinhaService.esconder(ctx);
+                return;
+            }
             criarCanais(ctx);
             NotificationManager nm = (NotificationManager)
                     ctx.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null) return;
-            boolean ligado =
-                    CorridaAccessibilityService.monitoramentoLigado(ctx);
+            boolean ligado = true;
             // v69 heartbeat honesto: habilitado nas configuracoes
             // nao e vinculado. Sem vinculo real, a persistente
             // nao pode dizer "Monitoramento ligado" (falso-
@@ -220,12 +232,8 @@ public class NotificacoesLeitor {
             // dentro do corpo duplicando a acao, sem logo grande.
             // Titulo com simbolo de estado, corpo curto de uma
             // linha e UMA acao so.
-            String titulo = (ligado ? "● " : "○ ")
-                    + (ligado ? "Monitoramento ligado"
-                            : "Monitoramento desligado");
-            String texto = ligado
-                    ? resumoSalvo(ctx)
-                    : "Nenhuma tela está sendo lida.";
+            String titulo = "● Monitoramento ligado";
+            String texto = resumoSalvo(ctx);
             // Resumo longo gravado por versao antiga truncaria
             // numa linha; cai pro curto ate o Dart regravar.
             if (texto.length() > 48) {
@@ -236,10 +244,14 @@ public class NotificacoesLeitor {
             alternar.setAction(MonitoramentoReceiver.ACAO_ALTERNAR);
             // v30: estado desejado explicito (idempotente), nao
             // inversao do atual: notificacao velha nao desliga
-            // o que o motorista religou depois.
+            // o que o motorista religou depois. A persistente
+            // so existe ligada: a acao dela e desligar (e ao
+            // desligar, ela mesma some — sem persistente
+            // "desligado" pra religar pela gaveta; religar e
+            // no interruptor da Conta).
             alternar.putExtra(
                     MonitoramentoReceiver.EXTRA_ESTADO_DESEJADO,
-                    !ligado);
+                    false);
             PendingIntent acaoAlternar = PendingIntent.getBroadcast(
                     ctx, ID_PERSISTENTE + 10, alternar,
                     PendingIntent.FLAG_UPDATE_CURRENT
@@ -251,8 +263,7 @@ public class NotificacoesLeitor {
                     .setContentIntent(toque(ctx, ID_PERSISTENTE))
                     .addAction(new Notification.Action.Builder(
                             R.drawable.ic_notificacao,
-                            ligado ? "Desligar monitoramento"
-                                    : "Ligar monitoramento",
+                            "Desligar monitoramento",
                             acaoAlternar).build())
                     .setOngoing(true)
                     .setOnlyAlertOnce(true)
@@ -312,6 +323,28 @@ public class NotificacoesLeitor {
         }
     }
 
+    static void cancelarAnotada(Context ctx) {
+        synchronized (TRAVA_POSTAGEM) {
+        try {
+            NotificationManager nm = (NotificationManager)
+                    ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.cancel(ID_ANOTADA);
+        } catch (Throwable ignored) {
+        }
+        }
+    }
+
+    /** Desligado de verdade (30/12/2026): some TODA notificação
+     *  do leitor — persistente, corrida anotada, sem-sinal e
+     *  semáforo. Não mexe em lembrete/atualização, que têm
+     *  interruptor próprio na Conta. */
+    static void cancelarTodasLeitor(Context ctx) {
+        cancelarPersistente(ctx);
+        cancelarAnotada(ctx);
+        cancelarSemSinal(ctx);
+        SemaforoBolinha.cancelar(ctx);
+    }
+
     /** v69: aviso de leitor sem sinal, um toque pra tela de
      *  acessibilidade (Android nao religa servico de terceiros
      *  sozinho; quem religa e o motorista, desligando/ligando
@@ -320,6 +353,14 @@ public class NotificacoesLeitor {
     static void mostrarSemSinal(Context ctx) {
         synchronized (TRAVA_POSTAGEM) {
         try {
+            // Desligado por escolha nunca alerta (30/12/2026):
+            // sem-sinal e persistente somem, app quieto.
+            if (!CorridaAccessibilityService
+                    .monitoramentoLigado(ctx)) {
+                cancelarTodasLeitor(ctx);
+                BolinhaService.esconder(ctx);
+                return;
+            }
             criarCanais(ctx);
             NotificationManager nm = (NotificationManager)
                     ctx.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -494,6 +535,14 @@ public class NotificacoesLeitor {
             String texto) {
         synchronized (TRAVA_POSTAGEM) {
         try {
+            // Desligado = nenhuma notificação (30/12/2026),
+            // nem anotada de fila antiga/teste da Conta.
+            // false: quem chama nao consome dedupe/episodio.
+            if (!CorridaAccessibilityService
+                    .monitoramentoLigado(ctx)) {
+                cancelarAnotada(ctx);
+                return false;
+            }
             criarCanais(ctx);
             if (!podePostar(ctx, CANAL_ANOTADA)) return false;
             NotificationManager nm = (NotificationManager)

@@ -816,9 +816,12 @@ class ServicoLeituraCorrida {
     }
   }
 
-  /// v23 portão principal: desligado = zero leitura de tela
-  /// (sem coleta, sem dump, sem anotação, sem aviso), com a
-  /// permissão de acessibilidade intacta. Vale na hora.
+  /// Portão principal: desligado = zero leitura de tela e
+  /// nenhuma notificação do leitor (nem persistente
+  /// "desligado"), bolinha/semáforo somem, app quieto — com a
+  /// permissão de acessibilidade intacta. Religar restaura
+  /// persistente e preferências sem conceder de novo.
+  /// Vale na hora.
   Future<void> zerarContadores() async {
     try {
       await _channel.invokeMethod('zerarContadores');
@@ -988,9 +991,10 @@ class ServicoLeituraCorrida {
     }
   }
 
-  /// Sincroniza padrões e reflete o estado na persistente
-  /// ("Leitor de corridas ativo" ou "Monitoramento desligado").
-  /// Devolve se a acessibilidade está concedida.
+  /// Sincroniza padrões e reflete o estado: ligado, a
+  /// persistente aparece; desligado, nenhuma notificação do
+  /// leitor aparece. Devolve se a acessibilidade está
+  /// concedida.
   Future<bool> sincronizarPersistente() async {
     try {
       return await _channel.invokeMethod<bool>('sincronizarPersistente') ??

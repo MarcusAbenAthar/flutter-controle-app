@@ -334,8 +334,11 @@ String textoMonitoramentoMotorista({
 }) {
   if (!monitoramentoLigado) {
     return '○ Monitoramento desligado aqui no app: nenhuma '
-        'corrida é anotada sozinha. Ligue no interruptor do '
-        'cabeçalho desta seção.';
+        'tela é lida, nenhuma notificação aparece e a '
+        'bolinha some — app quieto. A permissão do Android '
+        'continua concedida: religue no interruptor do '
+        'cabeçalho desta seção e volta tudo como estava, '
+        'sem conceder nada de novo.';
   }
   if (!leituraAtiva) {
     return '⚠ Falta um passo: o monitoramento está ligado, mas '
@@ -721,7 +724,13 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
       _avisar('Bolinha desligada.');
       return;
     }
-    if (await ServicoBolinha().temPermissao()) {
+    if (!_monitoramentoLigado) {
+      // Preferência guardada; aparece ao religar o
+      // monitoramento, sem conceder nada de novo.
+      await ServicoBolinha().esconder();
+      _avisar('Bolinha guardada: ela aparece quando você '
+          'religar o monitoramento.');
+    } else if (await ServicoBolinha().temPermissao()) {
       if (!mounted) return;
       setState(() => _bolinhaPermitida = true);
       await ServicoBolinha().mostrar();
@@ -2009,13 +2018,20 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
                   value: _monitoramentoLigado,
                   onChanged: (v) async {
                     await ServicoLeituraCorrida().definirMonitoramento(v);
+                    // Religar restaura a bolinha pela
+                    // preferência guardada; desligar esconde.
+                    await ServicoBolinha().sincronizar();
                     await _recarregar();
                     if (mounted) {
                       _avisar(
                         v
-                            ? 'Monitoramento ligado.'
-                            : 'Monitoramento desligado: nenhuma tela '
-                                  'será lida.',
+                            ? 'Monitoramento ligado: voltou como '
+                                  'estava.'
+                            : 'Desligado: sem leitura e sem '
+                                  'notificação. Religue aqui '
+                                  'quando quiser — não precisa '
+                                  'conceder a acessibilidade de '
+                                  'novo.',
                       );
                     }
                   },
@@ -2124,7 +2140,13 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        !_leituraAtiva
+                        !_monitoramentoLigado
+                            ? 'Desligado aqui no app: nenhuma tela '
+                                  'é lida e nenhuma notificação '
+                                  'aparece. Religue no interruptor '
+                                  'acima — a acessibilidade do '
+                                  'Android continua concedida.'
+                            : !_leituraAtiva
                             ? 'Leitura desligada. Ative nas configurações '
                                   'de acessibilidade do Android.'
                             : _estadoLeitor.habilitadoSemConexao
@@ -2137,11 +2159,6 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
                                   'Acessibilidade > Apps instalados > '
                                   'Controle Diário — registro de '
                                   'corrida.'
-                            : !_monitoramentoLigado
-                            ? 'Acessibilidade concedida, mas o '
-                                  'monitoramento está desligado aqui '
-                                  'no app. A notificação mostra '
-                                  '"Monitoramento desligado".'
                             : 'Leitura ligada neste aparelho. A '
                                   'notificação "Leitor de corridas '
                                   'ativo" fica visível enquanto '
@@ -2317,6 +2334,14 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
                       icon: const Icon(Icons.notifications_active_outlined),
                       label: const Text('Testar aviso de corrida anotada'),
                       onPressed: () async {
+                        if (!_monitoramentoLigado) {
+                          _avisar(
+                            'Monitoramento desligado: nenhum '
+                            'aviso aparece. Religue o '
+                            'monitoramento pra testar.',
+                          );
+                          return;
+                        }
                         final ok = await ServicoLembrete()
                             .pedirPermissaoNotificacao();
                         await ServicoLeituraCorrida().sincronizarPersistente();
@@ -2509,11 +2534,15 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
                   '${_semaforoLigado ? '●' : '○'} Semáforo '
                   '${_semaforoLigado ? 'ligado' : 'desligado'}',
               icone: Icons.traffic_outlined,
-              subtitulo:
-                  'Opcionais, desligados até você ligar. A '
-                  'bolinha fica por cima dos outros apps; o '
-                  'semáforo diz se a corrida vale a pena antes '
-                  'de aceitar.',
+              subtitulo: !_monitoramentoLigado
+                  ? 'Pausados enquanto o monitoramento estiver '
+                        'desligado: nada aparece na tela nem na '
+                        'gaveta. Suas escolhas ficam guardadas e '
+                        'voltam ao religar.'
+                  : 'Opcionais, desligados até você ligar. A '
+                        'bolinha fica por cima dos outros apps; o '
+                        'semáforo diz se a corrida vale a pena '
+                        'antes de aceitar.',
               filhos: [
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,

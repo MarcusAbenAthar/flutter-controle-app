@@ -266,8 +266,12 @@ public class LeituraCorridaChannel {
                     result.success(null);
                     break;
                 case "monitoramentoDefinir": {
-                    // v23 portao interno: vale no proximo evento,
-                    // sem revogar a acessibilidade nem reiniciar.
+                    // Portao interno: vale na hora, sem revogar
+                    // a acessibilidade nem reiniciar. Desligado
+                    // cancela toda notificacao do leitor e
+                    // esconde a bolinha; religado restaura
+                    // persistente/preferencias (dono unico:
+                    // definirMonitoramento).
                     Boolean ligado = call.argument("ligado");
                     boolean valor = ligado == null || ligado;
                     // v30: commit + registro de origem; a escolha
@@ -480,7 +484,14 @@ public class LeituraCorridaChannel {
                     if (resumo != null) {
                         NotificacoesLeitor.salvarResumo(activity, resumo);
                     }
-                    if (servicoAtivo()) {
+                    if (!CorridaAccessibilityService
+                            .monitoramentoLigado(activity)) {
+                        // Resumo fica salvo pra religar; nenhuma
+                        // notificacao aparece desligado.
+                        NotificacoesLeitor
+                                .cancelarTodasLeitor(activity);
+                        BolinhaService.esconder(activity);
+                    } else if (servicoAtivo()) {
                         NotificacoesLeitor.mostrarPersistente(activity);
                     } else {
                         NotificacoesLeitor.cancelarPersistente(activity);
@@ -489,9 +500,11 @@ public class LeituraCorridaChannel {
                     break;
                 }
                 case "sincronizarPersistente":
-                    // v23: sincroniza padroes e reflete o estado
-                    // (ativo ou monitoramento desligado) na
-                    // persistente. Chamado ao abrir/voltar ao app.
+                    // Sincroniza padroes e reflete o estado:
+                    // ligado, persistente; desligado, nenhuma
+                    // notificacao do leitor (30/12/2026).
+                    // Chamado ao abrir/voltar ao app. O vigia
+                    // confere o portao antes de qualquer aviso.
                     CorridaAccessibilityService
                             .sincronizarPadroes(activity);
                     CorridaAccessibilityService

@@ -28,10 +28,13 @@ void main() {
       expect(trecho, isNot(contains('setCustomBigContentView')));
       expect(trecho, isNot(contains('DecoratedCustomViewStyle')));
       expect('addAction'.allMatches(trecho), hasLength(1));
-      expect(trecho, contains('"● "'));
-      expect(trecho, contains('"○ "'));
+      expect(trecho, contains('"● Monitoramento ligado"'));
       expect(trecho, contains('"Desligar monitoramento"'));
-      expect(trecho, contains('"Ligar monitoramento"'));
+      // 30/12/2026: desligado não posta persistente nenhuma —
+      // sem título "desligado" e sem ação de religar na gaveta.
+      expect(trecho, isNot(contains('"Monitoramento desligado"')));
+      expect(trecho, isNot(contains('"Ligar monitoramento"')));
+      expect(trecho, contains('cancelarTodasLeitor'));
       // Logo grande fora de todas as notificações.
       expect(java, isNot(contains('setLargeIcon')));
       // Layout e botões da caixa interna removidos.

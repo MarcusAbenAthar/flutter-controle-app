@@ -38,8 +38,26 @@ public class LeitorWatchdogJobService extends JobService {
     /** Heartbeat parado há mais que isto = sem sinal. */
     static final long LIMITE_SEM_SINAL_MS = 5L * 60 * 1000;
 
+    /** Desligado de verdade (30/12/2026): vigia não acorda,
+     *  não alerta e não republica nada. Religar reagenda. */
+    static void cancelarJobs(Context ctx) {
+        try {
+            JobScheduler js = (JobScheduler) ctx.getSystemService(
+                    Context.JOB_SCHEDULER_SERVICE);
+            if (js == null) return;
+            js.cancel(JOB_PERIODICO);
+            js.cancel(JOB_VERIFICACAO);
+        } catch (Throwable ignored) {
+        }
+    }
+
     static void agendarPeriodico(Context ctx) {
         try {
+            if (!CorridaAccessibilityService
+                    .monitoramentoLigado(ctx)) {
+                cancelarJobs(ctx);
+                return;
+            }
             JobScheduler js = (JobScheduler) ctx.getSystemService(
                     Context.JOB_SCHEDULER_SERVICE);
             if (js == null) return;
@@ -58,6 +76,11 @@ public class LeitorWatchdogJobService extends JobService {
      *  dá tempo do sistema religar sozinho antes de alertar). */
     static void agendarVerificacao(Context ctx, long atrasoMs) {
         try {
+            if (!CorridaAccessibilityService
+                    .monitoramentoLigado(ctx)) {
+                cancelarJobs(ctx);
+                return;
+            }
             JobScheduler js = (JobScheduler) ctx.getSystemService(
                     Context.JOB_SCHEDULER_SERVICE);
             if (js == null) return;
@@ -100,16 +123,23 @@ public class LeitorWatchdogJobService extends JobService {
      */
     static boolean verificarAgora(Context ctx) {
         try {
+            // Portão ANTES de recuperar/republicar: desligado
+            // por escolha = quieto, sem alerta, sem persistente
+            // "desligado", sem bolinha (30/12/2026). Limpa o que
+            // uma versão anterior possa ter deixado na gaveta.
+            if (!CorridaAccessibilityService
+                    .monitoramentoLigado(ctx)) {
+                NotificacoesLeitor.cancelarTodasLeitor(ctx);
+                BolinhaService.esconder(ctx);
+                cancelarJobs(ctx);
+                return false;
+            }
             if (CorridaAccessibilityService.tentarRecuperar(ctx)) {
                 // v71: volta confirmada fecha o episodio.
                 LinhaTempoWatchdog.registrarVolta(ctx);
                 NotificacoesLeitor.cancelarSemSinal(ctx);
                 NotificacoesLeitor.mostrarPersistente(ctx);
                 return true;
-            }
-            if (!CorridaAccessibilityService.monitoramentoLigado(ctx)) {
-                NotificacoesLeitor.cancelarSemSinal(ctx);
-                return false;
             }
             if (!habilitadoNasConfiguracoes(ctx)) {
                 // Desligado nas configurações: estado conhecido,
@@ -144,6 +174,8 @@ public class LeitorWatchdogJobService extends JobService {
 
     @Override
     public boolean onStartJob(JobParameters params) {
+        // verificarAgora/agendarPeriodico respeitam o portão:
+        // desligado, nada alerta, nada republica, nada reagenda.
         verificarAgora(this);
         agendarPeriodico(this);
         return false;

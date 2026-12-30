@@ -52,6 +52,12 @@ public class DespertarTelaReceiver extends BroadcastReceiver {
     static void agendar(Context ctx, String app, String identidade,
                         long fimPrevistoMs) {
         try {
+            // Desligado de verdade: nem acende a tela.
+            if (!CorridaAccessibilityService
+                    .monitoramentoLigado(ctx)) {
+                cancelar(ctx, app);
+                return;
+            }
             long quando = fimPrevistoMs - ANTECEDENCIA_MS;
             if (quando <= System.currentTimeMillis() + 30000L) return;
             SharedPreferences prefs = ctx.getSharedPreferences(
@@ -102,6 +108,11 @@ public class DespertarTelaReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context ctx, Intent intent) {
         try {
+            // Desligou depois de agendar: nao acende a tela.
+            if (!CorridaAccessibilityService
+                    .monitoramentoLigado(ctx)) {
+                return;
+            }
             String app = intent.getStringExtra(EXTRA_APP);
             String identidade = intent.getStringExtra(EXTRA_IDENTIDADE);
             SharedPreferences prefs = ctx.getSharedPreferences(

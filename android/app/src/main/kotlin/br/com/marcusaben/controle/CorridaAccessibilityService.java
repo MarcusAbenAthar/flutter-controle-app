@@ -95,8 +95,12 @@ import java.util.regex.Pattern;
  * todos os eventos (nao coleta linhas, nao gera dump, nao
  * anota, nao avisa), mas a permissao de acessibilidade do
  * Android continua concedida — o portao e interno e imediato.
- * A persistente vira "Monitoramento desligado — toque para
- * religar". Sinal de vida: ultimo evento Uber/99 recebido
+ * 30/12/2026: desligado de verdade = NENHUMA notificacao do
+ * leitor (nem persistente "desligado"), bolinha/semáforo
+ * somem, vigia nao alerta nem republica, app quieto. Religar
+ * no interruptor restaura persistente e preferencias sem
+ * conceder acessibilidade de novo. Sinal de vida: ultimo
+ * evento Uber/99 recebido
  * (hora + app) gravado nas preferencias para a Conta mostrar,
  * distinguindo "ativo sem tela nova" de "servico morto".
  *
@@ -373,6 +377,40 @@ public class CorridaAccessibilityService extends AccessibilityService {
                         System.currentTimeMillis())
                 .putString(KEY_MONITORAMENTO_ORIGEM, origem)
                 .commit();
+        aplicarEstadoMonitoramento(ctx, ligado);
+    }
+
+    /** Dono unico do ligado/desligado (30/12/2026): toda troca
+     *  — Conta ou acao da notificacao antiga — aplica o estado
+     *  inteiro na hora, sem revogar a acessibilidade.
+     *  Desligado: cancela persistente/anotada/sem-sinal/
+     *  semáforo, esconde a bolinha, cancela o despertar de
+     *  tela e os jobs do vigia. Preferencias de bolinha e
+     *  semáforo ficam intactas.
+     *  Religado: vigia volta, persistente volta (ou o aviso
+     *  honesto de sem-sinal se o servico nao estiver
+     *  vinculado) e a bolinha volta se a preferencia dela
+     *  estava ligada e liberada — sem conceder nada de novo. */
+    static void aplicarEstadoMonitoramento(Context ctx,
+            boolean ligado) {
+        try {
+            if (!ligado) {
+                NotificacoesLeitor.cancelarTodasLeitor(ctx);
+                BolinhaService.esconder(ctx);
+                DespertarTelaReceiver.cancelar(ctx, "Uber");
+                DespertarTelaReceiver.cancelar(ctx, "99");
+                LeitorWatchdogJobService.cancelarJobs(ctx);
+                return;
+            }
+            LeitorWatchdogJobService.agendarPeriodico(ctx);
+            NotificacoesLeitor.mostrarPersistente(ctx);
+            if (BolinhaService.preferenciaLigada(ctx)) {
+                BolinhaService.mostrar(ctx);
+            }
+        } catch (Throwable ignored) {
+            // Aplicar o estado nunca derruba quem chamou; cada
+            // superficie tambem confere o portao sozinha.
+        }
     }
 
     /** Materializa os padroes (monitoramento + depurador ligados)
@@ -925,14 +963,26 @@ public class CorridaAccessibilityService extends AccessibilityService {
                     .apply();
             heartbeatHandler.removeCallbacks(heartbeatRunnable);
             heartbeatHandler.postDelayed(heartbeatRunnable, 60000);
-            // v71 observabilidade: fecha episodio aberto do
-            // vigia (linha do tempo), sem mudar aviso/regra.
-            LinhaTempoWatchdog.registrarVolta(this);
-            // v69: religou de verdade — some o aviso de sem
-            // sinal e o vigia volta a conferir em segundo plano.
-            NotificacoesLeitor.cancelarSemSinal(this);
-            LeitorWatchdogJobService.agendarPeriodico(this);
-            NotificacoesLeitor.mostrarPersistente(this);
+            if (!monitoramentoLigado(this)) {
+                // Desligado de verdade (30/12/2026): servico
+                // conectado mas quieto — sem persistente, sem
+                // vigia, sem bolinha. Heartbeat continua so
+                // como prova interna de vinculo pra religar
+                // na hora, sem conceder acessibilidade de novo.
+                NotificacoesLeitor.cancelarTodasLeitor(this);
+                BolinhaService.esconder(this);
+                LeitorWatchdogJobService.cancelarJobs(this);
+            } else {
+                // v71 observabilidade: fecha episodio aberto do
+                // vigia (linha do tempo), sem mudar aviso/regra.
+                LinhaTempoWatchdog.registrarVolta(this);
+                // v69: religou de verdade — some o aviso de sem
+                // sinal e o vigia volta a conferir em segundo
+                // plano.
+                NotificacoesLeitor.cancelarSemSinal(this);
+                LeitorWatchdogJobService.agendarPeriodico(this);
+                NotificacoesLeitor.mostrarPersistente(this);
+            }
             // v60 desenho final (Marcus 26/12 07:23):
             // "cronometro + acorda com a tela". Tela ligando e
             // gatilho real de observacao: limpa o throttle de
@@ -958,14 +1008,23 @@ public class CorridaAccessibilityService extends AccessibilityService {
 
     private void marcarDesconectado(String motivo) {
         conectado = false;
-        // v71 observabilidade: abre episodio na linha do
-        // tempo do vigia (causa fechada), sem mudar aviso.
-        LinhaTempoWatchdog.registrarQueda(this, motivo);
-        // v69: caiu — verificacao em 2 min. Se o sistema
-        // religar sozinho, silencio; se nao, aviso de um toque
-        // em vez de turno perdido sem saber.
-        LeitorWatchdogJobService.agendarVerificacao(this, 120000);
-        LeitorWatchdogJobService.agendarPeriodico(this);
+        if (monitoramentoLigado(this)) {
+            // v71 observabilidade: abre episodio na linha do
+            // tempo do vigia (causa fechada), sem mudar aviso.
+            LinhaTempoWatchdog.registrarQueda(this, motivo);
+            // v69: caiu — verificacao em 2 min. Se o sistema
+            // religar sozinho, silencio; se nao, aviso de um
+            // toque em vez de turno perdido sem saber.
+            LeitorWatchdogJobService.agendarVerificacao(
+                    this, 120000);
+            LeitorWatchdogJobService.agendarPeriodico(this);
+        } else {
+            // Desligado por escolha: queda nao vira episodio
+            // nem alerta; limpa qualquer resto na gaveta.
+            NotificacoesLeitor.cancelarTodasLeitor(this);
+            BolinhaService.esconder(this);
+            LeitorWatchdogJobService.cancelarJobs(this);
+        }
         heartbeatHandler.removeCallbacks(heartbeatRunnable);
         if (instancia == this) instancia = null;
         try {
@@ -1359,6 +1418,8 @@ public class CorridaAccessibilityService extends AccessibilityService {
 
     private void coletarEProcessarJanelas(String pacote,
             AccessibilityEvent event) {
+        // Desligou no meio do caminho: nada le, nada anota.
+        if (!monitoramentoLigado(this)) return;
         try {
             // v39: le TODAS as janelas do pacote, nao so a ativa.
             // Rua 24/12: a janela ativa era o overlay de
@@ -2787,6 +2848,9 @@ public class CorridaAccessibilityService extends AccessibilityService {
     static final Object TRAVA_FILA = new Object();
 
     private void enfileirar(String pacote, List<String> linhas, long quando) {
+        // Fila assincrona/OCR que pousa depois do desligar
+        // nao anota nem notifica (30/12/2026).
+        if (!monitoramentoLigado(this)) return;
         synchronized (TRAVA_FILA) {
             enfileirarInterno(pacote, linhas, quando);
         }
@@ -3707,6 +3771,8 @@ public class CorridaAccessibilityService extends AccessibilityService {
             int tipoJanela, double fracaoTopo,
             String assinaturaCaptura) {
         try {
+            // Desligou entre o card e a foto: nenhuma captura.
+            if (!monitoramentoLigado(this)) return;
             // Revalida primeiro plano no instante da foto
             // (180 ms / 700 ms depois do disparo): outro app
             // na frente nao pode virar card do alvo.

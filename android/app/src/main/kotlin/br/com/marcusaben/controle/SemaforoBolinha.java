@@ -41,8 +41,31 @@ public final class SemaforoBolinha {
     private static String ultimoSinal = "";
     private static long ultimoEmMs = 0;
 
+    /** Desligado de verdade: some o sinal já postado. A
+     *  preferência do semáforo fica intacta pra religar. */
+    static void cancelar(Context ctx) {
+        try {
+            NotificationManager nm = (NotificationManager)
+                    ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null) nm.cancel(ID_NOTIFICACAO);
+            synchronized (SemaforoBolinha.class) {
+                ultimoSinal = "";
+                ultimoEmMs = 0;
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
     public static void aoVerCard(Context ctx, double valor, double km) {
         try {
+            // Monitoramento desligado = nenhum sinal, nem na
+            // bolinha nem em notificação (30/12/2026), mesmo
+            // com a preferência do semáforo ligada.
+            if (!CorridaAccessibilityService
+                    .monitoramentoLigado(ctx)) {
+                cancelar(ctx);
+                return;
+            }
             if (!Double.isFinite(valor) || !Double.isFinite(km)
                     || valor <= 0 || km <= 0) return;
             SharedPreferences prefs =
@@ -125,6 +148,11 @@ public final class SemaforoBolinha {
 
     /** Só o sinal, silencioso, some sozinho em 8 s. */
     private static void notificar(Context ctx, String sinal) {
+        if (!CorridaAccessibilityService
+                .monitoramentoLigado(ctx)) {
+            cancelar(ctx);
+            return;
+        }
         NotificationManager nm = (NotificationManager)
                 ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;

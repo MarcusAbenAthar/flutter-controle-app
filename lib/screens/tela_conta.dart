@@ -488,12 +488,18 @@ class TelaConta extends StatefulWidget {
   final ValueNotifier<int> versaoDados;
   final ValueNotifier<ThemeMode> temaModo;
   final ValueNotifier<PaletaTema> temaPaleta;
+
+  /// Navegação 30/12: como aba da barra inferior, sem Scaffold
+  /// nem AppBar próprios (a HomePage já tem os dela) — as seções
+  /// continuam fechadas por padrão, como antes.
+  final bool comoAba;
   const TelaConta({
     super.key,
     required this.repo,
     required this.versaoDados,
     required this.temaModo,
     required this.temaPaleta,
+    this.comoAba = false,
   });
 
   @override
@@ -1738,10 +1744,8 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
     _ordemCartao = 0;
     final logadoComConta = _estado.logado && !_estado.anonimo;
     final tema = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(title: Text(context.texto('conta.titulo'))),
-      // v58: a barra do sistema é limite — nada rola atrás dela.
-      body: LimiteInferior(
+    // v58: a barra do sistema é limite — nada rola atrás dela.
+    final conteudo = LimiteInferior(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
           children: [
@@ -2791,7 +2795,11 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
             ],
           ],
         ),
-      ),
+    );
+    if (widget.comoAba) return conteudo;
+    return Scaffold(
+      appBar: AppBar(title: Text(context.texto('conta.titulo'))),
+      body: conteudo,
     );
   }
 }

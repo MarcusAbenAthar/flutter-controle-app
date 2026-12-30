@@ -533,8 +533,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// null = ainda verificando; true = mostrar primeira abertura.
   bool? mostrarOnboarding;
 
-  /// Incrementado quando a aba Dirigindo (voz) altera os dados,
-  /// para a aba Lançamentos recarregar sem reiniciar o app.
+  /// Incrementado quando a tela Dirigindo (voz) altera os dados,
+  /// para a aba Hoje recarregar sem reiniciar o app.
   final versaoDados = ValueNotifier<int>(0);
 
   @override
@@ -825,17 +825,61 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
+  /// Navegação 30/12: Dirigindo (voz) e Lançamento do dia são
+  /// telas internas, abertas por cima da barra — que continua
+  /// visível nas 5 abas (Hoje, Corridas, Orçamento, Conta,
+  /// Relatórios) e nunca esconde opção atrás dela.
+  void _abrirDirigindo() {
+    Navigator.push(
+      context,
+      RotaSuave(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: Text(context.texto('nav.dirigindo'))),
+          body: TelaDirigindo(repo: repo, versaoDados: versaoDados),
+        ),
+      ),
+    );
+  }
+
+  void _abrirLancamentos() {
+    Navigator.push(
+      context,
+      RotaSuave(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: Text(context.texto('nav.lancamentos'))),
+          body: TelaLancamentos(
+            repo: repo,
+            versaoDados: versaoDados,
+            aoConfigurarCustos: () {
+              Navigator.pop(context);
+              _irParaAba(2);
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _home(BuildContext context) {
     final telas = [
-      TelaLancamentos(
+      TelaHoje(
         repo: repo,
         versaoDados: versaoDados,
-        aoConfigurarCustos: () => _irParaAba(3),
+        aoAbrirAba: _irParaAba,
+        aoAbrirLancamentos: _abrirLancamentos,
+        aoAbrirDirigindo: _abrirDirigindo,
+        aoConfigurarCustos: () => _irParaAba(2),
       ),
       TelaCorridas(repo: repo, versaoDados: versaoDados),
-      TelaRelatorios(repo: repo, versaoDados: versaoDados),
       TelaOrcamento(repo: repo, versaoDados: versaoDados),
-      TelaDirigindo(repo: repo, versaoDados: versaoDados),
+      TelaConta(
+        repo: repo,
+        versaoDados: versaoDados,
+        temaModo: widget.temaModo,
+        temaPaleta: widget.temaPaleta,
+        comoAba: true,
+      ),
+      TelaRelatorios(repo: repo, versaoDados: versaoDados),
     ];
     return Scaffold(
       appBar: AppBar(
@@ -843,19 +887,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         title: const CabecalhoMarca(),
         actions: [
           IconButton(
-            icon: const Icon(Icons.account_circle_outlined),
-            tooltip: 'Conta e configurações',
-            onPressed: () => Navigator.push(
-              context,
-              RotaSuave(
-                builder: (_) => TelaConta(
-                  repo: repo,
-                  versaoDados: versaoDados,
-                  temaModo: widget.temaModo,
-                  temaPaleta: widget.temaPaleta,
-                ),
-              ),
-            ),
+            icon: const Icon(Icons.mic_none_outlined),
+            tooltip: 'Dirigindo — falar corrida',
+            onPressed: _abrirDirigindo,
           ),
           const SizedBox(width: 8),
         ],
@@ -876,7 +910,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ),
       floatingActionButton: AdaptacoesScope.de(context).acaoPolegar
           ? FloatingActionButton.extended(
-              onPressed: () => _irParaAba(4),
+              onPressed: _abrirDirigindo,
               icon: const Icon(Icons.mic),
               label: const Text('Falar corrida'),
             )
@@ -893,9 +927,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           onDestinationSelected: _irParaAba,
           destinations: [
             NavigationDestination(
-              icon: const Icon(Icons.edit_note_outlined),
-              selectedIcon: const Icon(Icons.edit_note),
-              label: context.texto('nav.lancamentos'),
+              icon: const Icon(Icons.home_outlined),
+              selectedIcon: const Icon(Icons.home),
+              label: context.texto('nav.hoje'),
             ),
             NavigationDestination(
               icon: const Icon(Icons.directions_car_outlined),
@@ -903,19 +937,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               label: context.texto('nav.corridas'),
             ),
             NavigationDestination(
-              icon: const Icon(Icons.bar_chart_outlined),
-              selectedIcon: const Icon(Icons.bar_chart),
-              label: context.texto('nav.relatorios'),
-            ),
-            NavigationDestination(
               icon: const Icon(Icons.calculate_outlined),
               selectedIcon: const Icon(Icons.calculate),
               label: context.texto('nav.orcamento'),
             ),
             NavigationDestination(
-              icon: const Icon(Icons.mic_none_outlined),
-              selectedIcon: const Icon(Icons.mic),
-              label: context.texto('nav.dirigindo'),
+              icon: const Icon(Icons.settings_outlined),
+              selectedIcon: const Icon(Icons.settings),
+              label: context.texto('nav.conta'),
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.bar_chart_outlined),
+              selectedIcon: const Icon(Icons.bar_chart),
+              label: context.texto('nav.relatorios'),
             ),
           ],
         ),

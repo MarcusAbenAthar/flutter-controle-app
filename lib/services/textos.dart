@@ -13,10 +13,12 @@ class TextosApp {
   static const padroes = <String, String>{
     'app.kicker': 'CONTROLE FINANCEIRO',
     'app.nome': 'Controle Diário',
+    'nav.hoje': 'Hoje',
     'nav.lancamentos': 'Lançamentos',
     'nav.corridas': 'Corridas',
     'nav.relatorios': 'Relatórios',
     'nav.orcamento': 'Orçamento',
+    'nav.conta': 'Conta',
     'nav.dirigindo': 'Dirigindo',
     'lancamentos.titulo': 'Lançamento do dia',
     'lancamentos.subtitulo': 'Ganhos, despesas e KM do dia.',

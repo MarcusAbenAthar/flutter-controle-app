@@ -9,11 +9,17 @@ class TelaLancamentos extends StatefulWidget {
   /// Atalho do aviso de configuração de exemplo (v53) pra aba
   /// Orçamento, onde os custos são ajustados.
   final VoidCallback? aoConfigurarCustos;
+
+  /// Navegação 30/12: na aba Hoje só o resumo do dia (número,
+  /// meta, estado do leitor) — formulário, copiloto e histórico
+  /// continuam na tela interna de lançamentos, sem perder nada.
+  final bool somenteResumo;
   const TelaLancamentos({
     super.key,
     required this.repo,
     this.versaoDados,
     this.aoConfigurarCustos,
+    this.somenteResumo = false,
   });
 
   @override
@@ -583,6 +589,19 @@ class _TelaLancamentosState extends State<TelaLancamentos>
 
   @override
   Widget build(BuildContext context) {
+    if (widget.somenteResumo) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AvisoConfigExemplo(
+            aoConfigurar: widget.aoConfigurarCustos,
+            versaoDados: widget.versaoDados,
+          ),
+          _resumoHoje(context),
+          _indicadorLeitor(context),
+        ],
+      );
+    }
     // v30: líquido/km só dias completos; importado separado.
     final completos = historico.where((e) => e.completo);
     final totalLiquido = completos.fold(0.0, (s, e) => s + e.liquido);
@@ -774,7 +793,7 @@ class _TelaLancamentosState extends State<TelaLancamentos>
             context,
             Icons.edit_note_outlined,
             'Nenhum lançamento ainda.\nSalve o dia acima ou lance '
-            'por voz na aba Dirigindo.',
+            'por voz em Falar corrida, na aba Hoje.',
           ),
         if (historico.isNotEmpty)
           Card(
@@ -913,6 +932,147 @@ class _TelaLancamentosState extends State<TelaLancamentos>
               if (context.mounted) _aviso(context, 'Exportação copiada.');
             },
           ),
+      ],
+    );
+  }
+}
+
+/// Aba Hoje (navegação 30/12, mockup aprovado): só o resumo do
+/// dia e quatro botões grandes — cada um leva direto à aba da
+/// tarefa, sem rolar tela longa. Lançamento do dia e Dirigindo
+/// (voz) viram telas internas, abertas pelos atalhos abaixo dos
+/// quatro botões; nada do que existia some.
+class TelaHoje extends StatelessWidget {
+  final ControleRepository repo;
+  final ValueNotifier<int>? versaoDados;
+
+  /// Troca de aba da barra inferior (índices da HomePage:
+  /// 0 Hoje, 1 Corridas, 2 Orçamento, 3 Conta, 4 Relatórios).
+  final ValueChanged<int> aoAbrirAba;
+  final VoidCallback aoAbrirLancamentos;
+  final VoidCallback aoAbrirDirigindo;
+  final VoidCallback? aoConfigurarCustos;
+
+  const TelaHoje({
+    super.key,
+    required this.repo,
+    required this.aoAbrirAba,
+    required this.aoAbrirLancamentos,
+    required this.aoAbrirDirigindo,
+    this.versaoDados,
+    this.aoConfigurarCustos,
+  });
+
+  Widget _botaoGrande(
+    BuildContext context, {
+    required String chave,
+    required IconData icone,
+    required String titulo,
+    required String subtitulo,
+    required VoidCallback aoTocar,
+  }) {
+    final tema = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: FilledButton.tonal(
+        key: ValueKey(chave),
+        onPressed: aoTocar,
+        style: FilledButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
+          alignment: Alignment.centerLeft,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(icone, size: 28),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    titulo,
+                    style: tema.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text(subtitulo, style: tema.textTheme.bodySmall),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+      children: [
+        TelaLancamentos(
+          repo: repo,
+          versaoDados: versaoDados,
+          aoConfigurarCustos: aoConfigurarCustos,
+          somenteResumo: true,
+        ),
+        _botaoGrande(
+          context,
+          chave: 'hoje-botao-orcamento',
+          icone: Icons.calculate_outlined,
+          titulo: 'Quanto cobrar?',
+          subtitulo: 'Preço de uma corrida particular',
+          aoTocar: () => aoAbrirAba(2),
+        ),
+        _botaoGrande(
+          context,
+          chave: 'hoje-botao-corridas',
+          icone: Icons.directions_car_outlined,
+          titulo: 'Minhas corridas',
+          subtitulo: 'Ver as de hoje',
+          aoTocar: () => aoAbrirAba(1),
+        ),
+        _botaoGrande(
+          context,
+          chave: 'hoje-botao-relatorios',
+          icone: Icons.bar_chart_outlined,
+          titulo: 'Como foi a semana',
+          subtitulo: 'Resumo simples',
+          aoTocar: () => aoAbrirAba(4),
+        ),
+        _botaoGrande(
+          context,
+          chave: 'hoje-botao-conta',
+          icone: Icons.settings_outlined,
+          titulo: 'Meu custo',
+          subtitulo: 'Carro, combustível, meta',
+          aoTocar: () => aoAbrirAba(3),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: TextButton.icon(
+                key: const ValueKey('hoje-atalho-lancamentos'),
+                onPressed: aoAbrirLancamentos,
+                icon: const Icon(Icons.edit_note_outlined),
+                label: const Text('Lançar/editar o dia'),
+              ),
+            ),
+            Expanded(
+              child: TextButton.icon(
+                key: const ValueKey('hoje-atalho-dirigindo'),
+                onPressed: aoAbrirDirigindo,
+                icon: const Icon(Icons.mic_none_outlined),
+                label: const Text('Falar corrida'),
+              ),
+            ),
+          ],
+        ),
       ],
     );
   }

@@ -28,12 +28,22 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
   /// 0 = janela atual, -1 = anterior (nunca futuro).
   int deslocamento = 0;
   ConfigMotorista config = const ConfigMotorista();
-  late Future<({List<Lancamento> dias, List<Corrida> corridas})> _dados;
+  late Future<
+    ({List<Lancamento> dias, List<Corrida> corridas, ConfigMotorista config})
+  >
+  _dados;
 
-  Future<({List<Lancamento> dias, List<Corrida> corridas})> _carregar() async {
+  Future<
+    ({List<Lancamento> dias, List<Corrida> corridas, ConfigMotorista config})
+  >
+  _carregar() async {
+    // Config junto dos dados (30/12): custo configurado entra
+    // em margem/custo/km; config de exemplo transitória
+    // mostraria custo de outro motorista.
     final dias = await widget.repo.listarLancamentos();
     final corridas = await widget.repo.listarTodasCorridas();
-    return (dias: dias, corridas: corridas);
+    final cfg = await widget.repo.carregarConfig();
+    return (dias: dias, corridas: corridas, config: cfg);
   }
 
   @override
@@ -41,18 +51,12 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
     super.initState();
     _dados = _carregar();
     widget.versaoDados?.addListener(_recarregar);
-    widget.repo.carregarConfig().then((c) {
-      if (mounted) setState(() => config = c);
-    });
   }
 
   void _recarregar() {
     if (!mounted) return;
     setState(() {
       _dados = _carregar();
-    });
-    widget.repo.carregarConfig().then((c) {
-      if (mounted) setState(() => config = c);
     });
   }
 
@@ -127,7 +131,9 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<({List<Lancamento> dias, List<Corrida> corridas})>(
+    return FutureBuilder<
+      ({List<Lancamento> dias, List<Corrida> corridas, ConfigMotorista config})
+    >(
       future: _dados,
       builder: (context, snap) {
         if (snap.connectionState == ConnectionState.waiting && !snap.hasData) {
@@ -172,23 +178,30 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
         }
 
         final hoje = hojeIso();
+        // Config carregada com os dados; `config` do estado só
+        // guarda a troca do dia de pagamento até recarregar.
+        final configEfetiva = snap.data?.config ?? config;
         final janela = janelaRelatorio(
           periodo,
-          config,
+          configEfetiva,
           hoje,
           deslocamento: deslocamento,
         );
-        final dados = agruparNaJanela(dias, janela);
+        // Corridas separam o km do particular; config dá o
+        // piso de custo (30/12).
+        final dados = agruparNaJanela(dias, janela, corridas: corridas);
         final kpis = calcularKpis(
           dados,
           diasCorridos: janela.diasCorridosDecorridos,
+          config: configEfetiva,
         );
         final comparacao = compararJanelaEquivalente(
           dias,
-          config,
+          configEfetiva,
           periodo,
           hoje,
           deslocamento: deslocamento,
+          corridas: corridas,
         );
         final reconciliacao = reconciliarFontes(dias, corridas, janela);
         final historico = resumirHistorico(dias, hoje);
@@ -318,8 +331,9 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
                     'Faturamento bruto',
                     brl(kpis.faturamento),
                     sub:
-                        'Apps + particular • '
-                        '${numeroBr(kpis.km, casas: 0)} km '
+                        'Apps ${brl(kpis.brutoApps)} + particular '
+                        '${brl(kpis.brutoParticular)} • '
+                        '${numeroBr(kpis.km, casas: 1)} km do dia '
                         '(dias completos)',
                   ),
                 ],
@@ -334,8 +348,9 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
                     'Ganho por km nos apps',
                     brl(kpis.eficiencia),
                     sub:
-                        'Ganho apps (Uber/99) ÷ km do dia • '
-                        '${kpis.diasCompletos} dias completos',
+                        'Apps ÷ ${numeroBr(kpis.kmApps, casas: 1)} km '
+                        'sem particular • total '
+                        '${brl(kpis.rsKmTotal)}/km do dia',
                   ),
                   const SizedBox(width: 12),
                   metrica(
@@ -345,8 +360,10 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
                         ? '${kpis.margem.toStringAsFixed(1).replaceAll('.', ',')}%'
                         : '—',
                     sub:
-                        'Custos ${brl(kpis.gasto)} • custo/km '
-                        '${brl(kpis.custoKm)} (gasto ÷ km do dia)',
+                        'Custo considerado ${brl(kpis.custoConsiderado)} '
+                        '• ${brl(kpis.custoKm)}/km '
+                        '(maior: gasto lançado ${brl(kpis.gasto)} ou '
+                        'carro+combustível configurado)',
                   ),
                 ],
               ),
@@ -372,7 +389,9 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
               Card(
                 child: ListTile(
                   leading: const Icon(Icons.warning_amber_outlined),
-                  title: const Text('Os totais das fontes não batem neste período'),
+                  title: const Text(
+                    'Os totais das fontes não batem neste período',
+                  ),
                   subtitle: Text(
                     'Lançamentos do dia (não-importados): '
                     '${brl(reconciliacao.totalLancamentos)} × corridas '
@@ -437,21 +456,29 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
               indice: 2,
               child: _PontoEquilibrioCard(
                 dias: dias,
-                config: config,
+                config: configEfetiva,
                 aoMudarVencimento: (dia) async {
-                  final nova = config.copyWith(diaVencimentoSemana: dia);
+                  final nova = configEfetiva.copyWith(diaVencimentoSemana: dia);
                   setState(() => config = nova);
                   await widget.repo.salvarConfig(nova);
+                  _recarregar();
                 },
               ),
             ),
             secao(context, 'Ciclo atual × anterior — dias equivalentes'),
             EntradaSuave(
               indice: 3,
-              child: _ComparativoCicloCard(dias: dias, config: config),
+              child: _ComparativoCicloCard(
+                dias: dias,
+                config: configEfetiva,
+                corridas: corridas,
+              ),
             ),
             secao(context, 'Melhor dia da semana — histórico inteiro'),
-            EntradaSuave(indice: 4, child: _MelhorDiaCard(dias: dias)),
+            EntradaSuave(
+              indice: 4,
+              child: _MelhorDiaCard(dias: dias, corridas: corridas),
+            ),
             secao(context, 'Lucro líquido — ${janela.titulo}'),
             EntradaSuave(
               indice: 4,
@@ -568,7 +595,7 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
                         dados[i].ativoOperacional
                             ? 'Fatur. ${brl(dados[i].bruto)} • '
                                   'Lucro ${brl(dados[i].liquido)} • '
-                                  '${dados[i].km > 0 ? '${brl(dados[i].appsKm)}/km apps (apps ÷ km do dia)' : 'km não registrado'}'
+                                  '${dados[i].km > 0 ? '${brl(dados[i].appsKm)}/km apps (sem km particular) • ${brl(dados[i].rsKmTotal)}/km total' : 'km não registrado'}'
                                   '${dados[i].diasSemKm > 0 ? ' • sem km ${brl(dados[i].faturamentoSemKm)} (${dados[i].diasSemKm} dias, fora das métricas)' : ''}'
                             : 'Sem dia completo'
                                   '${dados[i].diasSemKm > 0 ? ' • sem km ${brl(dados[i].faturamentoSemKm)} (${dados[i].diasSemKm} dias, fora das métricas)' : ''}',
@@ -706,7 +733,8 @@ class _PontoEquilibrioCard extends StatelessWidget {
 /// dias que têm lançamento.
 class _MelhorDiaCard extends StatelessWidget {
   final List<Lancamento> dias;
-  const _MelhorDiaCard({required this.dias});
+  final List<Corrida> corridas;
+  const _MelhorDiaCard({required this.dias, this.corridas = const []});
 
   static const _nomes = {
     DateTime.monday: 'Segunda',
@@ -723,8 +751,17 @@ class _MelhorDiaCard extends StatelessWidget {
     final tema = Theme.of(context);
     // Janela própria declarada: histórico inteiro até hoje
     // (futuro fora), melhor só com amostra mínima de 2 dias.
-    final lista = rendimentoPorDiaSemana(dias, hojeIso: hojeIso());
-    final melhor = melhorDiaSemana(dias, hojeIso: hojeIso(), amostraMinima: 2);
+    final lista = rendimentoPorDiaSemana(
+      dias,
+      hojeIso: hojeIso(),
+      corridas: corridas,
+    );
+    final melhor = melhorDiaSemana(
+      dias,
+      hojeIso: hojeIso(),
+      amostraMinima: 2,
+      corridas: corridas,
+    );
     if (lista.isEmpty) {
       return vazio(
         context,
@@ -803,7 +840,7 @@ class _MelhorDiaCard extends StatelessWidget {
               ),
             const SizedBox(height: 8),
             Text(
-              'Ganho por km nos apps (ganho ÷ km do dia), histórico '
+              'Ganho por km nos apps (ganho ÷ km sem particular), histórico '
               'inteiro até hoje; (Nd) = dias completos na amostra.',
               style: tema.textTheme.bodySmall,
             ),
@@ -821,7 +858,12 @@ class _MelhorDiaCard extends StatelessWidget {
 class _ComparativoCicloCard extends StatelessWidget {
   final List<Lancamento> dias;
   final ConfigMotorista config;
-  const _ComparativoCicloCard({required this.dias, required this.config});
+  final List<Corrida> corridas;
+  const _ComparativoCicloCard({
+    required this.dias,
+    required this.config,
+    this.corridas = const [],
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -831,6 +873,7 @@ class _ComparativoCicloCard extends StatelessWidget {
       config,
       PeriodoRelatorio.semanal,
       hojeIso(),
+      corridas: corridas,
     );
     final atual = comp.kpisAtual;
     final anterior = comp.kpisAnterior;

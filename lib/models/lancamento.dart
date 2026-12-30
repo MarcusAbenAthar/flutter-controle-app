@@ -60,8 +60,12 @@ class Lancamento {
   double get gasto => combustivel + alimentacao + outros;
   double get liquido => totalBruto - gasto;
 
-  /// R$/km do modelo aprovado: só o ganho nos apps (Uber/99) ÷ km.
-  /// Particular/bônus fica fora do R$/km para não distorcer a métrica.
+  /// Legado: ganho nos apps ÷ km do dia. O km do dia mistura
+  /// o particular, então este número subestima o R$/km dos
+  /// apps em dia com particular (30/12: R$ 0,29 em vez de
+  /// R$ 1,26). Telas de Lançamentos/Relatórios usam
+  /// `appsKmDoDia` (services/relatorios.dart), que tira o km
+  /// do particular confirmado do denominador.
   double get appsKm => km > 0 ? bruto / km : 0;
 
   /// v30: dia completo para métrica operacional (margem,

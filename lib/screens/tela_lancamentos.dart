@@ -39,6 +39,10 @@ class _TelaLancamentosState extends State<TelaLancamentos>
   List<Lancamento> historico = [];
   int qtdCorridasHoje = 0;
   List<Corrida> corridasHoje = [];
+
+  /// Todas as corridas, para separar o km do particular do
+  /// R$/km dos apps em cada dia (30/12).
+  List<Corrida> todasCorridas = [];
   double metaDia = 600;
   ConfigMotorista config = const ConfigMotorista();
   EstadoLeitor? estadoLeitorHome;
@@ -101,12 +105,22 @@ class _TelaLancamentosState extends State<TelaLancamentos>
       historico = items;
       qtdCorridasHoje = corridas.length;
       corridasHoje = corridas;
+      todasCorridas = todas;
       metaDia = meta;
       config = cfg;
       estadoLeitorHome = estadoLeitor;
       resumoDoLeitor = resumoLeitor(todas, DateTime.now());
     });
     if (preencherFormulario) _prepararData(dataSelecionada, items);
+  }
+
+  /// Avisa as outras abas que os dados mudaram. Sem isto,
+  /// Relatórios (vivo no IndexedStack) ficava com o snapshot
+  /// de antes do salvar: particular e km novos sumiam da tela
+  /// até outra mutação disparar o recarregamento (30/12).
+  void _avisarOutrasAbas() {
+    final v = widget.versaoDados;
+    if (v != null) v.value++;
   }
 
   /// Igual ao web: selecionar uma data com lançamento entra em edição;
@@ -169,7 +183,7 @@ class _TelaLancamentosState extends State<TelaLancamentos>
         continue;
       }
       buffer.writeln(
-        '📅 ${d.data} - Apps R\$${numeroBr(d.bruto, casas: 2)} | Partic./bônus R\$${numeroBr(d.bonus, casas: 2)} | Comb R\$${numeroBr(d.combustivel, casas: 2)} | Alim R\$${numeroBr(d.alimentacao, casas: 2)} | Outras desp. R\$${numeroBr(d.outros, casas: 2)} | Gasto R\$${numeroBr(d.gasto, casas: 2)} | Líq R\$${numeroBr(d.liquido, casas: 2)} | ${numeroBr(d.km, casas: 1)}km | R\$/km apps R\$${numeroBr(d.appsKm, casas: 2)}',
+        '📅 ${d.data} - Apps R\$${numeroBr(d.bruto, casas: 2)} | Partic./bônus R\$${numeroBr(d.bonus, casas: 2)} | Comb R\$${numeroBr(d.combustivel, casas: 2)} | Alim R\$${numeroBr(d.alimentacao, casas: 2)} | Outras desp. R\$${numeroBr(d.outros, casas: 2)} | Gasto R\$${numeroBr(d.gasto, casas: 2)} | Líq R\$${numeroBr(d.liquido, casas: 2)} | ${numeroBr(d.km, casas: 1)}km | R\$/km apps R\$${numeroBr(appsKmDoDia(d, todasCorridas), casas: 2)}',
       );
     }
     final completos = historico.where((e) => e.completo);
@@ -377,7 +391,10 @@ class _TelaLancamentosState extends State<TelaLancamentos>
               children: [
                 mini('Ganhos', brl(ganhos)),
                 mini('KM', numeroBr(kmHoje, casas: 0)),
-                mini('R\$/km apps', brl(hoje?.appsKm ?? 0)),
+                mini(
+                  'R\$/km apps',
+                  brl(hoje == null ? 0 : appsKmDoDia(hoje, todasCorridas)),
+                ),
                 mini('Horas', horas ?? '—'),
               ],
             ),
@@ -602,7 +619,9 @@ class _TelaLancamentosState extends State<TelaLancamentos>
           children: [
             Expanded(child: campo('Apps (Uber/99) R\$', bruto, hint: '85,00')),
             const SizedBox(width: 12),
-            Expanded(child: campo('Particular / bônus R\$', bonus, hint: '0,00')),
+            Expanded(
+              child: campo('Particular / bônus R\$', bonus, hint: '0,00'),
+            ),
           ],
         ),
         bloco(context, context.texto('lancamentos.despesas')),
@@ -638,8 +657,8 @@ class _TelaLancamentosState extends State<TelaLancamentos>
                   metrica(
                     context,
                     'R\$ por KM (apps)',
-                    brl(a.appsKm),
-                    sub: 'Só Uber/99 ÷ KM',
+                    brl(appsKmDoDia(a, todasCorridas)),
+                    sub: 'Só Uber/99 ÷ KM sem particular',
                   ),
                 ],
               );
@@ -656,6 +675,7 @@ class _TelaLancamentosState extends State<TelaLancamentos>
               return;
             }
             await widget.repo.salvarLancamento(_atual);
+            _avisarOutrasAbas();
             await _carregar();
             if (context.mounted) {
               _aviso(
@@ -706,6 +726,7 @@ class _TelaLancamentosState extends State<TelaLancamentos>
                   ),
                 );
                 corridaValor.clear();
+                _avisarOutrasAbas();
                 await _carregar();
               },
               child: const Text('Adicionar'),
@@ -724,6 +745,7 @@ class _TelaLancamentosState extends State<TelaLancamentos>
                 if (kmf <= 0) return;
                 await widget.repo.fecharDia(hojeIso(), kmf);
                 kmFinal.clear();
+                _avisarOutrasAbas();
                 await _carregar();
                 if (context.mounted) {
                   _aviso(
@@ -797,14 +819,14 @@ class _TelaLancamentosState extends State<TelaLancamentos>
                           label: l.completo
                               ? 'Ganhos: ${brl(l.totalBruto)}. '
                                     'Ganho por quilômetro nos aplicativos: '
-                                    '${brl(l.appsKm)}.'
+                                    '${brl(appsKmDoDia(l, todasCorridas))}.'
                               : 'Ganhos: ${brl(l.totalBruto)}. '
                                     'Sem quilometragem e despesas; fora do '
                                     'cálculo de custo por quilômetro e lucro.',
                           excludeSemantics: true,
                           child: Text(
                             l.completo
-                                ? 'Ganhos ${brl(l.totalBruto)} • ${brl(l.appsKm)}/km apps'
+                                ? 'Ganhos ${brl(l.totalBruto)} • ${brl(appsKmDoDia(l, todasCorridas))}/km apps'
                                 : 'Ganhos ${brl(l.totalBruto)} • sem km/despesas — '
                                       'fora de R\$/km e lucro',
                           ),
@@ -844,6 +866,7 @@ class _TelaLancamentosState extends State<TelaLancamentos>
                                 );
                                 if (ok == true) {
                                   await widget.repo.excluirLancamento(l.data);
+                                  _avisarOutrasAbas();
                                   await _carregar();
                                   if (context.mounted &&
                                       AdaptacoesScope.de(
@@ -862,6 +885,7 @@ class _TelaLancamentosState extends State<TelaLancamentos>
                                             await widget.repo.salvarLancamento(
                                               l,
                                             );
+                                            _avisarOutrasAbas();
                                             await _carregar();
                                           },
                                         ),

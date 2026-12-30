@@ -15,10 +15,17 @@ class PeriodoResumo {
   // Marcus). Ele aparece separado em faturamentoSemKm.
   double bruto = 0; // ganhos totais dos dias completos
   double brutoApps = 0; // só apps (Uber/99), base do R$/km
+  double brutoParticular = 0; // particular/bônus dos dias completos
   double comb = 0;
   double alim = 0;
   double outros = 0;
-  double km = 0;
+  double km = 0; // km do dia (apps + particular + deslocamento)
+  // Separação do km por origem (30/12): o km do dia mistura
+  // particular e apps; R$/km dos apps divide só pelo km sem
+  // o particular confirmado. Sem corrida particular com km
+  // conhecido, kmApps = km (legado, declarado na tela).
+  double kmApps = 0;
+  double kmParticular = 0;
   double liquido = 0;
   double gasto = 0;
   int diasCompletos = 0;
@@ -34,14 +41,75 @@ class PeriodoResumo {
   int diasSemKmManual = 0;
   PeriodoResumo(this.chave, this.label);
 
-  /// R$/km só com ganho nos apps; particular/bônus fora da métrica.
-  double get appsKm => km > 0 ? brutoApps / km : 0;
+  /// R$/km só com ganho nos apps, sobre o km sem particular.
+  /// Bucket legado montado à mão (kmApps não preenchido) cai
+  /// no km do período, como antes.
+  double get appsKm {
+    final denominador = kmApps > 0 ? kmApps : km;
+    return denominador > 0 ? brutoApps / denominador : 0;
+  }
+
+  /// R$/km total do período: (apps + particular) ÷ km do dia.
+  double get rsKmTotal => km > 0 ? bruto / km : 0;
   bool get ativo => bruto + liquido + gasto + km + faturamentoSemKm != 0;
 
   /// Bucket com dia operacional (km lançado): só ele entra em
   /// comparação/gráfico de líquido. Bucket só-sem-km é
   /// histórico, não "período com líquido zero".
   bool get ativoOperacional => diasCompletos > 0;
+}
+
+/// Km confirmado de corridas Particular do dia (regra única
+/// de confirmado; pendente/reajuste não separa). É a única
+/// fonte de separação por origem: o lançamento do dia guarda
+/// um km só, que mistura apps e particular — era assim que
+/// R$ 24,90 de apps ÷ 84,9 km do dia virava "R$ 0,29/km apps"
+/// em 30/12, com 65,1 km de particular no denominador.
+double kmParticularConfirmado(String data, List<Corrida> corridas) {
+  var soma = 0.0;
+  for (final c in corridas) {
+    if (c.data == data && c.origem == 'Particular') {
+      soma += c.kmConfirmado;
+    }
+  }
+  return soma.isFinite && soma > 0 ? soma : 0;
+}
+
+/// Km efetivo do dia: o maior entre o km lançado e a soma do
+/// km confirmado das corridas do dia. Corrida particular
+/// manual não consolida km no lançamento; sem isto o km dela
+/// sumia do relatório (30/12). Km manual de odômetro maior
+/// que os cards (deslocamento vazio) continua mandando.
+double kmEfetivoDoDia(Lancamento dia, List<Corrida> corridas) {
+  var somaCorridas = 0.0;
+  for (final c in corridas) {
+    if (c.data == dia.data) somaCorridas += c.kmConfirmado;
+  }
+  if (!somaCorridas.isFinite) somaCorridas = 0;
+  return somaCorridas > dia.km ? somaCorridas : dia.km;
+}
+
+/// Km do particular dentro do km efetivo do dia (teto: o
+/// particular confirmado não passa do km do dia).
+double kmParticularDoDia(Lancamento dia, List<Corrida> corridas) {
+  final efetivo = kmEfetivoDoDia(dia, corridas);
+  final particular = kmParticularConfirmado(dia.data, corridas);
+  return particular > efetivo ? efetivo : particular;
+}
+
+/// Km que entra no denominador do R$/km dos apps: km do dia
+/// sem o km do particular confirmado. Sem corrida particular
+/// com km conhecido (bônus manual antigo), é o km do dia —
+/// limitação declarada, não separação inventada.
+double kmAppsDoDia(Lancamento dia, List<Corrida> corridas) {
+  final apps = kmEfetivoDoDia(dia, corridas) - kmParticularDoDia(dia, corridas);
+  return apps > 0 ? apps : 0;
+}
+
+/// R$/km dos apps do dia, sem o km do particular.
+double appsKmDoDia(Lancamento dia, List<Corrida> corridas) {
+  final kmApps = kmAppsDoDia(dia, corridas);
+  return kmApps > 0 ? dia.bruto / kmApps : 0;
 }
 
 String _chaveData(DateTime d) =>
@@ -128,6 +196,7 @@ List<PeriodoResumo> agruparPorPeriodo(
   PeriodoRelatorio periodo, {
   String mes = 'all',
   String ano = 'all',
+  List<Corrida> corridas = const [],
 }) {
   final agrupado = <String, PeriodoResumo>{};
   for (final dia in dias) {
@@ -147,29 +216,7 @@ List<PeriodoResumo> agruparPorPeriodo(
       chave,
       () => PeriodoResumo(chave, labelPeriodo(chave, periodo)),
     );
-    if (!dia.completo) {
-      // v30: sem km não é dia operacional. Faturamento fica
-      // visível separado, rotulado, fora de lucro/margem/custo.
-      atual.faturamentoSemKm += dia.totalBruto;
-      atual.diasSemKm++;
-      if (dia.importado) {
-        atual.faturamentoImportado += dia.totalBruto;
-        atual.diasImportados++;
-      } else {
-        atual.faturamentoSemKmManual += dia.totalBruto;
-        atual.diasSemKmManual++;
-      }
-      continue;
-    }
-    atual.diasCompletos++;
-    atual.bruto += dia.totalBruto;
-    atual.brutoApps += dia.bruto;
-    atual.comb += dia.combustivel;
-    atual.alim += dia.alimentacao;
-    atual.outros += dia.outros;
-    atual.km += dia.km;
-    atual.liquido += dia.liquido;
-    atual.gasto += dia.gasto;
+    _acumularDia(atual, dia, corridas);
   }
   final ordenados = agrupado.values.toList()
     ..sort((a, b) => a.chave.compareTo(b.chave));
@@ -222,10 +269,24 @@ class Kpis {
   final double faturamentoSemKmManual;
   final int diasSemKmManual;
 
+  /// Separação apps × particular dos dias completos (30/12):
+  /// faturamento já é apps + particular; kmApps é o km do dia
+  /// sem o km do particular confirmado.
+  final double brutoParticular;
+  final double kmApps;
+  final double kmParticular;
+
+  /// Custo configurado do período (carro + combustível por km
+  /// × km do dia), quando a config do motorista é informada.
+  /// Piso do custo considerado: gasto lançado zero não é
+  /// custo zero — era margem 100%/custo R$ 0 em 30/12 com
+  /// custo configurado de ~R$ 0,99/km.
+  final double custoConfigurado;
+
   /// Dias corridos decorridos da janela (denominador da média
   /// por dia corrido). 0 = janela não informada (legado).
   final int diasCorridos;
-  const Kpis(
+  Kpis(
     this.faturamento,
     this.liquido,
     this.km,
@@ -239,12 +300,24 @@ class Kpis {
     this.faturamentoSemKmManual = 0,
     this.diasSemKmManual = 0,
     this.diasCorridos = 0,
-  });
+    this.brutoParticular = 0,
+    double? kmApps,
+    this.kmParticular = 0,
+    this.custoConfigurado = 0,
+  }) : kmApps = kmApps ?? km;
+
+  /// Custo que entra em margem/custo por km: o maior entre o
+  /// gasto lançado e o custo configurado do período. Somar os
+  /// dois contaria combustível duas vezes; usar só o lançado
+  /// zerava o custo em dia sem lançamento de gasto.
+  double get custoConsiderado =>
+      gasto > custoConfigurado ? gasto : custoConfigurado;
 
   /// Margem só é definida com faturamento positivo; com zero/
   /// negativo a tela mostra "—", não 0% inventado.
   bool get margemDefinida => faturamento > 0;
-  double get margem => margemDefinida ? liquido / faturamento * 100 : 0;
+  double get margem =>
+      margemDefinida ? (faturamento - custoConsiderado) / faturamento * 100 : 0;
 
   /// Média de líquido por dia trabalhado (dia completo).
   double get mediaLiquidoDiaTrabalhado =>
@@ -254,22 +327,30 @@ class Kpis {
   double get mediaLiquidoDiaCorrido =>
       diasCorridos > 0 ? liquido / diasCorridos : 0;
 
-  /// R$/km só com ganho nos apps; particular/bônus fora da métrica.
-  double get eficiencia => km > 0 ? brutoApps / km : 0;
+  /// R$/km só com ganho nos apps, sobre o km sem particular.
+  double get eficiencia => kmApps > 0 ? brutoApps / kmApps : 0;
 
-  /// Custo operacional por km, só dias completos.
-  double get custoKm => km > 0 ? gasto / km : 0;
+  /// R$/km total: (apps + particular) ÷ km do dia.
+  double get rsKmTotal => km > 0 ? faturamento / km : 0;
+
+  /// Custo considerado por km, só dias completos.
+  double get custoKm => km > 0 ? custoConsiderado / km : 0;
 }
 
-Kpis calcularKpis(List<PeriodoResumo> periodos, {int diasCorridos = 0}) {
+Kpis calcularKpis(
+  List<PeriodoResumo> periodos, {
+  int diasCorridos = 0,
+  ConfigMotorista? config,
+}) {
   double soma(double Function(PeriodoResumo) f) =>
       periodos.fold(0.0, (a, e) => a + f(e));
   int somaInt(int Function(PeriodoResumo) f) =>
       periodos.fold(0, (a, e) => a + f(e));
+  final kmTotal = soma((e) => e.km);
   return Kpis(
     soma((e) => e.bruto),
     soma((e) => e.liquido),
-    soma((e) => e.km),
+    kmTotal,
     soma((e) => e.comb + e.alim + e.outros),
     soma((e) => e.brutoApps),
     diasCompletos: somaInt((e) => e.diasCompletos),
@@ -280,6 +361,11 @@ Kpis calcularKpis(List<PeriodoResumo> periodos, {int diasCorridos = 0}) {
     faturamentoSemKmManual: soma((e) => e.faturamentoSemKmManual),
     diasSemKmManual: somaInt((e) => e.diasSemKmManual),
     diasCorridos: diasCorridos,
+    brutoParticular: soma((e) => e.brutoParticular),
+    // Bucket legado sem kmApps preenchido: km do período.
+    kmApps: soma((e) => e.kmApps > 0 ? e.kmApps : e.km),
+    kmParticular: soma((e) => e.kmParticular),
+    custoConfigurado: config == null ? 0 : config.custoTotalKm * kmTotal,
   );
 }
 
@@ -479,6 +565,7 @@ class RendimentoDiaSemana {
 List<RendimentoDiaSemana> rendimentoPorDiaSemana(
   List<Lancamento> dias, {
   String? hojeIso,
+  List<Corrida> corridas = const [],
 }) {
   final ganhoApps = <int, double>{};
   final km = <int, double>{};
@@ -486,10 +573,12 @@ List<RendimentoDiaSemana> rendimentoPorDiaSemana(
   final hoje = hojeIso == null ? null : parseDataIso(hojeIso);
   for (final dia in dias) {
     final data = parseDataIso(dia.data);
-    if (data == null || dia.km <= 0) continue;
+    // Denominador sem o km do particular confirmado (30/12).
+    final kmApps = kmAppsDoDia(dia, corridas);
+    if (data == null || kmApps <= 0) continue;
     if (hoje != null && data.isAfter(hoje)) continue;
     ganhoApps[data.weekday] = (ganhoApps[data.weekday] ?? 0) + dia.bruto;
-    km[data.weekday] = (km[data.weekday] ?? 0) + dia.km;
+    km[data.weekday] = (km[data.weekday] ?? 0) + kmApps;
     qtd[data.weekday] = (qtd[data.weekday] ?? 0) + 1;
   }
   return [
@@ -507,10 +596,12 @@ RendimentoDiaSemana? melhorDiaSemana(
   List<Lancamento> dias, {
   String? hojeIso,
   int amostraMinima = 1,
+  List<Corrida> corridas = const [],
 }) {
   final lista = rendimentoPorDiaSemana(
     dias,
     hojeIso: hojeIso,
+    corridas: corridas,
   ).where((r) => r.dias >= amostraMinima).toList();
   if (lista.isEmpty) return null;
   return lista.reduce((a, b) => b.appsKm > a.appsKm ? b : a);
@@ -785,8 +876,18 @@ JanelaRelatorio janelaRelatorio(
   }
 }
 
-void _acumularDia(PeriodoResumo atual, Lancamento dia) {
-  if (!dia.completo) {
+void _acumularDia(
+  PeriodoResumo atual,
+  Lancamento dia, [
+  List<Corrida> corridas = const [],
+]) {
+  // Dia completo é dia com km conhecido: lançado ou provado
+  // pelas corridas confirmadas (particular manual não
+  // consolida km no lançamento; o km dela não some — 30/12).
+  final kmDia = kmEfetivoDoDia(dia, corridas);
+  if (kmDia <= 0) {
+    // v30: sem km não é dia operacional. Faturamento fica
+    // visível separado, rotulado, fora de lucro/margem/custo.
     atual.faturamentoSemKm += dia.totalBruto;
     atual.diasSemKm++;
     if (dia.importado) {
@@ -799,12 +900,16 @@ void _acumularDia(PeriodoResumo atual, Lancamento dia) {
     return;
   }
   atual.diasCompletos++;
+  // Bruto do relatório = apps + particular, sempre.
   atual.bruto += dia.totalBruto;
   atual.brutoApps += dia.bruto;
+  atual.brutoParticular += dia.bonus;
   atual.comb += dia.combustivel;
   atual.alim += dia.alimentacao;
   atual.outros += dia.outros;
-  atual.km += dia.km;
+  atual.km += kmDia;
+  atual.kmParticular += kmParticularDoDia(dia, corridas);
+  atual.kmApps += kmAppsDoDia(dia, corridas);
   atual.liquido += dia.liquido;
   atual.gasto += dia.gasto;
 }
@@ -819,6 +924,7 @@ List<PeriodoResumo> agruparNaJanela(
   List<Lancamento> dias,
   JanelaRelatorio janela, {
   DateTime? fimEfetivoExclusivo,
+  List<Corrida> corridas = const [],
 }) {
   final fim = fimEfetivoExclusivo ?? janela.fimEfetivoExclusivo;
   final buckets = <String, PeriodoResumo>{};
@@ -859,18 +965,26 @@ List<PeriodoResumo> agruparNaJanela(
         ? dia.data.substring(0, 7)
         : dia.data;
     final alvo = buckets[chave];
-    if (alvo != null) _acumularDia(alvo, dia);
+    if (alvo != null) _acumularDia(alvo, dia, corridas);
   }
   return [for (final c in ordem) buckets[c]!];
 }
 
 /// KPIs da janela (só dias completos nas métricas; sem-km
 /// separado), com dias corridos decorridos para as médias.
-Kpis kpisDaJanela(List<Lancamento> dias, JanelaRelatorio janela) =>
-    calcularKpis(
-      agruparNaJanela(dias, janela),
-      diasCorridos: janela.diasCorridosDecorridos,
-    );
+/// [corridas] separa o km do particular; [config] dá o piso
+/// de custo configurado (margem/custo não zeram sem gasto
+/// lançado).
+Kpis kpisDaJanela(
+  List<Lancamento> dias,
+  JanelaRelatorio janela, {
+  List<Corrida> corridas = const [],
+  ConfigMotorista? config,
+}) => calcularKpis(
+  agruparNaJanela(dias, janela, corridas: corridas),
+  diasCorridos: janela.diasCorridosDecorridos,
+  config: config,
+);
 
 /// Comparação equivalente: janela atual até hoje × janela
 /// anterior truncada nos MESMOS dias decorridos (mês até dia
@@ -932,6 +1046,7 @@ ComparacaoEquivalente compararJanelaEquivalente(
   PeriodoRelatorio tipo,
   String hojeIso, {
   int deslocamento = 0,
+  List<Corrida> corridas = const [],
 }) {
   final atual = janelaRelatorio(
     tipo,
@@ -950,10 +1065,16 @@ ComparacaoEquivalente compararJanelaEquivalente(
   if (fimEquivalente.isAfter(anterior.fimExclusivo)) {
     fimEquivalente = anterior.fimExclusivo;
   }
-  final kAtual = kpisDaJanela(dias, atual);
+  final kAtual = kpisDaJanela(dias, atual, corridas: corridas, config: config);
   final kAnterior = calcularKpis(
-    agruparNaJanela(dias, anterior, fimEfetivoExclusivo: fimEquivalente),
+    agruparNaJanela(
+      dias,
+      anterior,
+      fimEfetivoExclusivo: fimEquivalente,
+      corridas: corridas,
+    ),
     diasCorridos: diferencaDias(anterior.inicio, fimEquivalente),
+    config: config,
   );
   Kpis? mesmoDia;
   if (tipo == PeriodoRelatorio.diario) {
@@ -964,7 +1085,12 @@ ComparacaoEquivalente compararJanelaEquivalente(
       hoje: atual.hoje,
       deslocamento: deslocamento - 7,
     );
-    mesmoDia = kpisDaJanela(dias, semanaPassada);
+    mesmoDia = kpisDaJanela(
+      dias,
+      semanaPassada,
+      corridas: corridas,
+      config: config,
+    );
   }
   return ComparacaoEquivalente(
     atual: atual,

@@ -419,6 +419,30 @@ LeituraTela? interpretarTela(
         'passageiro nao apareceu',
         'passageiro nao compareceu',
       ]);
+  // 30/12 (Harley): no-show/cancelamento de corrida comum
+  // não era reconhecido (só agendada) — a taxa se perdia e o
+  // registro fechava depois com o valor integral do card.
+  // Lista de motivos ("Por que você está cancelando?" com
+  // "passageiro não apareceu" como opção) NÃO é desfecho:
+  // exige frase de cancelada ou taxa vista na mesma tela.
+  final fraseCancelada = _contem(linhas, [
+    'corrida cancelada',
+    'viagem cancelada',
+    'solicitacao cancelada',
+    'voce cancelou',
+    'cancelamento confirmado',
+  ]);
+  final noShow = _contem(linhas, [
+    'passageiro nao apareceu',
+    'passageiro nao compareceu',
+    'usuario nao apareceu',
+    'usuario nao compareceu',
+  ]);
+  final temTaxaCancelamento = linhas.any(
+    (l) => l.contains('taxa de cancelamento') && l.contains('r\$'),
+  );
+  final cancelamento =
+      !agendadaCancelada && (fraseCancelada || (noShow && temTaxaCancelamento));
   final categoriaCard = _categoriaDaTela(linhas);
   final temValorCard = linhas.any(
     (l) =>
@@ -528,6 +552,7 @@ LeituraTela? interpretarTela(
       linhas.any((l) => l.startsWith('destino de '));
   final ehCard =
       !encerradaForte &&
+      !cancelamento &&
       !temAceiteForteTela &&
       (candidatoSemPortao ||
           card99SemBotao ||
@@ -669,10 +694,15 @@ LeituraTela? interpretarTela(
       ]) ||
       linhas.any((l) => l == 'cheguei' || l.startsWith('cheguei '));
   final aceiteForte = _contem(linhas, ['corrida aceita', 'viagem aceita']);
-  if (!ehCard && !encerrada && !andamento && !aceita && !ehEmbarque) {
+  if (!ehCard &&
+      !encerrada &&
+      !andamento &&
+      !aceita &&
+      !ehEmbarque &&
+      !cancelamento) {
     return null;
   }
-  final fase = encerradaForte
+  final fase = encerradaForte || cancelamento
       ? FaseCorrida.encerrada
       : ehCard
       ? FaseCorrida.oferta
@@ -866,6 +896,23 @@ LeituraTela? interpretarTela(
       !agendadaCancelada &&
       fase != FaseCorrida.encerrada) {
     valor = valorRotuladoCorrida;
+    candidatos.clear();
+  }
+
+  // 30/12: no cancelamento/no-show o único ganho real é a
+  // taxa rotulada; qualquer outro R$ da tela (valor do card,
+  // total do dia) é descartado. Sem taxa vista, valor 0 —
+  // nunca inventar nem manter o integral do card.
+  if (cancelamento) {
+    var taxa = 0.0;
+    for (var i = 0; i < linhas.length; i++) {
+      if (!linhas[i].contains('taxa de cancelamento')) continue;
+      final m = reValor.firstMatch(textos[i].toLowerCase());
+      if (m == null) continue;
+      final v = parseNum(m.group(1)!);
+      if (v > 0 && v <= 2000) taxa = v;
+    }
+    valor = taxa;
     candidatos.clear();
   }
 
@@ -1075,6 +1122,9 @@ LeituraTela? interpretarTela(
       ehEmbarque ||
       agendadaAceita ||
       agendadaCancelada ||
+      // 30/12: desfecho de cancelamento/no-show é evidência
+      // por si (tela pode vir sem valor/km/tempo).
+      cancelamento ||
       (ehCard && (valor > 0 || (kmIda + kmDestino > 0 && tempo > 0))) ||
       (!ehCard && valor > 0) ||
       (kmIda + kmDestino > 0 && tempo > 0) ||
@@ -1273,6 +1323,26 @@ LeituraTela? interpretarTela(
     agendada: sinalAgendada,
     agendadaAceita: agendadaAceita,
     agendadaCancelada: agendadaCancelada,
+    cancelamento: cancelamento,
+    encerradaConsulta:
+        fase == FaseCorrida.encerrada &&
+        !cancelamento &&
+        _contem(linhas, [
+          'ultima viagem',
+          'ultima corrida',
+          'seus ganhos',
+          'atualizando ganhos',
+        ]) &&
+        !_contem(linhas, [
+          'corrida finalizada',
+          'viagem finalizada',
+          'corrida concluida',
+          'viagem concluida',
+          'corrida encerrada',
+          'viagem encerrada',
+          'como foi a viagem',
+          'voce ganhou',
+        ]),
     horarioAgendadoMs: horarioAgendadoMs,
     notaPassageiro: notaPassageiro,
     viagensPassageiro: viagensPassageiro,

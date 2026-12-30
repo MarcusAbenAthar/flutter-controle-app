@@ -107,6 +107,18 @@ class LeituraTela {
   final bool agendada;
   final bool agendadaAceita;
   final bool agendadaCancelada;
+  // 30/12 (Harley): cancelamento/no-show de corrida COMUM
+  // (não agendada) — passageiro não apareceu/compareceu com
+  // desfecho visto, ou corrida/viagem cancelada. Valor da
+  // leitura é só a taxa de cancelamento (0 sem taxa vista);
+  // o valor integral do card nunca é ganho aqui.
+  final bool cancelamento;
+  // 30/12: encerrada de CONSULTA (ganhos/última viagem
+  // revisitada) não é desfecho de corrida nova: sem aceite/
+  // rascunho prévio, não confirma card pendente (fantasma).
+  // Encerrada de desfecho (finalizada/como foi/você ganhou)
+  // continua fechando/confirmando como antes.
+  final bool encerradaConsulta;
   final int horarioAgendadoMs;
   // v62 (Marcus 09:32): nota/selos do passageiro sao so
   // chave de comparacao candidato x aceite — nao identificam
@@ -146,6 +158,8 @@ class LeituraTela {
     this.agendada = false,
     this.agendadaAceita = false,
     this.agendadaCancelada = false,
+    this.cancelamento = false,
+    this.encerradaConsulta = false,
     this.horarioAgendadoMs = 0,
     this.notaPassageiro = 0,
     this.viagensPassageiro = 0,

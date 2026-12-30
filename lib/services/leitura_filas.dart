@@ -1235,6 +1235,117 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
       );
       continue;
     }
+    // 30/12 (Harley): cancelamento/no-show de corrida comum.
+    // Só a taxa é ganho real: rascunho aberto fecha com a
+    // taxa (nunca o valor integral do card, km de destino
+    // zerado porque a viagem não aconteceu); sem taxa vista,
+    // cancelada fora do bruto. Sem rascunho aberto, taxa
+    // inequívoca nasce sozinha marcada (ganho real sem
+    // inventar corrida) e sem taxa nada nasce. Card pendente
+    // do app é descartado: cancelamento não casa o próximo
+    // aceite (fantasma).
+    if (leitura.cancelamento) {
+      final taxa = leitura.valor;
+      final appCancelamento = leitura.app;
+      Corrida? aberta;
+      for (final c in trabalho.reversed) {
+        if (!c.automatica || c.origem != leitura.app || !c.rascunho) {
+          continue;
+        }
+        final quando = quandoCorrida(c);
+        if (quando != null &&
+            !evento.quando.isBefore(quando) &&
+            evento.quando.difference(quando) <= const Duration(hours: 4)) {
+          aberta = c;
+          break;
+        }
+      }
+      // Revisitar histórico/ganhos não duplica a taxa já
+      // registrada do mesmo app/valor na janela curta.
+      final taxaJaRegistrada =
+          aberta == null &&
+          taxa > 0 &&
+          trabalho.any(
+            (c) =>
+                c.automatica &&
+                c.origem == appCancelamento &&
+                c.categoria.contains('cancelamento') &&
+                (c.valor - taxa).abs() < 0.01 &&
+                c.atualizadaMs > 0 &&
+                (evento.quando.millisecondsSinceEpoch - c.atualizadaMs).abs() <=
+                    const Duration(minutes: 45).inMilliseconds,
+          );
+      filaOfertas.descartarImediatosDoApp(leitura.app);
+      if (taxaJaRegistrada) {
+        avisos.add(
+          'cancelamento revisitado (${leitura.app}): taxa '
+          '${_brl(taxa)} já registrada — nenhum registro novo',
+        );
+        continue;
+      }
+      if (aberta == null && taxa <= 0) {
+        avisos.add(
+          'cancelamento sem corrida aberta (${leitura.app}): '
+          'sem taxa vista — nenhum registro novo',
+        );
+        continue;
+      }
+      final base =
+          aberta ??
+          Corrida(
+            data: _isoData(evento.quando),
+            hora: _hora(evento.quando),
+            valor: 0,
+            origem: leitura.app,
+            categoria: leitura.categoria,
+            id: 'auto-cancelamento-${evento.quando.millisecondsSinceEpoch}-${leitura.app}',
+            automatica: true,
+            status: 'cancelada',
+            sessaoId:
+                's-cancelamento-${evento.quando.millisecondsSinceEpoch}-${leitura.app}',
+            inicioMs: evento.quando.millisecondsSinceEpoch,
+            atualizadaMs: evento.quando.millisecondsSinceEpoch,
+          );
+      final categoriaBase = base.categoria.isEmpty
+          ? leitura.categoria
+          : base.categoria;
+      final fechada = taxa > 0
+          ? base.copiarCom(
+              valor: taxa,
+              status: 'fechada',
+              categoria: categoriaBase.contains('cancelamento')
+                  ? categoriaBase
+                  : '$categoriaBase • cancelamento'.trim(),
+              kmDestino: 0,
+              tempoMin: 0,
+              reajusteAConfirmar: false,
+              valorLidoDaTela: false,
+              valorAmbiguo: false,
+              fimMs: evento.quando.millisecondsSinceEpoch,
+              atualizadaMs: evento.quando.millisecondsSinceEpoch,
+            )
+          : base.copiarCom(
+              // Valor do card fica no registro pra reverter,
+              // fora do bruto (status cancelada não confirma).
+              status: 'cancelada',
+              kmDestino: 0,
+              reajusteAConfirmar: false,
+              fimMs: evento.quando.millisecondsSinceEpoch,
+              atualizadaMs: evento.quando.millisecondsSinceEpoch,
+            );
+      final i = trabalho.indexWhere((c) => c.id == fechada.id);
+      if (i >= 0) {
+        trabalho[i] = fechada;
+      } else {
+        trabalho.add(fechada);
+      }
+      tocadas[fechada.id] = fechada;
+      avisos.add(
+        'cancelamento/no-show (${leitura.app})'
+        '${taxa > 0 ? ': taxa ${_brl(taxa)} confirmada, valor do card fora' : ': sem taxa, fora do bruto — reversível na aba Corridas'}',
+      );
+      continue;
+    }
     // Retorno à espera sem corrida aberta: card
     // recusado/expirado é descartado, nunca vira registro.
     // v66: com corrida aberta do mesmo app, NÃO apagar — a
@@ -1604,22 +1715,32 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
       // depois de um card visto com a anterior ja com 5+ min
       // de vida e corrida nova (overlay da anterior nao volta
       // minutos depois da lista), fecha a anterior marcada.
+      // 30/12 (Harley, fantasmas confirmando): encerrada de
+      // CONSULTA (ganhos/"última viagem" revisitada) sem
+      // corrida aberta NÃO confirma card pendente — card
+      // recusado/expirado + abrir ganhos nascia fechado com
+      // valor de outra corrida. Valor do card confirma no
+      // aceite/embarque/andamento; consulta só fecha quem já
+      // existe (alvo/pendente). Encerrada de desfecho
+      // (finalizada/como foi) segue confirmando (v40).
       final confirma =
           !promovendoAgendada &&
           (fechaEsperaComCandidato ||
-              alvo == null ||
               leitura.aceiteForte ||
-              ((leitura.fase == FaseCorrida.aceita ||
-                      (leitura.fase == FaseCorrida.andamento &&
-                          !leitura.fraca)) &&
-                  card.quandoMs > alvo.atualizadaMs) ||
-              (leitura.fraca &&
-                  leitura.fase == FaseCorrida.andamento &&
-                  alvo.inicioMs > 0 &&
-                  card.quandoMs - alvo.inicioMs >
-                      const Duration(minutes: 5).inMilliseconds &&
-                  evento.quando.millisecondsSinceEpoch - card.quandoMs >=
-                      const Duration(seconds: 60).inMilliseconds));
+              (alvo == null
+                  ? !leitura.encerradaConsulta
+                  : ((leitura.fase == FaseCorrida.aceita ||
+                                (leitura.fase == FaseCorrida.andamento &&
+                                    !leitura.fraca)) &&
+                            card.quandoMs > alvo.atualizadaMs) ||
+                        (leitura.fraca &&
+                            leitura.fase == FaseCorrida.andamento &&
+                            alvo.inicioMs > 0 &&
+                            card.quandoMs - alvo.inicioMs >
+                                const Duration(minutes: 5).inMilliseconds &&
+                            evento.quando.millisecondsSinceEpoch -
+                                    card.quandoMs >=
+                                const Duration(seconds: 60).inMilliseconds)));
       if (confirma) {
         if (alvo != null && !fechaEsperaComCandidato) {
           // v75: card novo confirmado por aceite forte muito

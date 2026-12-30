@@ -331,6 +331,14 @@ const historicoChangelog = <EntradaChangelog>[
       'Meta do dia com indicador claro: valor, progresso, quanto falta e botão Alterar meta.',
     ],
   ),
+  EntradaChangelog(
+    codigo: 90,
+    nome: '1.84.0',
+    data: '30/12/2026',
+    itens: [
+      'Leitor: quando a tela mostra parcela e total, vale o total rotulado da corrida.',
+    ],
+  ),
 ];
 
 /// Decide o que mostrar na abertura.

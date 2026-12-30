@@ -7,6 +7,8 @@
 
 > Convenção de leitura: fato confirmado, decisão do Marcus e plano ainda não construído são coisas diferentes e estão marcados como tal. Número sem fonte não entra como fato. Concluído, parcial e pendente são distinguidos; nada é marcado 100% com limitação relevante aberta.
 
+> **v90 (1.84.0, versionCode 90):** correção do feedback id 5 — no leitor, o total rotulado da corrida vence a parcela que aparece antes dele no card e na seção final. v89 publicada em 30/12: paleta anterior, meta com indicador, Conta por último na barra inferior.
+>
 > **v89 (1.83.0, versionCode 89):** paleta anterior restaurada nas 5 telas e meta do dia com indicador (valor, progresso, quanto falta, Alterar meta). v88 publicada em 30/12 com: 5 abas Hoje/Corridas/Orçamento/Relatórios/Conta, orçamento com número, custo aluguel/semana ou financiamento/mês sem carro próprio, relatórios apps+particular, bairro/localização precisa opt-in, desligar total sem notificação. Base main v85; aparelho do Marcus em v87 sem fonte no repo — versão final maior para não colidir.
 
 ## Índice

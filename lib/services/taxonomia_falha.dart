@@ -69,6 +69,12 @@ const motivosFechados = <SiglaFalha, Set<String>>{
     'evento-de-ciclo-obsoleto',
     'aceite-repetido-de-corrida-encerrada',
     'andamento-atrasado-sem-alvo',
+    'retroativo-ambiguo',
+    'retroativo-tombstone',
+    'placeholder-sem-bypass',
+    'extracao-ambigua',
+    'agendada-ambigua',
+    'tipo-desconhecido',
     'embarque-atrasado-sem-alvo',
     'outro-cas',
   },
@@ -96,6 +102,25 @@ String sigCurto(String assinatura) {
     h = (h * 0x01000193) & 0xffffffff;
   }
   return (h & 0xffff).toRadixString(16).padLeft(4, '0');
+}
+
+/// Hash de identidade de 64 bits (FNV-1a, 16 hex) para
+/// tombstone/dedupe persistente sem PII: só o hash é gravado,
+/// nunca a assinatura (que pode conter bairro/categoria).
+/// [sigCurto] (16 bits) colide em centenas de ciclos e fica
+/// só como etiqueta curta da linha [FALHA].
+String sigLonga(String assinatura) {
+  var h = 0xcbf29ce484222325;
+  for (final c in assinatura.codeUnits) {
+    h ^= c;
+    h = (h * 0x100000001b3) & 0xffffffffffffffff;
+  }
+  // Dart int é 64 bits com sinal: monta o hex por metades
+  // para nunca sair sinal nem perder zeros à esquerda.
+  final alto = (h >> 32) & 0xffffffff;
+  final baixo = h & 0xffffffff;
+  return alto.toRadixString(16).padLeft(8, '0') +
+      baixo.toRadixString(16).padLeft(8, '0');
 }
 
 String _dois(int n) => n.toString().padLeft(2, '0');

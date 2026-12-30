@@ -470,6 +470,16 @@ public class LeituraCorridaChannel {
                     // mascarado (sem nome/endereco: o Dart so manda
                     // contagens e fases).
                     String linha = call.argument("texto");
+                    // Log mascarado nao persiste nota/endereco,
+                    // mesmo se o Dart mandar por engano.
+                    if (linha != null && (linha.contains("★")
+                            || linha.matches(
+                                    "(?i).*\\b(rua|avenida|av\\.|"
+                                    + "rodovia|estrada|alameda|"
+                                    + "travessa)\\b.*"))) {
+                        linha = "diagnostico omitido "
+                                + "(fora da allowlist tecnica)";
+                    }
                     if (linha != null && !linha.isEmpty()) {
                         CapacidadeDiagnostico.anexarLog(activity,
                                 MarcaVersao.etiqueta(activity)
@@ -583,9 +593,10 @@ public class LeituraCorridaChannel {
                     break;
                 }
                 case "diagTexto": {
-                    // Dump como esta, sem mascara: compartilhar e
-                    // acao manual do motorista, que autorizou
-                    // exibir tudo neste modo temporario.
+                    // Depurador so com allowlist tecnica; bloco
+                    // legado com texto bruto e expurgado antes.
+                    CorridaAccessibilityService
+                            .expurgarDepuradorLegado(activity);
                     podarLogDepurador();
                     String texto = "";
                     try {
@@ -663,13 +674,8 @@ public class LeituraCorridaChannel {
                     break;
                 }
                 case "apagarImagemFeedback": {
-                    try {
-                        java.nio.file.Files.deleteIfExists(
-                                CorridaAccessibilityService
-                                        .arquivoImagemFeedback(activity)
-                                        .toPath());
-                    } catch (Throwable ignored) {
-                    }
+                    CorridaAccessibilityService
+                            .apagarImagemFeedback(activity);
                     result.success(null);
                     break;
                 }
@@ -687,6 +693,8 @@ public class LeituraCorridaChannel {
 
     /** Compacta o log do depurador num zip (cache interno). */
     private java.io.File zipDoLog() throws Exception {
+        CorridaAccessibilityService
+                .expurgarDepuradorLegado(activity);
         podarLogDepurador();
         java.io.File origem = arquivoLogDepurador();
         if (!origem.exists() || origem.length() == 0) {
@@ -769,9 +777,11 @@ public class LeituraCorridaChannel {
             limparZipsFeedbackExpirados();
             CorridaAccessibilityService
                     .apagarImagemFeedbackExpirada(activity);
-            java.io.File imagem = CorridaAccessibilityService
-                    .arquivoImagemFeedback(activity);
-            boolean comImagem = imagem.exists() && imagem.length() > 0;
+            // Decifra so em memoria, no toque de enviar.
+            byte[] imagemBytes = CorridaAccessibilityService
+                    .lerImagemFeedbackBytes(activity);
+            boolean comImagem = imagemBytes != null
+                    && imagemBytes.length > 0;
             java.io.File dir = new java.io.File(
                     activity.getCacheDir(), "compartilhados");
             if (!dir.exists()) dir.mkdirs();
@@ -786,6 +796,32 @@ public class LeituraCorridaChannel {
                     "") : "";
             long imagemMs = comImagem ? prefsFb.getLong(
                     CorridaAccessibilityService.KEY_IMAGEM_MS, 0) : 0;
+            String imagemCaptureId = comImagem
+                    ? prefsFb.getString(
+                            CorridaAccessibilityService
+                                    .KEY_IMAGEM_CAPTURE_ID, "")
+                    : "";
+            String imagemCycleId = comImagem
+                    ? prefsFb.getString(
+                            CorridaAccessibilityService
+                                    .KEY_IMAGEM_CYCLE_ID, "")
+                    : "";
+            String imagemPacote = comImagem
+                    ? prefsFb.getString(
+                            CorridaAccessibilityService
+                                    .KEY_IMAGEM_PACOTE, "")
+                    : "";
+            String imagemTipo = comImagem
+                    ? prefsFb.getString(
+                            CorridaAccessibilityService
+                                    .KEY_IMAGEM_TIPO_OFERTA, "")
+                    : "";
+            // Sem vinculo capture/cycle a imagem nao entra.
+            if (comImagem && (imagemCaptureId == null
+                    || imagemCaptureId.isEmpty())) {
+                comImagem = false;
+                imagemBytes = null;
+            }
             java.io.File zip = new java.io.File(dir,
                     MarcaVersao.nomeArquivo(activity,
                             "feedback", ".zip"));
@@ -803,9 +839,21 @@ public class LeituraCorridaChannel {
                         "feedback-v" + MarcaVersao.codigo(activity)
                                 + "-" + MarcaVersao.nome(activity)
                                 + ".txt"));
+                String vinculoImagem = comImagem
+                        ? "imagemCaptureId=" + imagemCaptureId
+                                + "\nimagemCycleId="
+                                + imagemCycleId
+                                + "\nimagemPacote="
+                                + imagemPacote
+                                + "\nimagemTipoOferta="
+                                + imagemTipo
+                                + "\nimagemColetadaMs="
+                                + imagemMs + "\n"
+                        : "imagemCaptureId=nenhuma\n";
                 saida.write((MarcaVersao.cabecalho(activity,
                         "Controle \u2014 feedback do leitor")
-                        + texto).getBytes(java.nio.charset
+                        + vinculoImagem + texto)
+                        .getBytes(java.nio.charset
                                 .StandardCharsets.UTF_8));
                 saida.closeEntry();
                 if (comImagem) {
@@ -815,14 +863,19 @@ public class LeituraCorridaChannel {
                             : imagemVersao.replaceAll(
                                     "[^A-Za-z0-9.]+", "-")
                                     .replaceAll("^-|-$", "");
+                    String captureCurto = imagemCaptureId
+                            .length() >= 8
+                            ? imagemCaptureId.substring(0, 8)
+                            : imagemCaptureId;
                     saida.putNextEntry(new java.util.zip.ZipEntry(
-                            "ultima_imagem_ocr-" + sufixo + ".jpg"));
-                    // Faixa de versao ABAIXO da imagem: nao
-                    // cobre card nem prejudica leitura do OCR.
-                    if (!escreverImagemComFaixa(imagem,
-                            imagemVersao, imagemMs, saida)) {
-                        java.nio.file.Files.copy(
-                                imagem.toPath(), saida);
+                            "ultima_imagem_ocr-" + sufixo
+                                    + "-capture-" + captureCurto
+                                    + ".jpg"));
+                    // Faixa de versao/capture ABAIXO da imagem.
+                    if (!escreverImagemComFaixa(imagemBytes,
+                            imagemVersao, imagemMs,
+                            captureCurto, saida)) {
+                        saida.write(imagemBytes);
                     }
                     saida.closeEntry();
                 }
@@ -831,7 +884,8 @@ public class LeituraCorridaChannel {
             // de compartilhamento expira em 15 min (limpeza na
             // abertura/proximo feedback + agendamento abaixo).
             if (comImagem) {
-                java.nio.file.Files.deleteIfExists(imagem.toPath());
+                CorridaAccessibilityService
+                        .apagarImagemFeedback(activity);
             }
             new android.os.Handler(android.os.Looper.getMainLooper())
                     .postDelayed(() -> {
@@ -862,6 +916,8 @@ public class LeituraCorridaChannel {
                     enviar, "Enviar feedback"));
             r.put("ok", true);
             r.put("comImagem", comImagem);
+            r.put("captureId", imagemCaptureId);
+            r.put("cycleId", imagemCycleId);
             r.put("arquivo", zip.getName());
             r.put("bytes", zip.length());
         } catch (Throwable e) {
@@ -879,13 +935,15 @@ public class LeituraCorridaChannel {
      *  pixel do card; se decodificar falhar, devolve false e
      *  o chamador copia a imagem original etiquetada pelo
      *  nome do arquivo + manifesto. */
-    private boolean escreverImagemComFaixa(java.io.File imagem,
+    private boolean escreverImagemComFaixa(byte[] imagemBytes,
             String versaoOrigem, long coletadaMs,
+            String captureCurto,
             java.io.OutputStream saida) {
         try {
             android.graphics.Bitmap original =
                     android.graphics.BitmapFactory
-                            .decodeFile(imagem.getAbsolutePath());
+                            .decodeByteArray(imagemBytes, 0,
+                                    imagemBytes.length);
             if (original == null) return false;
             int faixa = Math.max(48, original.getHeight() / 24);
             android.graphics.Bitmap marcada =
@@ -919,7 +977,8 @@ public class LeituraCorridaChannel {
                             ? MarcaVersao.etiqueta(activity)
                             : versaoOrigem)
                     + (quando.isEmpty() ? ""
-                            : " \u2014 coletada " + quando);
+                            : " \u2014 coletada " + quando)
+                    + " \u2014 capture " + captureCurto;
             canvas.drawText(rotulo, faixa * 0.3f,
                     original.getHeight() + faixa * 0.72f, texto);
             boolean ok = marcada.compress(
@@ -940,14 +999,36 @@ public class LeituraCorridaChannel {
         Map<String, Object> r = new HashMap<>();
         r.put("base64", "");
         try {
-            CorridaAccessibilityService
-                    .apagarImagemFeedbackExpirada(activity);
-            java.io.File imagem = CorridaAccessibilityService
-                    .arquivoImagemFeedback(activity);
-            if (!imagem.exists() || imagem.length() == 0) return r;
+            byte[] imagemBytes = CorridaAccessibilityService
+                    .lerImagemFeedbackBytes(activity);
+            if (imagemBytes == null
+                    || imagemBytes.length == 0) return r;
+            SharedPreferences prefsImg = activity
+                    .getSharedPreferences(
+                            CorridaAccessibilityService.PREFS,
+                            Context.MODE_PRIVATE);
+            String captureId = prefsImg.getString(
+                    CorridaAccessibilityService
+                            .KEY_IMAGEM_CAPTURE_ID, "");
+            if (captureId == null || captureId.isEmpty()) {
+                return r;
+            }
+            r.put("captureId", captureId);
+            r.put("cycleId", prefsImg.getString(
+                    CorridaAccessibilityService
+                            .KEY_IMAGEM_CYCLE_ID, ""));
+            r.put("coletadaMs", prefsImg.getLong(
+                    CorridaAccessibilityService.KEY_IMAGEM_MS, 0));
+            r.put("pacote", prefsImg.getString(
+                    CorridaAccessibilityService
+                            .KEY_IMAGEM_PACOTE, ""));
+            r.put("tipoOferta", prefsImg.getString(
+                    CorridaAccessibilityService
+                            .KEY_IMAGEM_TIPO_OFERTA, ""));
             android.graphics.Bitmap bmp =
-                    android.graphics.BitmapFactory.decodeFile(
-                            imagem.getAbsolutePath());
+                    android.graphics.BitmapFactory
+                            .decodeByteArray(imagemBytes, 0,
+                                    imagemBytes.length);
             if (bmp == null) return r;
             // Auditoria 30/12: reduzir largura tambem, senao
             // imagem densa voltava vazia e o pacote dizia
@@ -1006,7 +1087,7 @@ public class LeituraCorridaChannel {
                     "Log do depurador — Controle Diário");
             enviar.putExtra(Intent.EXTRA_TEXT,
                     "Dump temporário das telas Uber/99 "
-                            + "(sem máscara, autorizado).");
+                            + "(allowlist técnica, sem nome/endereço/nota).");
             enviar.addFlags(
                     Intent.FLAG_GRANT_READ_URI_PERMISSION);
             enviar.setClipData(android.content.ClipData
@@ -1097,6 +1178,8 @@ public class LeituraCorridaChannel {
      *  restaram. */
     private int podarLogDepurador() {
         try {
+            CorridaAccessibilityService
+                    .expurgarDepuradorLegado(activity);
             java.io.File arquivo = arquivoLogDepurador();
             java.util.List<String> blocos =
                     CorridaAccessibilityService.lerBlocosLog(arquivo);

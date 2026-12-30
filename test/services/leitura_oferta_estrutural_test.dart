@@ -1019,6 +1019,9 @@ void main() {
         'na última exibida (v56 legítimo)', () {
       const aceiteMs = 1798372800000;
       final fila = FilaOfertas();
+      // Sequência imediata só dispensa margem com prova
+      // positiva de exclusiva (Aceitar/selo vistos), não com o
+      // rótulo sozinho (integridade v90).
       fila.registrar(
         CardPendente(
           app: 'Uber',
@@ -1027,6 +1030,7 @@ void main() {
           kmIda: 3,
           categoria: 'UberX',
           tipoOferta: 'exclusiva',
+          exclusivaProvada: true,
         ),
       );
       fila.registrar(
@@ -1037,6 +1041,7 @@ void main() {
           kmIda: 5,
           categoria: 'UberX',
           tipoOferta: 'exclusiva',
+          exclusivaProvada: true,
         ),
       );
       final escolhido = fila.escolherCasamento(

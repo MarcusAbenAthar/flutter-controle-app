@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - fix/v90-integridade-casamento-20261230
       - ajustes/2026-12-30-represados
       - audit/leitor-ofertas-v72
       - fix/v73-qualidade-fuso

@@ -36,7 +36,7 @@ void main() {
 
   test('OCR ainda precisa reconhecer valor positivo antes de enfileirar', () {
     expect(service, contains('if (r.valor > 0) {'));
-    expect(service, contains('enfileirar(pacote, r.linhas, quando)'));
+    expect(service, contains('enfileirar(pacote, r.linhas, quando, captureId'));
     expect(service, contains('ocr-sem-discriminador-descartado'));
   });
 }

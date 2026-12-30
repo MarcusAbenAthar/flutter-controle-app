@@ -50,6 +50,7 @@ final class TaxonomiaFalha {
                 "reparo-valor-abaixo-de-2",
                 "reparo-historico-contaminado",
                 "card-estrutural-expirado-sem-aceite",
+                "tipo-oferta-desconhecida",
                 "outro-cls")));
         MOTIVOS.put("ENT", new HashSet<>(Arrays.asList(
                 "throttle-sem-sinal-forte",
@@ -63,6 +64,8 @@ final class TaxonomiaFalha {
                 "captura-indisponivel",
                 "ocr-sem-valor-reconhecido",
                 "mesma-aparicao",
+                "captura-alternativa-sem-discriminador",
+                "imagem-feedback-sem-protecao",
                 "outro-ent")));
         MOTIVOS.put("CAS", new HashSet<>(Arrays.asList(
                 "placeholder-vs-pontuado",
@@ -74,6 +77,12 @@ final class TaxonomiaFalha {
                 "aceite-repetido-de-corrida-encerrada",
                 "andamento-atrasado-sem-alvo",
                 "embarque-atrasado-sem-alvo",
+                "ocr-sem-capture-id",
+                "ocr-captura-desconhecida",
+                "ocr-captura-outro-pacote",
+                "ocr-captura-substituida",
+                "ocr-captura-encerrada",
+                "ocr-captura-expirada",
                 "outro-cas")));
         MOTIVOS.put("FCH", new HashSet<>(Arrays.asList(
                 "delta-em-quarentena",

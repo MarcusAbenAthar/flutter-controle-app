@@ -1,0 +1,4 @@
+# Matriz 13 furos + privacidade
+1 retroativo: motor único piso/margem/tombstone. 2 exclusiva: só prova positiva, senão desconhecida. 3 dedupe: identidade/captureId além de 60s. 4 andamento: só ciclo identificado. 5 placeholder: fora dos candidatos financeiros. 6 container: captura alternativa segura/inconclusiva. 7 OCR: captureId antes OCR, atrasado vinculado/descartado. 8 mistura: extracaoAmbigua consumida, destino pontua. 9 agendada: Aceitar+valor não basta. 10 cycleId: alta entropia, resumo só exibição. 11 ressurreição: tombstone persistente sem PII. 12 notificação: projeção aprovada. 13 imagem: vínculo capture/cycle, cifrada, retenção; truncamento cauda declarado. Privacidade: depurador allowlist técnica, sem texto bruto persistido.
+Prova: test/services/leitor_entrada_bruta_v90_test.dart T01-T30 entrada bruta + suíte completa + analyze + builds debug CI.
+Limitação: OCR/container/notificação nativos sem aparelho; testes Dart/substring não provam Android real.

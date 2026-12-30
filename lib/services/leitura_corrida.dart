@@ -100,10 +100,20 @@ class LeituraTela {
   // v44: linhas vieram de captura + OCR do card (marcador
   // nativo 'valor lido da tela'), não da árvore.
   final bool lidoDaTela;
-  // v56: tipo da oferta — 'exclusiva' (Aceitar), 'radar'
-  // (Uber, Selecionar: selecionar NÃO é aceitar), 'lista'
-  // (99, Escolher/opções) ou '' fora de oferta.
+  // v56: tipo da oferta — 'exclusiva' (Aceitar provado na
+  // tela), 'radar' (Uber, Selecionar: selecionar NÃO é
+  // aceitar), 'lista' (99, Escolher/opções), 'agendada',
+  // 'estrutural', 'desconhecida' (card sem prova de tipo:
+  // ausência de marcador NÃO vira exclusiva) ou '' fora de
+  // oferta.
   final String tipoOferta;
+  // Prova positiva de oferta única: botão Aceitar (ou selo
+  // Exclusivo) visto SEM Selecionar/Escolher na mesma tela.
+  // Só isto dispensa margem na sequência imediata; tipo
+  // 'exclusiva' legado/manual sem a prova não dispensa.
+  final bool exclusivaProvada;
+  // Captura que gerou esta leitura (alta entropia, sem PII).
+  final String captureId;
   // v61 agendada (referência 26/12): candidato separado;
   // aceitar grava agendamento, ganho só no embarque real.
   final bool agendada;
@@ -161,6 +171,8 @@ class LeituraTela {
     this.cardSemTexto = false,
     this.lidoDaTela = false,
     this.tipoOferta = '',
+    this.exclusivaProvada = false,
+    this.captureId = '',
     this.agendada = false,
     this.agendadaAceita = false,
     this.agendadaCancelada = false,
@@ -180,10 +192,16 @@ class EventoLeitura {
   final DateTime quando;
   final String pacote;
   final List<String> textos;
+  // Identidade da captura (nativo fornece; vazio = Dart gera
+  // uma vez ao processar). Reprocessar a MESMA captura com o
+  // mesmo captureId não ressuscita retrato consumido
+  // (tombstone por captureId). Sem PII.
+  final String captureId;
   const EventoLeitura({
     required this.quando,
     required this.pacote,
     required this.textos,
+    this.captureId = '',
   });
 }
 

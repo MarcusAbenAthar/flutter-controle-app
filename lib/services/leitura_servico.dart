@@ -1126,6 +1126,8 @@ class ServicoLeituraCorrida {
     'br.com.marcusaben.controle/storage',
   );
   static const _kCardsPendentes = 'cards_pendentes_v40';
+  // Decisões persistentes sem PII (hash+ids+decisão).
+  static const _kTombstones = 'tombstones_decisao_v1';
 
   Future<Map<String, CardPendente>> _carregarCardsPendentes() async {
     // Falha de leitura nao significa fila vazia. Se devolvermos {},
@@ -1144,6 +1146,29 @@ class ServicoLeituraCorrida {
         throw FormatException('Card pendente invalido: $k');
       }
       return MapEntry(k, CardPendente.fromJson(v));
+    });
+  }
+
+  Future<List<TombstoneDecisao>> _carregarTombstones() async {
+    final raw = await _storageChannel.invokeMethod<String>('get', {
+      'key': _kTombstones,
+    });
+    if (raw == null || raw.isEmpty) return [];
+    final decoded = jsonDecode(raw);
+    if (decoded is! List<dynamic>) {
+      throw const FormatException('Formato invalido em tombstones_decisao_v1');
+    }
+    final agoraMs = DateTime.now().millisecondsSinceEpoch;
+    return [
+      for (final v in decoded)
+        if (v is Map<String, dynamic>) TombstoneDecisao.fromJson(v),
+    ].where((t) => t.vivoEm(agoraMs)).toList();
+  }
+
+  Future<void> _salvarTombstones(List<TombstoneDecisao> tombstones) async {
+    await _storageChannel.invokeMethod('set', {
+      'key': _kTombstones,
+      'value': jsonEncode([for (final t in tombstones) t.toJson()]),
     });
   }
 
@@ -1291,6 +1316,10 @@ class ServicoLeituraCorrida {
               textos: ((m['textos'] as List<dynamic>?) ?? const [])
                   .map((t) => t.toString())
                   .toList(),
+              // Nativo pode carimbar a captura; sem ele o Dart
+              // gera por evento (reprocesso sem captureId
+              // estável depende do tombstone por identidade).
+              captureId: m['captureId'] as String? ?? '',
             ),
           );
         }
@@ -1299,10 +1328,12 @@ class ServicoLeituraCorrida {
         final existentes = await repo.listarTodasCorridas();
         final antesPorId = {for (final c in existentes) c.id: c};
         final cardsAntes = await _carregarCardsPendentes();
+        final tombstonesAntes = await _carregarTombstones();
         final resultado = processarEventosLeituraDetalhado(
           existentes: existentes,
           eventos: eventos,
           cardsPendentes: cardsAntes,
+          tombstonesIniciais: tombstonesAntes,
         );
         final tocadas = <Corrida>[
           for (final c in resultado.tocadas) await completarUfLocais(c),
@@ -1313,6 +1344,7 @@ class ServicoLeituraCorrida {
           await repo.registrarCorridaAutomatica(c);
         }
         await _salvarCardsPendentes(resultado.cardsPendentes);
+        await _salvarTombstones(resultado.tombstones);
         // Confirma o lote: remove da fila nativa só os eventos
         // deste lote; evento que chegou durante o processamento
         // fica pra próxima drenagem.

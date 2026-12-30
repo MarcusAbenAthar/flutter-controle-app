@@ -281,6 +281,7 @@ LeituraTela? interpretarTela(
   String pacote,
   List<String> textosOriginais, {
   DateTime? quando,
+  String captureId = '',
 }) {
   final app = appDoPacote(pacote);
   if (app == null || textosOriginais.isEmpty) return null;
@@ -316,7 +317,12 @@ LeituraTela? interpretarTela(
   if (_contem(linhas, ['preferencias de solicitacoes']) &&
       _contem(linhas, ['definir meu destino']) &&
       _contem(linhas, ['status da solicitacao'])) {
-    return LeituraTela(app: app, fase: FaseCorrida.encerrada, fraca: true);
+    return LeituraTela(
+      app: app,
+      fase: FaseCorrida.encerrada,
+      fraca: true,
+      captureId: captureId,
+    );
   }
 
   // v20: telas que NUNCA são corrida — cortina de notificações
@@ -394,23 +400,26 @@ LeituraTela? interpretarTela(
   final temSelecionar = linhas.any(
     (l) => l == 'selecionar' || l == 'escolher' || l.startsWith('escolher '),
   );
-  final sinalAgendada =
-      _contem(linhas, [
-        'solicitacao de agendamento',
-        'nova solicitacao de agendamento',
-        'solicitacao de reserva',
-        'corridas agendadas',
-        'corrida agendada',
-        'fique online ate',
-        'uber reserve',
-        'reserva aceita',
-        'agendamento confirmado',
-        'reserva confirmada',
-        'reserva cancelada',
-        'agendamento cancelado',
-        'corrida agendada cancelada',
-      ]) ||
-      linhas.any((l) => RegExp(r'^aceitar\s*[•|\-]\s*r\$').hasMatch(l));
+  final sinalAgendada = _contem(linhas, [
+    'solicitacao de agendamento',
+    'nova solicitacao de agendamento',
+    'solicitacao de reserva',
+    'corridas agendadas',
+    'corrida agendada',
+    'fique online ate',
+    'uber reserve',
+    'reserva aceita',
+    'agendamento confirmado',
+    'reserva confirmada',
+    'reserva cancelada',
+    'agendamento cancelado',
+    'corrida agendada cancelada',
+  ]);
+  // Integridade v90: botão "Aceitar • R$ X" sozinho NÃO prova
+  // agendamento — card imediato também o exibe, e virar
+  // agendada fazia o aceite nunca casar. Agendada exige
+  // frase de reserva/agendamento na tela (acima); aceite de
+  // agendada exige frase de aceite (agendadaAceita abaixo).
   final agendadaAceita = _contem(linhas, [
     'reserva aceita',
     'agendamento confirmado',
@@ -586,6 +595,17 @@ LeituraTela? interpretarTela(
             'card uber sem texto exposto',
             'valor lido da tela',
           ]));
+  // Integridade v90: 'exclusiva' só com PROVA positiva —
+  // botão Aceitar ou selo Exclusivo vistos, sem
+  // Selecionar/Escolher na mesma tela. Card detectado só por
+  // valor/min/km/R$/km (OCR da lista que perdeu o Escolher,
+  // por exemplo) é 'desconhecida': ausência de marcador de
+  // lista não prova oferta única e nunca dispensa margem.
+  final exclusivaProvada =
+      ehCard &&
+      !sinalAgendada &&
+      !temSelecionar &&
+      (temAceitar || _contem(linhas, ['exclusivo']));
   final tipoOferta = !ehCard
       ? ''
       : sinalAgendada
@@ -602,7 +622,9 @@ LeituraTela? interpretarTela(
       ? 'lista'
       : _contem(linhas, ['card uber sem texto exposto'])
       ? 'estrutural'
-      : 'exclusiva';
+      : exclusivaProvada
+      ? 'exclusiva'
+      : 'desconhecida';
   final cardSemTexto =
       !lidoDaTela &&
       _contem(linhas, [
@@ -1035,30 +1057,34 @@ LeituraTela? interpretarTela(
   // fechamento). Fora disso, campo pendente e ambiguo.
   bool adjacente(int a, int b) => (a - b).abs() <= 1;
   final locaisNaTela = textos.where((x) => _extrairLocal(x) != null).length;
-  final paresAlternados = kmsSemContexto.length == 2 &&
+  final paresAlternados =
+      kmsSemContexto.length == 2 &&
       temposSemContexto.length == 2 &&
       adjacente(kmsSemContexto[0].$3, temposSemContexto[0].$3) &&
       adjacente(kmsSemContexto[1].$3, temposSemContexto[1].$3) &&
       kmsSemContexto[0].$3 < kmsSemContexto[1].$3 &&
       locaisNaTela >= 2;
-  final parOferta = (fase == FaseCorrida.oferta ||
-          fase == FaseCorrida.aceita) &&
+  final parOferta =
+      (fase == FaseCorrida.oferta || fase == FaseCorrida.aceita) &&
       kmsSemContexto.length == 2 &&
       temposSemContexto.length == 2 &&
       ((kmsSemContexto.every((k) => k.$2) &&
               temposSemContexto.every((x) => x.$2)) ||
           paresAlternados);
-  final parUnico = kmsSemContexto.length == 1 &&
+  final parUnico =
+      kmsSemContexto.length == 1 &&
       temposSemContexto.length == 1 &&
       adjacente(kmsSemContexto.first.$3, temposSemContexto.first.$3);
   // Km unico composto com valor/categoria na mesma linha
   // (no real Uber) e tempo final unico na tela encerrada
   // tambem tem contexto semantico suficiente.
-  final kmCompostoUnico = kmsSemContexto.length == 1 &&
+  final kmCompostoUnico =
+      kmsSemContexto.length == 1 &&
       temposSemContexto.isEmpty &&
       kmsSemContexto.first.$2 &&
       valor > 0;
-  final tempoFinalUnico = kmsSemContexto.isEmpty &&
+  final tempoFinalUnico =
+      kmsSemContexto.isEmpty &&
       temposSemContexto.length == 1 &&
       fase == FaseCorrida.encerrada;
   final parFechamento = parUnico || kmCompostoUnico || tempoFinalUnico;
@@ -1087,7 +1113,9 @@ LeituraTela? interpretarTela(
       ? tempo
       : ((temposSemContexto.isEmpty || extracaoAmbigua)
             ? 0
-            : temposSemContexto.map((x) => x.$1).reduce((a, b) => a > b ? a : b));
+            : temposSemContexto
+                  .map((x) => x.$1)
+                  .reduce((a, b) => a > b ? a : b));
   if (tempoPrePlaus > 0 &&
       kmIda + kmDestino > 0 &&
       (kmIda + kmDestino) / (tempoPrePlaus / 60) > 120) {
@@ -1126,11 +1154,10 @@ LeituraTela? interpretarTela(
       valor = candidatos.first;
     }
   }
-  if (tempo == 0 && (parOferta || parFechamento) &&
+  if (tempo == 0 &&
+      (parOferta || parFechamento) &&
       temposSemContexto.isNotEmpty) {
-    tempo = parOferta
-        ? temposSemContexto[1].$1
-        : temposSemContexto.first.$1;
+    tempo = parOferta ? temposSemContexto[1].$1 : temposSemContexto.first.$1;
   }
   // v60 (desenho do Marcus): registro nasce no card com
   // valor + km dos dois trechos + tempo total (ida +
@@ -1409,6 +1436,8 @@ LeituraTela? interpretarTela(
     cardSemTexto: cardSemTexto,
     lidoDaTela: lidoDaTela,
     tipoOferta: tipoOferta,
+    exclusivaProvada: exclusivaProvada,
+    captureId: captureId,
     agendada: sinalAgendada,
     agendadaAceita: agendadaAceita,
     agendadaCancelada: agendadaCancelada,

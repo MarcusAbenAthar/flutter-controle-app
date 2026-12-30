@@ -965,8 +965,9 @@ LeituraTela? interpretarTela(
   final reMin = RegExp(r'([\d]+)\s*min(?:utos?)?\b');
   double kmIda = 0, kmDestino = 0;
   int tempo = 0, tempoIda = 0;
-  final kmsSemContexto = <double>[];
-  final temposSemContexto = <int>[];
+  // (valor, pareado com tempo/km na mesma linha do card)
+  final kmsSemContexto = <(double, bool, int)>[];
+  final temposSemContexto = <(int, bool, int)>[];
   for (var i = 0; i < linhas.length; i++) {
     final l = linhas[i];
     // Sem 'ida' solto: "corrida" contém "ida" e roubaria o km.
@@ -1002,7 +1003,7 @@ LeituraTela? interpretarTela(
       } else if (ehDestino && kmDestino == 0) {
         kmDestino = km;
       } else {
-        kmsSemContexto.add(km);
+        kmsSemContexto.add((km, reMin.hasMatch(l) || l.contains('r\$'), i));
       }
     }
     // "Duração 1h18m" / "41m39s" da tela de detalhes.
@@ -1023,22 +1024,57 @@ LeituraTela? interpretarTela(
       } else if (ehIda && tempoIda == 0) {
         tempoIda = min;
       } else if (!ehIda) {
-        temposSemContexto.add(min);
+        temposSemContexto.add((min, kmsLinha.isNotEmpty, i));
       }
     }
   }
-  // 30/12: mais de 2 km sem contexto = numeros de secoes
-  // diferentes; posicao nao decide dono. Fica pendente.
+  // 30/12 (bloqueador GPT): posicao sozinha nao decide dono,
+  // nem com exatamente dois valores. Contexto semantico
+  // suficiente = estrutura do card: pares km+tempo na mesma
+  // linha (ida e viagem na oferta/aceite; par unico no
+  // fechamento). Fora disso, campo pendente e ambiguo.
+  bool adjacente(int a, int b) => (a - b).abs() <= 1;
+  final locaisNaTela = textos.where((x) => _extrairLocal(x) != null).length;
+  final paresAlternados = kmsSemContexto.length == 2 &&
+      temposSemContexto.length == 2 &&
+      adjacente(kmsSemContexto[0].$3, temposSemContexto[0].$3) &&
+      adjacente(kmsSemContexto[1].$3, temposSemContexto[1].$3) &&
+      kmsSemContexto[0].$3 < kmsSemContexto[1].$3 &&
+      locaisNaTela >= 2;
+  final parOferta = (fase == FaseCorrida.oferta ||
+          fase == FaseCorrida.aceita) &&
+      kmsSemContexto.length == 2 &&
+      temposSemContexto.length == 2 &&
+      ((kmsSemContexto.every((k) => k.$2) &&
+              temposSemContexto.every((x) => x.$2)) ||
+          paresAlternados);
+  final parUnico = kmsSemContexto.length == 1 &&
+      temposSemContexto.length == 1 &&
+      adjacente(kmsSemContexto.first.$3, temposSemContexto.first.$3);
+  // Km unico composto com valor/categoria na mesma linha
+  // (no real Uber) e tempo final unico na tela encerrada
+  // tambem tem contexto semantico suficiente.
+  final kmCompostoUnico = kmsSemContexto.length == 1 &&
+      temposSemContexto.isEmpty &&
+      kmsSemContexto.first.$2 &&
+      valor > 0;
+  final tempoFinalUnico = kmsSemContexto.isEmpty &&
+      temposSemContexto.length == 1 &&
+      fase == FaseCorrida.encerrada;
+  final parFechamento = parUnico || kmCompostoUnico || tempoFinalUnico;
   final extracaoAmbigua =
-      kmsSemContexto.length > 2 || temposSemContexto.length > 2;
-  if (kmsSemContexto.isNotEmpty && !extracaoAmbigua) {
-    if (fase == FaseCorrida.aceita || fase == FaseCorrida.oferta) {
-      if (kmIda == 0) kmIda = kmsSemContexto.first;
-      if (kmDestino == 0 && kmsSemContexto.length > 1) {
-        kmDestino = kmsSemContexto[1];
-      }
+      (kmsSemContexto.isNotEmpty || temposSemContexto.isNotEmpty) &&
+      !parOferta &&
+      !parFechamento;
+  if (parOferta) {
+    if (kmIda == 0) kmIda = kmsSemContexto.first.$1;
+    if (kmDestino == 0) kmDestino = kmsSemContexto[1].$1;
+  } else if (parFechamento && kmsSemContexto.isNotEmpty) {
+    final sinalDestino = _contem(linhas, ['destino de', 'destino:']);
+    if (fase == FaseCorrida.aceita && !sinalDestino) {
+      if (kmIda == 0) kmIda = kmsSemContexto.first.$1;
     } else if (kmDestino == 0) {
-      kmDestino = kmsSemContexto.first;
+      kmDestino = kmsSemContexto.first.$1;
     }
   }
   // v44 plausibilidade do OCR: dígito errado (6x8, vírgula
@@ -1049,9 +1085,9 @@ LeituraTela? interpretarTela(
   // candidato e o contador de valor no aceite.
   final tempoPrePlaus = tempo > 0
       ? tempo
-      : (temposSemContexto.isEmpty
+      : ((temposSemContexto.isEmpty || extracaoAmbigua)
             ? 0
-            : temposSemContexto.reduce((a, b) => a > b ? a : b));
+            : temposSemContexto.map((x) => x.$1).reduce((a, b) => a > b ? a : b));
   if (tempoPrePlaus > 0 &&
       kmIda + kmDestino > 0 &&
       (kmIda + kmDestino) / (tempoPrePlaus / 60) > 120) {
@@ -1090,15 +1126,18 @@ LeituraTela? interpretarTela(
       valor = candidatos.first;
     }
   }
-  if (tempo == 0 && temposSemContexto.isNotEmpty && !extracaoAmbigua) {
-    tempo = temposSemContexto.reduce((a, b) => a > b ? a : b);
+  if (tempo == 0 && (parOferta || parFechamento) &&
+      temposSemContexto.isNotEmpty) {
+    tempo = parOferta
+        ? temposSemContexto[1].$1
+        : temposSemContexto.first.$1;
   }
   // v60 (desenho do Marcus): registro nasce no card com
   // valor + km dos dois trechos + tempo total (ida +
   // viagem); andamento só confirma/complementa. Sem
   // contexto, o primeiro tempo é a ida e o maior, a viagem.
-  if (tempoIda == 0 && temposSemContexto.length >= 2 && !extracaoAmbigua) {
-    tempoIda = temposSemContexto.first;
+  if (tempoIda == 0 && parOferta) {
+    tempoIda = temposSemContexto.first.$1;
   }
 
   if (lidoDaTela && tempo > 360) tempo = 0;

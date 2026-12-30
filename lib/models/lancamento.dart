@@ -309,6 +309,10 @@ class Corrida {
   // identidade do valor incerta; duração compatível NÃO
   // confirma sozinha, só tela final ou toque manual.
   final bool valorAmbiguo;
+  // 30/12 rastreio: identidade tecnica do ciclo de leitura,
+  // nascida no retrato e herdada pelo registro no aceite.
+  // So liga retrato<->registro no log mascarado; sem PII.
+  final String cycleId;
   const Corrida({
     required this.data,
     required this.hora,
@@ -340,6 +344,7 @@ class Corrida {
     this.reajusteAConfirmar = false,
     this.valorLidoDaTela = false,
     this.valorAmbiguo = false,
+    this.cycleId = '',
   });
 
   /// Duração real da corrida (aceite → encerramento), quando os
@@ -470,6 +475,7 @@ class Corrida {
     bool? reajusteAConfirmar,
     bool? valorLidoDaTela,
     bool? valorAmbiguo,
+    String? cycleId,
   }) => Corrida(
     data: data ?? this.data,
     hora: hora ?? this.hora,
@@ -501,6 +507,7 @@ class Corrida {
     reajusteAConfirmar: reajusteAConfirmar ?? this.reajusteAConfirmar,
     valorLidoDaTela: valorLidoDaTela ?? this.valorLidoDaTela,
     valorAmbiguo: valorAmbiguo ?? this.valorAmbiguo,
+    cycleId: cycleId ?? this.cycleId,
   );
 
   Map<String, dynamic> toJson() => {
@@ -534,6 +541,7 @@ class Corrida {
     if (reajusteAConfirmar) 'reajusteAConfirmar': true,
     if (valorLidoDaTela) 'valorLidoDaTela': true,
     if (valorAmbiguo) 'valorAmbiguo': true,
+    if (cycleId.isNotEmpty) 'cycleId': cycleId,
   };
   factory Corrida.fromJson(Map<String, dynamic> j) => Corrida(
     data: j['data'] as String? ?? '',
@@ -570,6 +578,7 @@ class Corrida {
     reajusteAConfirmar: j['reajusteAConfirmar'] == true,
     valorLidoDaTela: j['valorLidoDaTela'] == true,
     valorAmbiguo: j['valorAmbiguo'] == true,
+    cycleId: j['cycleId'] as String? ?? '',
   );
 }
 

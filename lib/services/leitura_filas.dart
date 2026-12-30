@@ -40,6 +40,9 @@ class CardPendente {
   final double notaPassageiro;
   final int viagensPassageiro;
   final bool passageiroVerificado;
+  // 30/12: identidade do ciclo, nascida UMA vez no retrato
+  // (deLeitura) e propagada sem recalcular por assinatura.
+  final String cycleId;
   CardPendente({
     required this.app,
     required this.quandoMs,
@@ -64,8 +67,15 @@ class CardPendente {
     this.notaPassageiro = 0,
     this.viagensPassageiro = 0,
     this.passageiroVerificado = false,
+    this.cycleId = '',
   }) : valoresCandidatos = List.unmodifiable(valoresCandidatos);
   bool get ambiguo => valoresCandidatos.length > 1;
+
+  /// ID efetivo: o nascido no retrato; retrato antigo sem o
+  /// campo deriva uma vez do instante+chave (compatibilidade).
+  String get cycleIdEfetivo => cycleId.isNotEmpty
+      ? cycleId
+      : idCiclo(app, DateTime.fromMillisecondsSinceEpoch(quandoMs), chaveRetrato);
 
   /// Placeholder sem dados capazes de distinguir um card de outro.
   /// Para esses retratos, a identidade baseada em valor/km colapsa
@@ -177,6 +187,20 @@ class CardPendente {
     return true;
   }
 
+  CardPendente comCycleId(String id) => CardPendente(
+    app: app, quandoMs: quandoMs, categoria: categoria, valor: valor,
+    kmIda: kmIda, kmDestino: kmDestino, tempoMin: tempoMin,
+    tempoIdaMin: tempoIdaMin, paradas: paradas,
+    bairroEmbarque: bairroEmbarque, cidadeEmbarque: cidadeEmbarque,
+    ufEmbarque: ufEmbarque, bairroDestino: bairroDestino,
+    cidadeDestino: cidadeDestino, ufDestino: ufDestino,
+    valoresCandidatos: valoresCandidatos, lidoDaTela: lidoDaTela,
+    tipoOferta: tipoOferta, agendada: agendada,
+    horarioAgendadoMs: horarioAgendadoMs, notaPassageiro: notaPassageiro,
+    viagensPassageiro: viagensPassageiro,
+    passageiroVerificado: passageiroVerificado, cycleId: id,
+  );
+
   /// Cópia sem a chave de casamento: nota/selos morrem no
   /// casamento e nunca persistem.
   RetratoOferta semNota() => CardPendente(
@@ -200,10 +224,11 @@ class CardPendente {
     tipoOferta: tipoOferta,
     agendada: agendada,
     horarioAgendadoMs: horarioAgendadoMs,
+    cycleId: cycleId,
   );
 
-  factory CardPendente.deLeitura(LeituraTela l, DateTime quando) =>
-      CardPendente(
+  factory CardPendente.deLeitura(LeituraTela l, DateTime quando) {
+    final retrato = CardPendente(
         app: l.app,
         quandoMs: quando.millisecondsSinceEpoch,
         categoria: l.categoria,
@@ -228,6 +253,12 @@ class CardPendente {
         viagensPassageiro: l.viagensPassageiro,
         passageiroVerificado: l.passageiroVerificado,
       );
+    // Nasce aqui, uma vez: hash da semente do retrato neste
+    // instante. Depois so propaga (fila, aceite, registro).
+    return retrato.comCycleId(
+      idCiclo(l.app, quando, retrato.chaveRetrato),
+    );
+  }
 
   Map<String, dynamic> toJson() => {
     'app': app,
@@ -248,6 +279,7 @@ class CardPendente {
     if (valoresCandidatos.isNotEmpty) 'valoresCandidatos': valoresCandidatos,
     if (lidoDaTela) 'lidoDaTela': true,
     'proveniencia': proveniencia,
+    if (cycleId.isNotEmpty) 'cycleId': cycleId,
     if (tipoOferta.isNotEmpty) 'tipoOferta': tipoOferta,
     if (agendada) 'agendada': true,
     if (horarioAgendadoMs > 0) 'horarioAgendadoMs': horarioAgendadoMs,
@@ -276,6 +308,7 @@ class CardPendente {
     tipoOferta: j['tipoOferta'] as String? ?? '',
     agendada: j['agendada'] == true,
     horarioAgendadoMs: (j['horarioAgendadoMs'] as num?)?.toInt() ?? 0,
+    cycleId: j['cycleId'] as String? ?? '',
   );
 }
 
@@ -311,6 +344,17 @@ class FilaOfertas {
   Iterable<MapEntry<String, RetratoOferta>> get entries => _retratos.entries;
   Iterable<RetratoOferta> get values => _retratos.values;
   bool get isEmpty => _retratos.isEmpty;
+
+  RetratoOferta? buscarMesmaIdentidade(RetratoOferta r) {
+    for (final e in _retratos.values) {
+      if (e.mesmaIdentidadeQue(r) &&
+          (r.quandoMs - e.quandoMs).abs() <=
+              const Duration(minutes: 2).inMilliseconds) {
+        return e;
+      }
+    }
+    return null;
+  }
 
   void remove(String chave) => _retratos.remove(chave);
   void removeWhere(bool Function(String, RetratoOferta) teste) =>
@@ -860,15 +904,14 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
   // por linha. So etiqueta; nenhuma decisao muda.
   final ciclosVistos = <String>{};
   void emitirCiclo(
-    String app,
+    String cycleId,
     DateTime quando,
-    String assinatura,
     EtapaCiclo etapa,
     ResultadoCiclo resultado,
     String motivo,
   ) {
     final t = TransicaoCiclo(
-      id: idCiclo(app, quando, assinatura),
+      id: cycleId,
       quando: quando,
       etapa: etapa,
       resultado: resultado,
@@ -896,27 +939,32 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
         '${candidato.app}|${candidato.quandoMs}|estrutural',
       );
       emitirCiclo(
-        candidato.app,
+        candidato.cycleIdEfetivo,
         evento.quando,
-        '${candidato.app}|${candidato.quandoMs}|estrutural',
         EtapaCiclo.oferta,
         ResultadoCiclo.expirado,
         'retrato-expirado',
       );
     }
+    // Etapas iniciais aguardam a identidade do ciclo (retrato
+    // ou registro) para sair com o MESMO cycleId do resto.
+    final etapasPendentes = <(EtapaCiclo, ResultadoCiclo, String)>[];
+    void flushCiclo(String cycleId) {
+      for (final (etapa, resultado, motivo) in etapasPendentes) {
+        emitirCiclo(cycleId, evento.quando, etapa, resultado, motivo);
+      }
+      etapasPendentes.clear();
+    }
+    String idEvento() =>
+        idCiclo(appDoPacote(evento.pacote) ?? '99', evento.quando,
+            evento.textos.join('|'));
     // v70 detector barato: sem farejo, a leitura pesada
     // (parser completo) dorme. Ciclo forte e oferta provável
     // sempre acordam — sinal forte nunca cai no portão.
     if (!detector.acordaLeituraPesada(evento.textos)) {
       eventosSemFarejo++;
-      emitirCiclo(
-        appDoPacote(evento.pacote) ?? '99',
-        evento.quando,
-        evento.textos.join('|'),
-        EtapaCiclo.capturado,
-        ResultadoCiclo.descartado,
-        'sem-farejo',
-      );
+      emitirCiclo(idEvento(), evento.quando, EtapaCiclo.capturado,
+          ResultadoCiclo.descartado, 'sem-farejo');
       // v71 CLS: contexto conhecido descartado pelo portão
       // barato ganha sigla sem acordar o parser pesado.
       final motivoCls = motivoClassificacaoDescartada(evento.textos);
@@ -937,23 +985,12 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
       evento.textos,
       quando: evento.quando,
     );
-    emitirCiclo(
-      appDoPacote(evento.pacote) ?? '99',
-      evento.quando,
-      evento.textos.join('|'),
-      EtapaCiclo.capturado,
-      ResultadoCiclo.ok,
-      'farejado',
-    );
+    etapasPendentes.add(
+        (EtapaCiclo.capturado, ResultadoCiclo.ok, 'farejado'));
     if (leitura == null) {
-      emitirCiclo(
-        appDoPacote(evento.pacote) ?? '99',
-        evento.quando,
-        evento.textos.join('|'),
-        EtapaCiclo.interpretado,
-        ResultadoCiclo.descartado,
-        'parser-null',
-      );
+      etapasPendentes.add((EtapaCiclo.interpretado,
+          ResultadoCiclo.descartado, 'parser-null'));
+      flushCiclo(idEvento());
       // v71 CLS: descarte de contexto que o parser já fazia
       // ganha sigla; sem-fase genérica não vira falha (seria
       // ruído no placar). Decisão inalterada: continua null.
@@ -971,14 +1008,11 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
       continue;
     }
 
-    emitirCiclo(
-      leitura.app,
-      evento.quando,
-      evento.textos.join('|'),
+    etapasPendentes.add((
       EtapaCiclo.interpretado,
       leitura.valor > 0 ? ResultadoCiclo.ok : ResultadoCiclo.semValor,
       'farejado',
-    );
+    ));
     // v72 (item A): parcela de deslocamento descartada num
     // card válido ganha sigla CLS no placar (decisão já tomada
     // no parser; aqui só etiqueta, sem PII).
@@ -1033,7 +1067,12 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
               kmCardRetro > 0 &&
               (tempoCardRetro <= 0 ||
                   kmCardRetro / (tempoCardRetro / 60) <= 120);
+          final retratoRetro =
+              RetratoOferta.deLeitura(leitura, evento.quando);
           final atualizadaRetro = retro.copiarCom(
+            cycleId: retro.cycleId.isNotEmpty
+                ? retro.cycleId
+                : retratoRetro.cycleIdEfetivo,
             valor: retro.valor > 0 ? retro.valor : leitura.valor,
             valorDoCard: true,
             valorLidoDaTela: leitura.lidoDaTela && retro.valor <= 0
@@ -1061,6 +1100,13 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
           final iRetro = trabalho.indexWhere((c) => c.id == retro.id);
           if (iRetro >= 0) trabalho[iRetro] = atualizadaRetro;
           tocadas[atualizadaRetro.id] = atualizadaRetro;
+          flushCiclo(atualizadaRetro.cycleId);
+          emitirCiclo(atualizadaRetro.cycleId, evento.quando,
+              EtapaCiclo.oferta, ResultadoCiclo.ok, 'retrato-registrado');
+          emitirCiclo(atualizadaRetro.cycleId, evento.quando,
+              EtapaCiclo.aceite, ResultadoCiclo.ok, 'aceite-casado');
+          emitirCiclo(atualizadaRetro.cycleId, evento.quando,
+              EtapaCiclo.persistida, ResultadoCiclo.ok, 'registro-tocado');
           valoresDoCard++;
           if (leitura.lidoDaTela) valoresLidosDaTela++;
           avisos.add(
@@ -1097,10 +1143,14 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
           evento.textos.join('|'),
         );
       }
+      final cycleIdOferta = registrouRetrato
+          ? retrato.cycleIdEfetivo
+          : (filaOfertas.buscarMesmaIdentidade(retrato)?.cycleIdEfetivo ??
+              retrato.cycleIdEfetivo);
+      flushCiclo(cycleIdOferta);
       emitirCiclo(
-        leitura.app,
+        cycleIdOferta,
         evento.quando,
-        '${leitura.app}|${retrato.quandoMs}|${retrato.chaveRetrato}',
         EtapaCiclo.oferta,
         registrouRetrato ? ResultadoCiclo.ok : ResultadoCiclo.descartado,
         registrouRetrato ? 'retrato-registrado' : 'retrato-dedupe',
@@ -1827,14 +1877,9 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
           alvo = null;
         }
         cardConfirmado = card;
-        emitirCiclo(
-          card.app,
-          evento.quando,
-          '${card.app}|${card.quandoMs}|${card.chaveRetrato}',
-          EtapaCiclo.aceite,
-          ResultadoCiclo.ok,
-          'aceite-casado',
-        );
+        flushCiclo(card.cycleIdEfetivo);
+        emitirCiclo(card.cycleIdEfetivo, evento.quando,
+            EtapaCiclo.aceite, ResultadoCiclo.ok, 'aceite-casado');
         // Escolhido casou: retratos do app morrem aqui
         // (nota/selos junto, nunca persistem).
         filaOfertas.descartarImediatosDoApp(card.app);
@@ -1896,14 +1941,9 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
         evento.quando,
         evento.textos.join('|'),
       );
-      emitirCiclo(
-        leitura.app,
-        evento.quando,
-        evento.textos.join('|'),
-        EtapaCiclo.aceite,
-        ResultadoCiclo.pendente,
-        'aceite-sem-retrato',
-      );
+      flushCiclo(idEvento());
+      emitirCiclo(idEvento(), evento.quando, EtapaCiclo.aceite,
+          ResultadoCiclo.pendente, 'aceite-sem-retrato');
     }
     // v27: sinal fraco (km/h, gravação) sem corrida aberta na
     // sessão não cria registro — só atualiza quem já existe
@@ -2411,6 +2451,11 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
       atualizadaMs: evento.quando.millisecondsSinceEpoch > base.atualizadaMs
           ? evento.quando.millisecondsSinceEpoch
           : base.atualizadaMs,
+      // Ligacao explicita retrato<->registro: herda do card
+      // casado; sem card, o id do evento de nascimento.
+      cycleId: base.cycleId.isNotEmpty
+          ? base.cycleId
+          : (cardConfirmado?.cycleIdEfetivo ?? idEvento()),
     );
     final idx = trabalho.indexWhere((c) => c.id == atualizada.id);
     if (idx >= 0) {
@@ -2419,19 +2464,16 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
       trabalho.add(atualizada);
     }
     tocadas[atualizada.id] = atualizada;
-    emitirCiclo(
-      leitura.app,
-      evento.quando,
-      evento.textos.join('|'),
-      EtapaCiclo.persistida,
-      ResultadoCiclo.ok,
-      'registro-tocado',
-    );
+    final cycleIdRegistro = atualizada.cycleId.isNotEmpty
+        ? atualizada.cycleId
+        : idEvento();
+    flushCiclo(cycleIdRegistro);
+    emitirCiclo(cycleIdRegistro, evento.quando, EtapaCiclo.persistida,
+        ResultadoCiclo.ok, 'registro-tocado');
     if (leitura.fase == FaseCorrida.encerrada) {
       emitirCiclo(
-        leitura.app,
+        cycleIdRegistro,
         evento.quando,
-        evento.textos.join('|'),
         EtapaCiclo.confirmada,
         atualizada.reajusteAConfirmar
             ? ResultadoCiclo.pendente

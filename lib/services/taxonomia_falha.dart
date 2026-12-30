@@ -65,6 +65,7 @@ const motivosFechados = <SiglaFalha, Set<String>>{
     'valor-repetido-entre-apps',
     'km-incompleto-no-card',
     'aceite-sem-retrato',
+    'aceite-ambiguo',
     'evento-de-ciclo-obsoleto',
     'aceite-repetido-de-corrida-encerrada',
     'andamento-atrasado-sem-alvo',

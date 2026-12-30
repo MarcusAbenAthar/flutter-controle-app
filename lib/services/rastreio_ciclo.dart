@@ -30,6 +30,7 @@ const motivosCiclo = {
   'retrato-expirado',
   'aceite-casado',
   'aceite-sem-retrato',
+  'aceite-ambiguo',
   'retroativo',
   'registro-tocado',
   'valor-confirmado',

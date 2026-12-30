@@ -335,6 +335,23 @@ class FilaOfertas {
   /// observabilidade de candidatos estruturais sem aceite.
   List<RetratoOferta> retratosExpiradosUltimaChamada = const [];
 
+  /// Última chamada a [escolherCasamento] recusou por ambiguidade
+  /// (candidatos viáveis sem margem de confiança). Quem chama
+  /// etiqueta aceite-ambiguo em vez de aceite-sem-retrato.
+  bool ultimoCasamentoAmbiguo = false;
+
+  /// Confiança mínima para herdar cycleId (bloqueador GPT
+  /// 30/12): piso absoluto da pontuação e margem mínima sobre
+  /// o segundo candidato. Base de card com valor é 100;
+  /// conflito de categoria -40 e recência até -30 deixam o
+  /// casamento legítimo provado (v70, categoria diversa na
+  /// tela de aceite) em 30 — piso 25 não o quebra. Margem >30:
+  /// recência sozinha (teto 30) nunca decide entre dois cards
+  /// viáveis; evidência comparável decide (categoria +20/-40
+  /// = 60, nota +40/-40 = 80, valor exato +40).
+  static const double pontuacaoMinimaConfianca = 25;
+  static const double margemMinimaConfianca = 30;
+
   /// v71 CAS: quantos placeholders o último [registrar]
   /// removeu ao entrar retrato pontuado. Só etiqueta; a
   /// remoção é a regra v67 já existente.
@@ -441,15 +458,16 @@ class FilaOfertas {
   /// devolve UM retrato inteiro. Nota/selos só pontuam aqui e
   /// morrem no descarte — nunca persistem.
   RetratoOferta? escolherCasamento(LeituraTela leitura, int quandoMs) {
-    RetratoOferta? melhor;
-    var melhorPontos = -1e9;
+    ultimoCasamentoAmbiguo = false;
+    final pontuados = <(RetratoOferta, double)>[];
     for (final c in _retratos.values) {
       if (c.app != leitura.app || c.agendada) continue;
       // Conflito de categoria penaliza (-40 abaixo) mas não
       // exclui: a tela de aceite pode exibir categoria diversa
       // da do card (cenário v70), e excluir perderia o valor
-      // de casamento legítimo. Residual conhecido: único
-      // candidato de outra categoria ainda pode casar.
+      // de casamento legítimo. Único candidato de outra
+      // categoria ainda casa (30 >= piso 25); com rival viável
+      // sem margem, o casamento é recusado como ambíguo.
       // Um retrato muito posterior ao aceite não pode vencer por
       // receber idade negativa (que antes aumentava sua pontuação).
       // No aceite, a janela espelha o descarte de cards >10 min e
@@ -491,7 +509,11 @@ class FilaOfertas {
         pontos += c.categoria == leitura.categoria ? 20 : -40;
       }
       if (c.valor > 0 && leitura.valor > 0) {
-        pontos -= (c.valor - leitura.valor).abs();
+        final diferenca = (c.valor - leitura.valor).abs();
+        pontos -= diferenca;
+        // Valor comparável exato é evidência forte de identidade,
+        // não só ausência de penalidade.
+        if (diferenca < 0.01) pontos += 40;
       }
       if (c.kmIda > 0 && leitura.kmIda > 0) {
         pontos -= (c.kmIda - leitura.kmIda).abs();
@@ -501,10 +523,33 @@ class FilaOfertas {
       }
       final idadeSeg = idadeMs / 1000;
       pontos -= idadeSeg > 30 ? 30 : idadeSeg.abs();
-      if (pontos > melhorPontos) {
-        melhorPontos = pontos;
-        melhor = c;
-      }
+      pontuados.add((c, pontos));
+    }
+    if (pontuados.isEmpty) return null;
+    pontuados.sort((a, b) => b.$2.compareTo(a.$2));
+    final (melhor, melhorPontos) = pontuados.first;
+    // Placeholder sem valor é sinal estrutural provado (v59:
+    // lista voltou, fraco tardio separa a segunda corrida) e
+    // não herda valor de ninguém; piso/margem protegem a
+    // herança de valor+cycleId de card real.
+    if (melhor.valor <= 0) return melhor;
+    // Sem confiança mínima não herda cycleId: aceite vira
+    // aceite-sem-retrato/ambíguo, nunca casa no chute.
+    if (melhorPontos < pontuacaoMinimaConfianca) return null;
+    // Sequência imediata provada (v56): aceite até 10 s após a
+    // última oferta exibida — ela substituiu a anterior na
+    // tela e o toque foi nela; proximidade é a evidência.
+    final idadeMelhorMs = quandoMs - melhor.quandoMs;
+    final sequenciaImediata =
+        idadeMelhorMs >= 0 &&
+        idadeMelhorMs <= const Duration(seconds: 10).inMilliseconds &&
+        pontuados.every((p) => p.$1.quandoMs <= melhor.quandoMs);
+    if (!sequenciaImediata &&
+        pontuados.length > 1 &&
+        pontuados[1].$2 >= pontuacaoMinimaConfianca &&
+        melhorPontos - pontuados[1].$2 <= margemMinimaConfianca) {
+      ultimoCasamentoAmbiguo = true;
+      return null;
     }
     return melhor;
   }
@@ -1927,23 +1972,30 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
     }
     // v71 CAS: aceite forte sem retrato casado (card não
     // capturado ou expirado) — registro nasce sem valor do
-    // card, como já nascia; só a etiqueta é nova.
+    // card, como já nascia; só a etiqueta é nova. Recusa por
+    // ambiguidade (30/12) etiqueta aceite-ambiguo: havia
+    // candidato, faltou confiança — não herda cycleId.
     if (leitura.fase == FaseCorrida.aceita &&
         leitura.aceiteForte &&
         cardConfirmado == null &&
         alvo == null &&
         !promovendoAgendada) {
+      final ambiguo = filaOfertas.ultimoCasamentoAmbiguo;
       emitirFalha(
         SiglaFalha.cas,
         leitura.app,
         leitura.lidoDaTela,
-        'aceite-sem-retrato',
+        ambiguo ? 'aceite-ambiguo' : 'aceite-sem-retrato',
         evento.quando,
         evento.textos.join('|'),
       );
       flushCiclo(idEvento());
-      emitirCiclo(idEvento(), evento.quando, EtapaCiclo.aceite,
-          ResultadoCiclo.pendente, 'aceite-sem-retrato');
+      emitirCiclo(
+          idEvento(),
+          evento.quando,
+          EtapaCiclo.aceite,
+          ambiguo ? ResultadoCiclo.ambiguo : ResultadoCiclo.pendente,
+          ambiguo ? 'aceite-ambiguo' : 'aceite-sem-retrato');
     }
     // v27: sinal fraco (km/h, gravação) sem corrida aberta na
     // sessão não cria registro — só atualiza quem já existe

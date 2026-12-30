@@ -865,6 +865,115 @@ void main() {
     });
 
 
+    test(
+        'X e Y simultâneas na janela: aceite sem evidência não casa '
+        'com nenhuma (ambíguo, sem herdar cycleId)', () {
+      const aceiteMs = 1798372800000;
+      final fila = FilaOfertas();
+      fila.registrar(
+        CardPendente(
+          app: '99',
+          quandoMs: aceiteMs - const Duration(minutes: 9).inMilliseconds,
+          valor: 20.00,
+          kmIda: 3,
+          categoria: '99Pop',
+        ),
+      );
+      fila.registrar(
+        CardPendente(
+          app: '99',
+          quandoMs: aceiteMs - const Duration(minutes: 2).inMilliseconds,
+          valor: 35.00,
+          kmIda: 5,
+          categoria: '99Pop',
+        ),
+      );
+      final escolhido = fila.escolherCasamento(
+        const LeituraTela(
+          app: '99',
+          fase: FaseCorrida.aceita,
+          aceiteForte: true,
+        ),
+        aceiteMs,
+      );
+      expect(escolhido, isNull);
+      expect(fila.ultimoCasamentoAmbiguo, isTrue);
+    });
+
+    test('X e Y simultâneas: evidência suficiente casa com a certa', () {
+      const aceiteMs = 1798372800000;
+      FilaOfertas filaComXY() {
+        final fila = FilaOfertas();
+        fila.registrar(
+          CardPendente(
+            app: '99',
+            quandoMs: aceiteMs - const Duration(minutes: 9).inMilliseconds,
+            valor: 20.00,
+            kmIda: 3,
+            categoria: '99Pop',
+            notaPassageiro: 4.90,
+          ),
+        );
+        fila.registrar(
+          CardPendente(
+            app: '99',
+            quandoMs: aceiteMs - const Duration(minutes: 2).inMilliseconds,
+            valor: 35.00,
+            kmIda: 5,
+            categoria: '99Pop',
+            notaPassageiro: 4.70,
+          ),
+        );
+        return fila;
+      }
+
+      // Nota coincidente só com X (a mais antiga): evidência
+      // vence recência e casa com X, não com Y.
+      final porNota = filaComXY();
+      final escolhidoNota = porNota.escolherCasamento(
+        const LeituraTela(
+          app: '99',
+          fase: FaseCorrida.aceita,
+          aceiteForte: true,
+          notaPassageiro: 4.90,
+        ),
+        aceiteMs,
+      );
+      expect(escolhidoNota?.valor, 20.00);
+      expect(porNota.ultimoCasamentoAmbiguo, isFalse);
+
+      // Valor exato comparável casa com Y.
+      final porValor = filaComXY();
+      final escolhidoValor = porValor.escolherCasamento(
+        const LeituraTela(
+          app: '99',
+          fase: FaseCorrida.aceita,
+          aceiteForte: true,
+          valor: 35.00,
+        ),
+        aceiteMs,
+      );
+      expect(escolhidoValor?.valor, 35.00);
+    });
+
+    test(
+        'placeholder sem valor segue sinal estrutural (v59), '
+        'sem herdar valor', () {
+      final fila = FilaOfertas();
+      fila.registrar(CardPendente(app: 'Uber', quandoMs: 1000));
+      final escolhido = fila.escolherCasamento(
+        const LeituraTela(
+          app: 'Uber',
+          fase: FaseCorrida.aceita,
+          aceiteForte: true,
+        ),
+        2000,
+      );
+      expect(escolhido, isNotNull);
+      expect(escolhido!.valor, 0);
+      expect(fila.ultimoCasamentoAmbiguo, isFalse);
+    });
+
     test('nota do passageiro não entra na chave persistida', () {
       final card = CardPendente(
         app: 'Uber',

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     tags:
-      - 'v88'
+      - 'v*'
 
 permissions:
   contents: write
@@ -47,15 +47,15 @@ jobs:
       - name: Build APK
         run: flutter build apk --release --flavor direta --target-platform android-arm64
 
-      - name: Conferir APK por dentro e publicar release v88
+      - name: Conferir APK por dentro e publicar release da tag
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           APK=build/app/outputs/flutter-apk/app-direta-release.apk
           unzip -p "$APK" classes.dex | strings | grep -q MainActivity
           unzip -p "$APK" classes.dex | strings | grep -q CorridaAccessibilityService
-          cp "$APK" controle-release-v88.apk
-          gh release create v88 controle-release-v88.apk --title v88 --notes "APK do app Controle — versão v88 (arm64)." || gh release upload v88 controle-release-v88.apk --clobber
+          cp "$APK" "controle-release-${GITHUB_REF_NAME}.apk"
+          gh release create "$GITHUB_REF_NAME" "controle-release-${GITHUB_REF_NAME}.apk" --title "$GITHUB_REF_NAME" --notes "APK do app Controle — versão ${GITHUB_REF_NAME} (arm64)." || gh release upload "$GITHUB_REF_NAME" "controle-release-${GITHUB_REF_NAME}.apk" --clobber
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

@@ -318,7 +318,7 @@ const historicoChangelog = <EntradaChangelog>[
     itens: [
       'Telas menores: Hoje, Corridas, Orçamento, Conta e Relatórios na barra de baixo, sempre visível.',
       'Orçamento com campo de número do local e aviso quando o ponto é aproximado. Custo do carro: aluguel por semana ou financiamento por mês.',
-      'Relatórios somam apps e particular com o km do dia inteiro; R$/km de apps não mistura km do particular.',
+      'Relatórios somam apps e particular com o km do dia inteiro; R\$/km de apps não mistura km do particular.',
       'Leitor: bairro de embarque, paradas e destino melhor coletado, localização precisa opcional só com a leitura ativa guardando só o bairro, e desligar de verdade sem notificação e sem precisar religar a acessibilidade.',
     ],
   ),

@@ -77,6 +77,48 @@ String textoImpactoExclusao(Corrida c, String dataBr) {
   return 'Sai ${brl(confirmado)} do bruto de $dataBr.';
 }
 
+/// Rótulo de status da corrida (aba Corridas). Rascunho COM
+/// valor do card não está "aguardando valor" — o valor já veio
+/// no card (rua 30/12 07:42: 99 R$ 24,90 rotulada aguardando
+/// valor); aguarda o FIM pra confirmar. Sem valor, aí sim
+/// aguarda valor. "pendente-valor" idem, nunca "fechada".
+String rotuloStatusCorrida(Corrida c) => switch (c.status) {
+  'agendada' => '◷ agendada',
+  'agendada-vencida' => '⚠ agendada vencida — conferir',
+  'cancelada' =>
+    c.valor > 0 && c.categoria.contains('cancelamento')
+        ? '✕ cancelada (taxa)'
+        : '✕ cancelada',
+  'rascunho' =>
+    c.valor > 0
+        ? '● em andamento — valor do card, aguardando fim'
+        : '⚠ aguardando valor',
+  'pendente-valor' => '⚠ aguardando valor',
+  'em-andamento' => '● em andamento',
+  _ when c.reajusteAConfirmar => '⚠ reajuste a confirmar',
+  _ when c.valorLidoDaTela => '⚠ valor lido da tela — conferir',
+  _ => '✓ fechada',
+};
+
+String statusAcessivelCorrida(Corrida c) => switch (c.status) {
+  'agendada' => 'Agendada',
+  'agendada-vencida' => 'Agendada vencida. Precisa conferir.',
+  'cancelada' =>
+    c.valor > 0 && c.categoria.contains('cancelamento')
+        ? 'Cancelada com taxa.'
+        : 'Cancelada.',
+  'rascunho' =>
+    c.valor > 0
+        ? 'Em andamento, com valor do card. Aguardando o fim '
+              'para confirmar.'
+        : 'Aguardando valor.',
+  'pendente-valor' => 'Aguardando valor.',
+  'em-andamento' => 'Em andamento.',
+  _ when c.reajusteAConfirmar => 'Reajuste a confirmar.',
+  _ when c.valorLidoDaTela => 'Valor lido da tela. Precisa conferir.',
+  _ => 'Fechada e confirmada.',
+};
+
 /// Área de corridas (v61, pedido do Marcus 26/12 08:34):
 /// "Deixe uma área de corridas pra vê um por um e se
 /// precisar, o motorista ajusta".
@@ -167,34 +209,6 @@ class _TelaCorridasState extends State<TelaCorridas> {
       c.valorLidoDaTela ||
       c.status == 'rascunho' ||
       c.status == 'agendada-vencida';
-
-  String _rotuloStatus(Corrida c) => switch (c.status) {
-    'agendada' => '◷ agendada',
-    'agendada-vencida' => '⚠ agendada vencida — conferir',
-    'cancelada' =>
-      c.valor > 0 && c.categoria.contains('cancelamento')
-          ? '✕ cancelada (taxa)'
-          : '✕ cancelada',
-    'rascunho' => '⚠ aguardando valor',
-    'em-andamento' => '● em andamento',
-    _ when c.reajusteAConfirmar => '⚠ reajuste a confirmar',
-    _ when c.valorLidoDaTela => '⚠ valor lido da tela — conferir',
-    _ => '✓ fechada',
-  };
-
-  String _statusAcessivel(Corrida c) => switch (c.status) {
-    'agendada' => 'Agendada',
-    'agendada-vencida' => 'Agendada vencida. Precisa conferir.',
-    'cancelada' =>
-      c.valor > 0 && c.categoria.contains('cancelamento')
-          ? 'Cancelada com taxa.'
-          : 'Cancelada.',
-    'rascunho' => 'Aguardando valor.',
-    'em-andamento' => 'Em andamento.',
-    _ when c.reajusteAConfirmar => 'Reajuste a confirmar.',
-    _ when c.valorLidoDaTela => 'Valor lido da tela. Precisa conferir.',
-    _ => 'Fechada e confirmada.',
-  };
 
   String _dataBr(String iso) {
     final p = iso.split('-');
@@ -424,6 +438,7 @@ class _TelaCorridasState extends State<TelaCorridas> {
     final tempo = c.tempoMin > 0 ? ' • ${c.tempoMin} min' : '';
     final rota = [
       if (c.bairroEmbarque.isNotEmpty) c.bairroEmbarque,
+      for (final b in c.bairrosParadas) b.split(',').first.trim(),
       if (c.bairroDestino.isNotEmpty) c.bairroDestino,
     ].join(' → ');
     return ListTile(
@@ -435,7 +450,8 @@ class _TelaCorridasState extends State<TelaCorridas> {
             : Icons.check_circle_outline,
       ),
       title: Semantics(
-        label: '${c.origem}${c.categoria.isNotEmpty ? ' ${c.categoria}' : ''}. '
+        label:
+            '${c.origem}${c.categoria.isNotEmpty ? ' ${c.categoria}' : ''}. '
             'Valor ${brl(c.valor)}.',
         excludeSemantics: true,
         child: Text(
@@ -444,14 +460,15 @@ class _TelaCorridasState extends State<TelaCorridas> {
         ),
       ),
       subtitle: Semantics(
-        label: '${_dataBr(c.data)} às ${c.hora}. '
+        label:
+            '${_dataBr(c.data)} às ${c.hora}. '
             '${km.isEmpty ? '' : 'Distância ${km.substring(3)}. '}'
             '${tempo.isEmpty ? '' : 'Duração ${tempo.substring(3)}. '}'
-            'Status: ${_statusAcessivel(c)}'
+            'Status: ${statusAcessivelCorrida(c)}'
             '${rota.isNotEmpty ? '. Rota: $rota.' : ''}',
         excludeSemantics: true,
         child: Text(
-          '${_dataBr(c.data)} ${c.hora}$km$tempo • ${_rotuloStatus(c)}'
+          '${_dataBr(c.data)} ${c.hora}$km$tempo • ${rotuloStatusCorrida(c)}'
           '${rota.isNotEmpty ? '\n$rota' : ''}',
         ),
       ),
@@ -469,7 +486,7 @@ class _TelaCorridasState extends State<TelaCorridas> {
           builder: (ctx) => _DetalheCorridaSheet(
             corrida: c,
             dataBr: _dataBr(c.data),
-            rotuloStatus: _rotuloStatus(c),
+            rotuloStatus: rotuloStatusCorrida(c),
           ),
         );
     if (res == null || !mounted) return;

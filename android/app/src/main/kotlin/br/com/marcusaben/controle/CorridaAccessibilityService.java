@@ -1,11 +1,17 @@
 package br.com.marcusaben.controle;
 
+import android.Manifest;
 import android.accessibilityservice.AccessibilityService;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.IntentFilter;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.location.Address;
+import android.location.Geocoder;
+import android.location.Location;
+import android.location.LocationManager;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.ColorMatrix;
@@ -164,6 +170,10 @@ import java.util.regex.Pattern;
 public class CorridaAccessibilityService extends AccessibilityService {
     static final String PREFS = "controle";
     static final String KEY_FILA = "leitura_fila_v1";
+    // Localizacao precisa do leitor (opt-in na Conta, padrao
+    // desligada; mesma chave string "1"/"0" de preferencias.dart).
+    static final String KEY_LOCALIZACAO_PRECISA =
+            "localizacao_precisa_leitor_v1";
     static final String KEY_LOG = "leitura_log_v1";
     // v22 depurador temporario: dump em ARQUIVO de log local,
     // nunca em banco/SharedPreferences de registros. So o
@@ -361,6 +371,15 @@ public class CorridaAccessibilityService extends AccessibilityService {
     static boolean monitoramentoLigado(Context ctx) {
         return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getBoolean(KEY_MONITORAMENTO_LIGADO, true);
+    }
+
+    /** Opt-in da localizacao precisa do leitor. Padrao
+     *  desligado; so a chave da Conta liga, depois da
+     *  explicacao e da permissao precisa do Android. */
+    static boolean localizacaoPrecisaLigada(Context ctx) {
+        return "1".equals(ctx.getSharedPreferences(
+                PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_LOCALIZACAO_PRECISA, "0"));
     }
 
     /** Define o portao do monitoramento gravando na hora
@@ -2091,25 +2110,56 @@ public class CorridaAccessibilityService extends AccessibilityService {
         if (!linhas.contains(linha)) linhas.add(linha);
     }
 
-    /** v62: trecho final "Bairro, Cidade - UF" de endereco
-     *  completo — extrai o util e descarta rua/numero. */
+    private static final java.util.Set<String> UFS =
+            new java.util.HashSet<>(java.util.Arrays.asList(
+                    "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES",
+                    "GO", "MA", "MT", "MS", "MG", "PA", "PB", "PR",
+                    "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC",
+                    "SP", "SE", "TO"));
+
     static String extrairLocalTrecho(String linha) {
-        java.util.regex.Matcher m = Pattern.compile(
-                "([^,;|]{2,60}),\\s*([^,;|]{2,60}) - ([A-Z]{2})\\b")
-                .matcher(linha);
-        String achado = null;
-        while (m.find()) {
-            String bairro = m.group(1).trim()
-                    .replaceAll("^.*[-•|]\\s*", "").trim();
-            String cidade = m.group(2).trim();
-            if (bairro.matches(".*\\d.*")
-                    || RE_RUA.matcher(bairro).find()
-                    || cidade.matches(".*\\d.*")) {
-                continue;
+        return extrairLocalTrecho(linha, false);
+    }
+
+    /** v62: trecho final "Bairro, Cidade - UF" de endereco
+     *  completo — extrai o util e descarta rua/numero.
+     *  Formatos da 99 ampliados (30/12, bairro vazio na rua):
+     *  CEP/Brasil no fim, "Cidade/UF", UF minuscula, hifen no
+     *  lugar da virgula ("123 - Centro - Campinas"), bairro
+     *  com numero no nome ("Jardim 31 de Marco") e, so em tela
+     *  de corrida ja classificada (contextoCorrida), a linha
+     *  seca "Bairro, Cidade" sem endereco — texto livre fora
+     *  de corrida continua fora (anti-lixo da v20). Nome de
+     *  passageiro e endereco completo nunca saem daqui. */
+    static String extrairLocalTrecho(String linha,
+                                     boolean contextoCorrida) {
+        String limpa = linha.trim()
+                .replaceAll("[,\\s-]*\\d{5}-\\d{3}\\s*$", "")
+                .replaceAll("(?i)[,\\s-]+brasil\\s*$", "")
+                .trim();
+        // Com UF: "Bairro, Cidade - UF", "Bairro, Cidade/UF",
+        // "Bairro - Cidade/UF" (UF maiuscula ou minuscula).
+        String[] padroesUf = {
+            "([^,;|]{2,60}),\\s*([^,;|]{2,60})\\s*[-/]\\s*([A-Za-z]{2})\\b",
+            "([^,;|]{2,60})\\s+-\\s+([^,;|]{2,60})/([A-Za-z]{2})\\b"};
+        for (String padrao : padroesUf) {
+            java.util.regex.Matcher m =
+                    Pattern.compile(padrao).matcher(limpa);
+            String achado = null;
+            while (m.find()) {
+                String bairro = m.group(1).trim()
+                        .replaceAll("^.*[-•|]\\s*", "").trim();
+                String cidade = m.group(2).trim();
+                String uf = m.group(3).toUpperCase(Locale.ROOT);
+                if (!UFS.contains(uf)
+                        || !localPlausivel(bairro)
+                        || !localPlausivel(cidade)) {
+                    continue;
+                }
+                achado = bairro + ", " + cidade + " - " + uf;
             }
-            achado = bairro + ", " + cidade + " - " + m.group(3);
+            if (achado != null) return achado;
         }
-        if (achado != null) return achado;
         // v75 (Marcus 28/12): endereco completo e usado no
         // processo e descartado em seguida. Card da 99 traz
         // endereco sem UF ("Rua X, 123 - Centro, Campinas" ou
@@ -2119,25 +2169,45 @@ public class CorridaAccessibilityService extends AccessibilityService {
         // prefixo marca pro parser Dart que veio de endereco,
         // nao de texto livre (anti-lixo da v20 preservado).
         // Rua/numero nunca saem daqui.
-        boolean caraEndereco = RE_RUA.matcher(linha).find()
-                || linha.matches(".*\\d.*")
-                || linha.toLowerCase().contains("s/n");
+        boolean caraEndereco = RE_RUA.matcher(limpa).find()
+                || limpa.matches(".*\\d.*")
+                || limpa.toLowerCase().contains("s/n");
+        if (caraEndereco || contextoCorrida) {
+            java.util.regex.Matcher semUf = Pattern.compile(
+                    "([^,;|]{2,40}),\\s*([^,;|]{2,40})$")
+                    .matcher(limpa);
+            if (semUf.find()) {
+                String bairro = semUf.group(1).trim()
+                        .replaceAll("^.*[-•|]\\s*", "").trim();
+                String cidade = semUf.group(2).trim()
+                        .replaceAll("\\s*[-•|].*$", "").trim();
+                // Sem cara de endereco, so a linha seca inteira
+                // "Bairro, Cidade" em tela de corrida entra;
+                // linha longa com virgula continua fora.
+                boolean linhaSeca = semUf.start() == 0
+                        && limpa.length() <= 60;
+                if ((caraEndereco || linhaSeca)
+                        && localPlausivel(bairro)
+                        && localPlausivel(cidade)) {
+                    return "Local: " + bairro + ", " + cidade;
+                }
+            }
+        }
         if (!caraEndereco) return null;
-        java.util.regex.Matcher semUf = Pattern.compile(
-                "([^,;|]{2,40}),\\s*([^,;|]{2,40})$")
-                .matcher(linha.trim());
-        if (semUf.find()) {
-            String bairro = semUf.group(1).trim()
-                    .replaceAll("^.*[-•|]\\s*", "").trim();
-            String cidade = semUf.group(2).trim()
-                    .replaceAll("\\s*[-•|].*$", "").trim();
+        // Hifen no lugar da virgula: "Rua X, 123 - Centro -
+        // Campinas" (ultimos dois trechos sao bairro/cidade).
+        String[] trechos = limpa.split("\\s+-\\s+");
+        if (trechos.length >= 3) {
+            String bairro = trechos[trechos.length - 2].trim()
+                    .replaceAll("^.*,\\s*", "").trim();
+            String cidade = trechos[trechos.length - 1].trim();
             if (localPlausivel(bairro) && localPlausivel(cidade)) {
                 return "Local: " + bairro + ", " + cidade;
             }
         }
         // So bairro apos o numero: "Rua X, 123 - Centro".
         java.util.regex.Matcher soBairro = Pattern.compile(
-                "\\d\\s*-\\s*([^,;|]{2,40})$").matcher(linha.trim());
+                "\\d\\s*-\\s*([^,;|]{2,40})$").matcher(limpa);
         if (soBairro.find()) {
             String bairro = soBairro.group(1).trim();
             if (localPlausivel(bairro)) return "Local: " + bairro;
@@ -2146,13 +2216,24 @@ public class CorridaAccessibilityService extends AccessibilityService {
     }
 
     private static boolean localPlausivel(String trecho) {
-        if (trecho.isEmpty() || trecho.matches(".*\\d.*")) return false;
-        if (RE_RUA.matcher(trecho).find()) return false;
-        if (trecho.split("\\s+").length > 5) return false;
-        String l = trecho.toLowerCase();
-        return !l.contains("aceitar") && !l.contains("cancelar")
-                && !l.contains("corrida") && !l.contains("passageiro")
-                && !l.contains("min") && !l.contains("km");
+        String t = trecho.trim();
+        if (t.isEmpty() || t.split("\\s+").length > 5) return false;
+        // Bairro com numero no nome entra ("Jardim 31 de
+        // Marco"); numero de casa/CEP (3+ digitos seguidos ou
+        // trecho comecando por numero) nao.
+        if (!Character.isLetter(t.charAt(0))) return false;
+        if (Pattern.compile("\\d{3,}").matcher(t).find()) {
+            return false;
+        }
+        if (RE_RUA.matcher(t).find()) return false;
+        // Palavra inteira: substring barraria bairro legitimo
+        // ("Caminho das Arvores" contem "min").
+        String l = " " + norm(t) + " ";
+        return !l.contains(" aceitar ") && !l.contains(" cancelar ")
+                && !l.contains(" corrida ") && !l.contains(" passageiro ")
+                && !l.contains(" parada ") && !l.contains(" destino ")
+                && !l.contains(" embarque ") && !l.contains(" min ")
+                && !l.contains(" km ");
     }
 
     /** v62 mascara de SAIDA: o que vai pra fila/log/registro
@@ -2160,18 +2241,170 @@ public class CorridaAccessibilityService extends AccessibilityService {
      *  trecho bairro/cidade/UF extraido do endereco bruto.
      *  Nome/endereco completo morrem aqui, apos o uso. */
     private List<String> linhasParaSaida(List<String> brutas) {
+        return linhasParaSaida(brutas, null);
+    }
+
+    /** [fase] ja classificada da tela: em tela de corrida
+     *  (oferta/aceita/andamento/embarque/encerrada), a linha
+     *  seca "Bairro, Cidade" sem endereco tambem e local —
+     *  fora de corrida, texto livre continua fora (v20). */
+    private List<String> linhasParaSaida(List<String> brutas,
+                                         String fase) {
         List<String> saida = new ArrayList<>();
         boolean ocr = brutas.contains("Valor lido da tela");
         if (ocr) saida.add("Valor lido da tela");
+        boolean contextoCorrida = fase != null
+                && !"sem-fase".equals(fase)
+                && !"ignorada".equals(fase)
+                && !"espera".equals(fase)
+                && !"andamento-fraco".equals(fase);
         for (String l : brutas) {
             if ("Valor lido da tela".equals(l)) continue;
             adicionar(l, saida, ocr);
-            String local = extrairLocalTrecho(l);
+            String local = extrairLocalTrecho(l, contextoCorrida);
             if (local != null && !saida.contains(local)) {
                 saida.add(local);
             }
         }
         return saida;
+    }
+
+    // ---- Localizacao precisa do leitor (opt-in) ----
+    // Captura PONTUAL, so com monitoramento ligado + opt-in +
+    // permissao precisa, e so no momento do embarque, da
+    // parada ou do desembarque. Le a ultima posicao conhecida
+    // fresca (a Uber/99 ja usam GPS na corrida; nao ligamos
+    // rastreio nosso, nao ha background fora da leitura) e
+    // converte com o Geocoder do Android (gratuito, no
+    // aparelho). Sai daqui so "Embarque/Parada/Destino:
+    // Bairro, Cidade - UF" pra fila; a coordenada vive numa
+    // variavel local e nunca e gravada, logada ou enviada.
+    // Posicao velha/imprecisa ou Geocoder sem bairro = nada
+    // (nao inventa bairro), e recusar a permissao nao quebra
+    // o leitor: os bairros seguem vindo da tela.
+    private final java.util.Map<String, Long>
+            ultimaCapturaBairroMs = new java.util.HashMap<>();
+
+    /** Papel do bairro nesta tela, ou null fora dos momentos
+     *  de captura. Encerrada revisitada ("ultima viagem" na
+     *  tela inicial, ja longe do destino) NAO captura. */
+    static String papelLocalizacao(List<String> linhas,
+                                   String fase) {
+        List<String> n = new ArrayList<>();
+        for (String l : linhas) n.add(norm(l));
+        if (contem(n, new String[]{
+                "chegou a parada", "chegou na parada",
+                "chegou ao local da parada", "confirmar parada",
+                "aguardando na parada", "parada concluida"})) {
+            return "parada";
+        }
+        if (contem(n, new String[]{
+                "cheguei", "aguardando passageiro",
+                "aguardando o passageiro", "aguardando usuario",
+                "aguardando o usuario", "confirmar embarque",
+                "chegou ao local", "embarcando passageiro",
+                "encontro com "})) {
+            return "embarque";
+        }
+        if ("encerrada".equals(fase) && contem(n, new String[]{
+                "voce ganhou", "como foi a viagem",
+                "corrida finalizada", "viagem finalizada",
+                "corrida concluida", "viagem concluida",
+                "corrida encerrada", "viagem encerrada",
+                "avalie o passageiro", "obrigado por dirigir"})) {
+            return "destino";
+        }
+        return null;
+    }
+
+    private static final java.util.Map<String, String> UF_POR_NOME =
+            new java.util.HashMap<>();
+    static {
+        String[][] ufs = {
+            {"acre", "AC"}, {"alagoas", "AL"}, {"amapa", "AP"},
+            {"amazonas", "AM"}, {"bahia", "BA"}, {"ceara", "CE"},
+            {"distrito federal", "DF"}, {"espirito santo", "ES"},
+            {"goias", "GO"}, {"maranhao", "MA"},
+            {"mato grosso", "MT"}, {"mato grosso do sul", "MS"},
+            {"minas gerais", "MG"}, {"para", "PA"},
+            {"paraiba", "PB"}, {"parana", "PR"},
+            {"pernambuco", "PE"}, {"piaui", "PI"},
+            {"rio de janeiro", "RJ"},
+            {"rio grande do norte", "RN"},
+            {"rio grande do sul", "RS"}, {"rondonia", "RO"},
+            {"roraima", "RR"}, {"santa catarina", "SC"},
+            {"sao paulo", "SP"}, {"sergipe", "SE"},
+            {"tocantins", "TO"}};
+        for (String[] uf : ufs) UF_POR_NOME.put(uf[0], uf[1]);
+    }
+
+    /** Linha rotulada do bairro atual, ou null. Nunca lanca. */
+    private String capturarBairroAtual(String papel, long quando) {
+        try {
+            if (papel == null
+                    || !localizacaoPrecisaLigada(this)
+                    || !monitoramentoLigado(this)
+                    || checkSelfPermission(
+                            Manifest.permission.ACCESS_FINE_LOCATION)
+                            != PackageManager.PERMISSION_GRANTED) {
+                return null;
+            }
+            Long ultima = ultimaCapturaBairroMs.get(papel);
+            if (ultima != null && quando - ultima < 90000) {
+                return null;
+            }
+            LocationManager lm = (LocationManager)
+                    getSystemService(Context.LOCATION_SERVICE);
+            if (lm == null) return null;
+            Location melhor = null;
+            for (String provedor : new String[]{
+                    LocationManager.GPS_PROVIDER,
+                    LocationManager.NETWORK_PROVIDER,
+                    LocationManager.PASSIVE_PROVIDER}) {
+                try {
+                    Location l = lm.getLastKnownLocation(provedor);
+                    if (l == null) continue;
+                    long idade = quando - l.getTime();
+                    if (idade < 0 || idade > 180000) continue;
+                    if (l.hasAccuracy() && l.getAccuracy() > 150f) {
+                        continue;
+                    }
+                    if (melhor == null
+                            || l.getTime() > melhor.getTime()) {
+                        melhor = l;
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+            if (melhor == null) return null;
+            ultimaCapturaBairroMs.put(papel, quando);
+            List<Address> enderecos = new Geocoder(
+                    this, Locale.forLanguageTag("pt-BR"))
+                    .getFromLocation(melhor.getLatitude(),
+                            melhor.getLongitude(), 1);
+            // Coordenada morre aqui: so bairro/cidade/UF saem.
+            if (enderecos == null || enderecos.isEmpty()) {
+                return null;
+            }
+            Address a = enderecos.get(0);
+            String bairro = a.getSubLocality();
+            String cidade = a.getLocality();
+            if (bairro == null || cidade == null
+                    || !localPlausivel(bairro.trim())
+                    || !localPlausivel(cidade.trim())) {
+                return null;
+            }
+            String uf = a.getAdminArea() == null ? ""
+                    : UF_POR_NOME.getOrDefault(
+                            norm(a.getAdminArea()), "");
+            String rotulo = "embarque".equals(papel) ? "Embarque"
+                    : "parada".equals(papel) ? "Parada" : "Destino";
+            return rotulo + ": " + bairro.trim() + ", "
+                    + cidade.trim()
+                    + (uf.isEmpty() ? "" : " - " + uf);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private void adicionar(CharSequence texto, List<String> linhas) {
@@ -2972,7 +3205,15 @@ public class CorridaAccessibilityService extends AccessibilityService {
         // v62: classificacao/extracao acima usaram a tela
         // bruta; daqui pra frente (fila/log/aviso) so saida
         // mascarada — sensivel descartado apos o uso.
-        List<String> saida = linhasParaSaida(linhas);
+        List<String> saida = linhasParaSaida(linhas, faseAtual);
+        // Localizacao precisa opt-in: bairro do embarque/
+        // parada/desembarque entra rotulado na mesma fila;
+        // desligada ou sem permissao, nada muda.
+        String bairroAtual = capturarBairroAtual(
+                papelLocalizacao(linhas, faseAtual), quando);
+        if (bairroAtual != null && !saida.contains(bairroAtual)) {
+            saida.add(bairroAtual);
+        }
         String chaveDedupe = pacote + "|" + faseAtual + "|"
                 + saida.hashCode();
         Long ultimo = ultimoEnfileirado.get(chaveDedupe);

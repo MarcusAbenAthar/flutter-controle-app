@@ -1211,6 +1211,7 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
         bairroDestino: cardAgendada?.bairroDestino ?? leitura.bairroDestino,
         cidadeDestino: cardAgendada?.cidadeDestino ?? leitura.cidadeDestino,
         ufDestino: cardAgendada?.ufDestino ?? leitura.ufDestino,
+        bairrosParadas: existente?.bairrosParadas ?? leitura.bairrosParadas,
         inicioMs: horarioMs,
         atualizadaMs: evento.quando.millisecondsSinceEpoch,
         valorDoCard: true,
@@ -2153,6 +2154,13 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
       ufDestino: leitura.ufDestino.isNotEmpty
           ? leitura.ufDestino
           : base.ufDestino,
+      // Bairros de parada acumulam na ordem vista, sem repetir
+      // e com teto — tela repetida não duplica a parada.
+      bairrosParadas: [
+        ...base.bairrosParadas,
+        for (final b in leitura.bairrosParadas)
+          if (!base.bairrosParadas.contains(b)) b,
+      ].take(10).toList(),
       // v19 relógio: início é o primeiro aceite visto (nunca anda
       // pra frente); fim é o primeiro encerramento detectado
       // (reabrir a tela final não estica a duração); atualizada é

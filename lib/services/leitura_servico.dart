@@ -743,36 +743,7 @@ Future<Corrida> completarUfLocais(
     ufDestino = await ufDe(c.bairroDestino, c.cidadeDestino);
   }
   if (ufEmbarque == c.ufEmbarque && ufDestino == c.ufDestino) return c;
-  return Corrida(
-    data: c.data,
-    hora: c.hora,
-    valor: c.valor,
-    origem: c.origem,
-    categoria: c.categoria,
-    id: c.id,
-    automatica: c.automatica,
-    importada: c.importada,
-    status: c.status,
-    sessaoId: c.sessaoId,
-    kmIda: c.kmIda,
-    kmDestino: c.kmDestino,
-    tempoMin: c.tempoMin,
-    paradas: c.paradas,
-    bairroEmbarque: c.bairroEmbarque,
-    cidadeEmbarque: c.cidadeEmbarque,
-    ufEmbarque: ufEmbarque,
-    bairroDestino: c.bairroDestino,
-    cidadeDestino: c.cidadeDestino,
-    ufDestino: ufDestino,
-    inicioMs: c.inicioMs,
-    fimMs: c.fimMs,
-    atualizadaMs: c.atualizadaMs,
-    valorDoCard: c.valorDoCard,
-    tempoEstimadoMin: c.tempoEstimadoMin,
-    tempoIdaMin: c.tempoIdaMin,
-    reajusteAConfirmar: c.reajusteAConfirmar,
-    valorLidoDaTela: c.valorLidoDaTela,
-  );
+  return c.copiarCom(ufEmbarque: ufEmbarque, ufDestino: ufDestino);
 }
 
 /// Ponte com o serviço de acessibilidade nativo. A fila de eventos

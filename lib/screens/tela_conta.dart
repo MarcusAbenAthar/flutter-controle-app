@@ -15,6 +15,7 @@ import '../services/repository.dart';
 import '../services/textos.dart';
 import '../services/lembrete.dart';
 import '../services/bolinha.dart';
+import '../services/localizacao.dart';
 import '../services/preferencias.dart';
 import '../services/semaforo_corrida.dart';
 import '../services/relatorios.dart' show janelaPeriodo, proximoVencimento;
@@ -515,6 +516,8 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
   bool _bolinhaLigada = false;
   bool _bolinhaPermitida = false;
   bool _semaforoLigado = false;
+  bool _locPrecisaLigada = false;
+  bool _locPrecisaPermitida = false;
   double _custoTotalKm = 0;
   bool _temConfigSalva = true;
   final _limiarVerde = TextEditingController();
@@ -630,9 +633,11 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
     final bolinhaLigada = await prefs.bolinhaFlutuante();
     final bolinhaPermitida = await ServicoBolinha().temPermissao();
     final semaforoLigado = await prefs.semaforoCorrida();
+    final locPrecisaLigada = await prefs.localizacaoPrecisaLeitor();
+    final locPrecisaPermitida = await ServicoLocalizacao()
+        .temPermissaoPrecisa();
     final temConfigSalva = await prefs.temConfigSalva();
-    final limiares =
-        LimiaresSemaforo.deTexto(await prefs.semaforoLimiares());
+    final limiares = LimiaresSemaforo.deTexto(await prefs.semaforoLimiares());
     if (!mounted) return;
     final partes = horaTexto.split(':');
     setState(() {
@@ -642,6 +647,8 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
       _bolinhaLigada = bolinhaLigada;
       _bolinhaPermitida = bolinhaPermitida;
       _semaforoLigado = semaforoLigado;
+      _locPrecisaLigada = locPrecisaLigada;
+      _locPrecisaPermitida = locPrecisaPermitida;
       _custoTotalKm = config.custoTotalKm;
       _temConfigSalva = temConfigSalva;
       // Não pisa no que o motorista está digitando.
@@ -649,8 +656,7 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
         _limiarVerde.text = numeroBr(limiares.verdeMinimoPorKm, casas: 2);
       }
       if (_limiarAmarelo.text.isEmpty) {
-        _limiarAmarelo.text =
-            numeroBr(limiares.amareloMinimoPorKm, casas: 2);
+        _limiarAmarelo.text = numeroBr(limiares.amareloMinimoPorKm, casas: 2);
       }
       _leituraAtiva = estadoLeitor.servicoAtivo;
       _notificacaoPermitida = notificacaoPermitida;
@@ -714,6 +720,68 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
     await _recarregar();
   }
 
+  /// Localização precisa do leitor (opt-in): explicação clara
+  /// ANTES da permissão; permissão só ao ligar; recusar mantém
+  /// desligada e não quebra nada (bairro segue vindo da tela).
+  Future<void> _alternarLocalizacaoPrecisa(bool ligada) async {
+    if (!ligada) {
+      await Preferencias().salvarLocalizacaoPrecisaLeitor(false);
+      if (!mounted) return;
+      setState(() => _locPrecisaLigada = false);
+      _avisar(
+        'Localização precisa do leitor desligada. '
+        'Nenhum uso de localização pelo leitor.',
+      );
+      return;
+    }
+    final confirmou = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: const Icon(Icons.my_location_outlined),
+        title: const Text('Bairro pela localização precisa'),
+        content: const Text(
+          'Para preencher o bairro quando o card não mostra, o '
+          'Controle pode ler onde você está só em três momentos '
+          'da corrida: no embarque, nas paradas e no '
+          'desembarque — e só com o monitoramento de corridas '
+          'ligado.\n\n'
+          'Ele guarda só o bairro, a cidade e a UF. A '
+          'coordenada nunca é gravada, não há rastreio do seu '
+          'trajeto e nada é usado fora da leitura de corrida.\n\n'
+          'O Android vai pedir a permissão de localização '
+          'precisa. Se você recusar, nada quebra: os bairros '
+          'continuam vindo só da tela do card.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Não ligar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Entendi, ligar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmou != true || !mounted) return;
+    final permitida = await ServicoLocalizacao().pedirPermissaoPrecisa();
+    if (!mounted) return;
+    await Preferencias().salvarLocalizacaoPrecisaLeitor(permitida);
+    if (!mounted) return;
+    setState(() {
+      _locPrecisaLigada = permitida;
+      _locPrecisaPermitida = permitida;
+    });
+    _avisar(
+      permitida
+          ? 'Localização precisa ligada: só embarque, paradas '
+                'e desembarque, guardando só bairro/cidade/UF.'
+          : 'Permissão não liberada: a chave fica desligada e '
+                'os bairros seguem vindo só da tela do card.',
+    );
+  }
+
   /// Bolinha: permissão do Android só é pedida aqui, ao ligar.
   Future<void> _alternarBolinha(bool ligada) async {
     await Preferencias().salvarBolinhaFlutuante(ligada);
@@ -734,11 +802,15 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() => _bolinhaPermitida = true);
       await ServicoBolinha().mostrar();
-      _avisar('Bolinha ligada: toque nela para abrir o Controle; '
-          'arraste para mudar de lugar.');
+      _avisar(
+        'Bolinha ligada: toque nela para abrir o Controle; '
+        'arraste para mudar de lugar.',
+      );
     } else {
-      _avisar('Falta um passo: libere o Controle para aparecer '
-          'por cima de outros apps na tela que vai abrir.');
+      _avisar(
+        'Falta um passo: libere o Controle para aparecer '
+        'por cima de outros apps na tela que vai abrir.',
+      );
       await ServicoBolinha().pedirPermissao();
     }
   }
@@ -799,8 +871,10 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
       amareloMinimoPorKm: amarelo,
     );
     if (!limiares.valido) {
-      _avisar('Confira os valores: o verde precisa ser maior '
-          'que o amarelo, e os dois maiores que zero.');
+      _avisar(
+        'Confira os valores: o verde precisa ser maior '
+        'que o amarelo, e os dois maiores que zero.',
+      );
       return;
     }
     await Preferencias().salvarSemaforoLimiares(verde, amarelo);
@@ -2107,6 +2181,18 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
                       );
                     }
                   },
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Bairro pela localização precisa'),
+                  subtitle: Text(
+                    textoLocalizacaoPrecisaConta(
+                      ligada: _locPrecisaLigada,
+                      permitida: _locPrecisaPermitida,
+                    ),
+                  ),
+                  value: _locPrecisaLigada,
+                  onChanged: _alternarLocalizacaoPrecisa,
                 ),
                 ExpansionTile(
                   tilePadding: EdgeInsets.zero,

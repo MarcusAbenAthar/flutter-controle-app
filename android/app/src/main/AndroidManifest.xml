@@ -14,6 +14,13 @@
     <!-- v81: viés da busca de endereço do Orçamento pela região
          do motorista (aproximada, só com toque dele). -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Localizacao precisa do leitor (opt-in na Conta, padrao
+         desligada): captura pontual no embarque/paradas/
+         desembarque com monitoramento ativo, guardando so
+         bairro/cidade/UF; coordenada nunca gravada, sem
+         rastreio e sem background fora da leitura. Permissao
+         so pedida ao ligar a chave. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- v26: pedir bateria sem restricoes para o leitor nao ser
          morto pelo HyperOS/MIUI em segundo plano (so com toque

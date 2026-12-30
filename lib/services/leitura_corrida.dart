@@ -69,6 +69,8 @@ class LeituraTela {
   final String bairroDestino;
   final String cidadeDestino;
   final String ufDestino;
+  // Bairros das paradas lidos nesta tela ("Bairro, Cidade - UF").
+  final List<String> bairrosParadas;
   // v27: sinal fraco de andamento (km/h, aviso de gravação) só
   // atualiza corrida já aberta na sessão — nunca cria sozinho.
   final bool fraca;
@@ -134,6 +136,7 @@ class LeituraTela {
     this.bairroDestino = '',
     this.cidadeDestino = '',
     this.ufDestino = '',
+    this.bairrosParadas = const [],
     this.valoresCandidatos = const [],
     this.embarque = false,
     this.aceiteForte = false,
@@ -324,4 +327,3 @@ String mascararLinha(String linha) {
   }
   return linha.replaceAll(RegExp(r'\b\d{7,}\b'), '***');
 }
-

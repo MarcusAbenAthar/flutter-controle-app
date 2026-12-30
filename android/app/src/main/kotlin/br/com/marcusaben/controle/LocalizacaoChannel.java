@@ -27,6 +27,7 @@ public class LocalizacaoChannel {
     private static final String CHANNEL =
             "br.com.marcusaben.controle/localizacao";
     private static final int REQ = 8101;
+    private static final int REQ_PRECISA = 8102;
     private final Activity activity;
     private MethodChannel.Result permissaoPendente;
 
@@ -46,6 +47,21 @@ public class LocalizacaoChannel {
                 }
             } else if ("temPermissao".equals(call.method)) {
                 result.success(temPermissao());
+            } else if ("temPermissaoPrecisa".equals(call.method)) {
+                result.success(temPermissaoPrecisa());
+            } else if ("pedirPermissaoPrecisa".equals(call.method)) {
+                // Opt-in do leitor: so chega aqui pelo toque de
+                // ligar a chave na Conta, depois da explicacao.
+                if (temPermissaoPrecisa()) {
+                    result.success(true);
+                } else {
+                    permissaoPendente = result;
+                    ActivityCompat.requestPermissions(activity,
+                            new String[]{
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_COARSE_LOCATION},
+                            REQ_PRECISA);
+                }
             } else {
                 result.notImplemented();
             }
@@ -55,6 +71,12 @@ public class LocalizacaoChannel {
     private boolean temPermissao() {
         return ContextCompat.checkSelfPermission(activity,
                 Manifest.permission.ACCESS_COARSE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean temPermissaoPrecisa() {
+        return ContextCompat.checkSelfPermission(activity,
+                Manifest.permission.ACCESS_FINE_LOCATION)
                 == PackageManager.PERMISSION_GRANTED;
     }
 
@@ -90,9 +112,14 @@ public class LocalizacaoChannel {
 
     public boolean onRequestPermissionsResult(int requestCode,
             String[] permissions, int[] grantResults) {
-        if (requestCode != REQ) return false;
+        if (requestCode != REQ && requestCode != REQ_PRECISA) {
+            return false;
+        }
         if (permissaoPendente != null) {
-            permissaoPendente.success(temPermissao());
+            // Precisa recusada (ou so aproximada liberada) =
+            // false: a chave continua desligada e nada quebra.
+            permissaoPendente.success(requestCode == REQ_PRECISA
+                    ? temPermissaoPrecisa() : temPermissao());
             permissaoPendente = null;
         }
         return true;

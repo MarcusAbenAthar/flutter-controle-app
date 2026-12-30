@@ -39,6 +39,9 @@ class Preferencias {
   static const _kSemaforo = 'semaforo_corrida_v84';
   static const _kSemaforoLimiares = 'semaforo_limiares_v84';
   static const _kOutboxNuvem = 'outbox_nuvem_v1';
+  // Mesma chave que o nativo lê (CorridaAccessibilityService):
+  // localização precisa do leitor, opt-in, padrão desligada.
+  static const _kLocalizacaoPrecisaLeitor = 'localizacao_precisa_leitor_v1';
 
   Future<String?> _get(String key) async {
     try {
@@ -189,8 +192,7 @@ class Preferencias {
   /// Diferente de uidMigrado: este vínculo não é removido ao sair da conta.
   Future<String?> uidDonoDados() => _get(_kUidDonoDados);
 
-  Future<void> salvarUidDonoDados(String uid) =>
-      _set(_kUidDonoDados, uid);
+  Future<void> salvarUidDonoDados(String uid) => _set(_kUidDonoDados, uid);
 
   /// v70: maior versionCode cujo "O que mudou" já foi visto
   /// neste aparelho. null = nunca (instalação nova ou versão
@@ -240,6 +242,16 @@ class Preferencias {
   Future<void> salvarSemaforoLimiares(double verde, double amarelo) =>
       _set(_kSemaforoLimiares, '$verde|$amarelo');
 
+  /// Localização precisa do leitor (opt-in, padrão desligada):
+  /// só com monitoramento ligado, captura pontual no embarque,
+  /// nas paradas e no desembarque para guardar só
+  /// bairro/cidade/UF. Coordenada nunca é gravada.
+  Future<bool> localizacaoPrecisaLeitor() async =>
+      (await _get(_kLocalizacaoPrecisaLeitor)) == '1';
+
+  Future<void> salvarLocalizacaoPrecisaLeitor(bool ligada) =>
+      _set(_kLocalizacaoPrecisaLeitor, ligada ? '1' : '0');
+
   /// Já existe configuração do motorista salva neste aparelho?
   /// (mesma chave do LocalRepository; só leitura de presença)
   Future<bool> temConfigSalva() async {
@@ -258,10 +270,7 @@ class Preferencias {
 
   Future<bool> salvarOutboxNuvem(String json) async {
     try {
-      await _channel.invokeMethod('set', {
-        'key': _kOutboxNuvem,
-        'value': json,
-      });
+      await _channel.invokeMethod('set', {'key': _kOutboxNuvem, 'value': json});
       return true;
     } catch (_) {
       return false;

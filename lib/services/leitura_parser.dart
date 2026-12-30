@@ -5,8 +5,79 @@ class _Local {
   const _Local(this.bairro, this.cidade, this.uf);
 }
 
+/// Trecho de bairro/cidade plausível: sem rua, sem número de
+/// casa/CEP e sem palavra de tela. Bairro com número no nome
+/// ("Jardim 31 de Março") entra; número solto ou longo, não.
+bool _localPlausivel(String t) {
+  final limpo = t.trim();
+  if (limpo.isEmpty || limpo.split(' ').length > 5) return false;
+  if (!RegExp(r'^[A-Za-zÀ-ÿ]').hasMatch(limpo)) return false;
+  if (RegExp(r'\d{3,}').hasMatch(limpo)) return false;
+  final l = _norm(limpo);
+  if (RegExp(
+    r'\b(rua|avenida|av\.|rodovia|estrada|alameda|travessa)\b',
+  ).hasMatch(l)) {
+    return false;
+  }
+  return !_contem(
+    [l],
+    [
+      'aceitar',
+      'cancelar',
+      'corrida',
+      'viagem',
+      'passageiro',
+      'parada',
+      'destino',
+      'embarque',
+      'coleta',
+      'entrega',
+      'ganhos',
+      'tendencias',
+      'spotify',
+    ],
+  );
+}
+
+const _ufs = {
+  'AC',
+  'AL',
+  'AP',
+  'AM',
+  'BA',
+  'CE',
+  'DF',
+  'ES',
+  'GO',
+  'MA',
+  'MT',
+  'MS',
+  'MG',
+  'PA',
+  'PB',
+  'PR',
+  'PE',
+  'PI',
+  'RJ',
+  'RN',
+  'RS',
+  'RO',
+  'RR',
+  'SC',
+  'SP',
+  'SE',
+  'TO',
+};
+
 _Local? _extrairLocal(String linhaOriginal) {
   var linha = linhaOriginal.trim();
+  // CEP e país no fim do endereço não são bairro/cidade:
+  // "Rua X, 123 - Centro, Campinas, 13010-000" e
+  // "Centro, Campinas, Brasil" morriam ou trocavam os campos.
+  linha = linha
+      .replaceAll(RegExp(r'[,\s-]*\d{5}-\d{3}\s*$'), '')
+      .replaceAll(RegExp(r'[,\s-]+brasil\s*$', caseSensitive: false), '')
+      .trim();
   // v75 (Marcus 28/12): trecho "Local: Bairro, Cidade" (ou só
   // bairro) extraído no nativo do endereço completo, que foi
   // usado no processo e descartado — rua/número nunca chegam
@@ -14,34 +85,36 @@ _Local? _extrairLocal(String linhaOriginal) {
   // completada depois pelo sistema do Orçamento (Photon),
   // quando der. O prefixo é a prova de origem em endereço:
   // texto livre "Bairro, Cidade" continua fora (v20).
+  // Formatos aceitos no trecho: "Bairro, Cidade",
+  // "Bairro, Cidade - UF", "Bairro, Cidade/UF",
+  // "Bairro - Cidade/UF" e só "Bairro".
   final trechoLocal = RegExp(
     r'^local\s*:\s*(.+)$',
     caseSensitive: false,
   ).firstMatch(linha);
   if (trechoLocal != null) {
     final resto = trechoLocal.group(1)!.trim();
-    bool plausivel(String t) =>
-        t.isNotEmpty &&
-        !RegExp(r'\d').hasMatch(t) &&
-        t.split(' ').length <= 5 &&
-        !RegExp(
-          r'\b(rua|avenida|av\.|rodovia|estrada|alameda|travessa)\b',
-        ).hasMatch(_norm(t));
-    final partes = resto.split(',');
-    if (partes.length >= 2) {
-      final bairro = partes[partes.length - 2].trim();
-      final cidade = partes.last.trim();
-      if (plausivel(bairro) && plausivel(cidade)) {
-        return _Local(bairro, cidade, '');
+    final m = RegExp(
+      r'^(.+?)(?:,|\s-\s)\s*(.+?)(?:\s*[-/]\s*([A-Za-z]{2}))?$',
+    ).firstMatch(resto);
+    if (m != null) {
+      final bairro = m.group(1)!.trim();
+      final cidade = m.group(2)!.trim();
+      final uf = (m.group(3) ?? '').toUpperCase();
+      if (_localPlausivel(bairro) &&
+          _localPlausivel(cidade) &&
+          (uf.isEmpty || _ufs.contains(uf))) {
+        return _Local(bairro, cidade, uf);
       }
       return null;
     }
-    if (plausivel(resto)) return _Local(resto, '', '');
+    if (_localPlausivel(resto)) return _Local(resto, '', '');
     return null;
   }
   // Rótulo explícito: "Embarque: Centro, Campinas - SP"
+  // ("Parada:" é o bairro da parada, da localização opt-in).
   final rotulo = RegExp(
-    r'^(embarque|destino|coleta|entrega)\s*:\s*(.+)$',
+    r'^(embarque|destino|coleta|entrega|parada)\s*:\s*(.+)$',
     caseSensitive: false,
   ).firstMatch(linha);
   if (rotulo != null) linha = rotulo.group(2)!.trim();
@@ -49,36 +122,10 @@ _Local? _extrairLocal(String linhaOriginal) {
   // descartando rua/número. v20: sem UF validada NÃO é local — título de
   // música/texto livre com vírgula ("Rocha Eterna, Meu Jesus", do Spotify
   // na cortina de notificações) virava destino na v19. Sem destino é
-  // melhor que destino lixo.
-  const ufs = {
-    'AC',
-    'AL',
-    'AP',
-    'AM',
-    'BA',
-    'CE',
-    'DF',
-    'ES',
-    'GO',
-    'MA',
-    'MT',
-    'MS',
-    'MG',
-    'PA',
-    'PB',
-    'PR',
-    'PE',
-    'PI',
-    'RJ',
-    'RN',
-    'RS',
-    'RO',
-    'RR',
-    'SC',
-    'SP',
-    'SE',
-    'TO',
-  };
+  // melhor que destino lixo. Exceção com prova de endereço (rótulo
+  // explícito ou cara de endereço com rua/número, igual ao nativo):
+  // o rabo "Bairro, Cidade" sem UF do card da 99 entra, porque a
+  // origem não é texto livre.
   final candidatos = <String>[linha];
   final partes = linha.split(' - ');
   if (partes.length >= 3) {
@@ -87,43 +134,94 @@ _Local? _extrairLocal(String linhaOriginal) {
     candidatos.add(partes.last.trim());
   }
   for (final c in candidatos) {
-    if (c.length > 70 || RegExp(r'\d').hasMatch(c)) continue;
-    final l = _norm(c);
-    if (RegExp(
-      r'\b(rua|avenida|av\.|rodovia|estrada|alameda|travessa)\b',
-    ).hasMatch(l)) {
+    if (c.length > 70 || RegExp(r'\d{3,}').hasMatch(c)) continue;
+    if (!_localPlausivel(c.replaceAll(RegExp(r'[,/ -]+'), ' '))) {
+      // A checagem acima é só anti-lixo (rua/palavra de tela);
+      // bairro/cidade são validados campo a campo abaixo.
+      final l = _norm(c);
+      if (RegExp(
+        r'\b(rua|avenida|av\.|rodovia|estrada|alameda|travessa)\b',
+      ).hasMatch(l)) {
+        continue;
+      }
+      if (_contem(
+        [l],
+        [
+          'aceitar',
+          'cancelar',
+          'corrida',
+          'viagem',
+          'passageiro',
+          'parada',
+          'destino',
+          'embarque',
+          'coleta',
+          'entrega',
+          'ganhos',
+          'tendencias',
+          'spotify',
+        ],
+      )) {
+        continue;
+      }
+    }
+    var m = RegExp(r'^(.+?),\s*(.+?)\s*[-/]\s*([A-Za-z]{2})$').firstMatch(c);
+    m ??= RegExp(r'^(.+?)\s*-\s*(.+?)/([A-Za-z]{2})$').firstMatch(c);
+    if (m == null || !_ufs.contains(m.group(3)!.toUpperCase())) {
       continue;
     }
-    if (_contem(
-      [l],
-      [
-        'aceitar',
-        'cancelar',
-        'corrida',
-        'viagem',
-        'passageiro',
-        'parada',
-        'destino',
-        'embarque',
-        'coleta',
-        'entrega',
-        'ganhos',
-        'tendencias',
-        'spotify',
-      ],
-    )) {
-      continue;
-    }
-    var m = RegExp(r'^(.+?),\s*(.+?)\s*[-/]\s*([A-Z]{2})$').firstMatch(c);
-    m ??= RegExp(r'^(.+?)\s*-\s*(.+?)/([A-Z]{2})$').firstMatch(c);
-    if (m == null || !ufs.contains(m.group(3))) continue;
     final bairro = m.group(1)!.trim();
     final cidade = m.group(2)!.trim();
-    if (bairro.isEmpty || cidade.isEmpty) continue;
-    if (bairro.split(' ').length > 6 || cidade.split(' ').length > 5) {
-      continue;
+    if (!_localPlausivel(bairro) || !_localPlausivel(cidade)) continue;
+    return _Local(bairro, cidade, m.group(3)!.toUpperCase());
+  }
+  // Rabo sem UF, só com prova de endereço/rótulo (paridade com
+  // extrairLocalTrecho nativo): "Rua X, 123 - Centro, Campinas",
+  // "Rua X, 123 - Centro - Campinas", "Embarque: Centro, Campinas".
+  final caraEndereco =
+      rotulo != null ||
+      RegExp(
+        r'\b(rua|avenida|av\.|rodovia|estrada|alameda|travessa)\b',
+        caseSensitive: false,
+      ).hasMatch(linha) ||
+      RegExp(r'\d').hasMatch(linha) ||
+      linha.toLowerCase().contains('s/n');
+  if (!caraEndereco) return null;
+  final rabo = RegExp(r'([^,;|]{2,40}),\s*([^,;|]{2,40})$').firstMatch(linha);
+  if (rabo != null) {
+    final bairro = rabo
+        .group(1)!
+        .trim()
+        .replaceAll(RegExp(r'^.*[-•|]\s*'), '')
+        .trim();
+    final cidade = rabo
+        .group(2)!
+        .trim()
+        .replaceAll(RegExp(r'\s*[-•|].*$'), '')
+        .trim();
+    if (_localPlausivel(bairro) && _localPlausivel(cidade)) {
+      return _Local(bairro, cidade, '');
     }
-    return _Local(bairro, cidade, m.group(3)!);
+  }
+  // Hífen no lugar da vírgula: "Rua X, 123 - Centro - Campinas"
+  // (últimos dois trechos) e só bairro "Rua X, 123 - Centro".
+  final trechos = linha
+      .split(RegExp(r'\s+-\s+'))
+      .map((t) => t.trim())
+      .where((t) => t.isNotEmpty)
+      .toList();
+  if (trechos.length >= 3) {
+    final bairro = trechos[trechos.length - 2]
+        .replaceAll(RegExp(r'^.*,\s*'), '')
+        .trim();
+    final cidade = trechos.last;
+    if (_localPlausivel(bairro) && _localPlausivel(cidade)) {
+      return _Local(bairro, cidade, '');
+    }
+  }
+  final soBairro = RegExp(r'\d\s*-\s*([^,;|]{2,40})$').firstMatch(linha);
+  if (soBairro != null && _localPlausivel(soBairro.group(1)!.trim())) {
+    return _Local(soBairro.group(1)!.trim(), '', '');
   }
   return null;
 }
@@ -1003,14 +1101,24 @@ LeituraTela? interpretarTela(
     }
   }
 
-  // Locais (só bairro/cidade/UF).
+  // Locais (só bairro/cidade/UF). "Parada:" rotulada é bairro
+  // de parada (localização opt-in), nunca embarque/destino.
   final locais = <_Local>[];
+  final bairrosParadas = <String>[];
   _Local? embarqueRotulado, destinoRotulado;
   for (final t in textos) {
     final local = _extrairLocal(t);
     if (local == null) continue;
     final l = _norm(t);
-    if (l.startsWith('embarque') || l.startsWith('coleta')) {
+    if (l.startsWith('parada:')) {
+      final texto =
+          '${local.bairro}'
+          '${local.cidade.isEmpty ? '' : ', ${local.cidade}'}'
+          '${local.uf.isEmpty ? '' : ' - ${local.uf}'}';
+      if (!bairrosParadas.contains(texto) && bairrosParadas.length < 10) {
+        bairrosParadas.add(texto);
+      }
+    } else if (l.startsWith('embarque') || l.startsWith('coleta')) {
       embarqueRotulado ??= local;
     } else if (l.startsWith('destino') || l.startsWith('entrega')) {
       destinoRotulado ??= local;
@@ -1024,11 +1132,20 @@ LeituraTela? interpretarTela(
   final embarque =
       embarqueRotulado ??
       (locais.isNotEmpty && faseInicial ? locais.first : null);
+  // Local sem rótulo único: na fase inicial é o embarque do
+  // card, salvo se o embarque já veio rotulado (localização) e
+  // o local sem rótulo é outro — aí ele é o destino do card.
+  final localUnicoEhDestino =
+      locais.length == 1 &&
+      (!faseInicial ||
+          (embarqueRotulado != null &&
+              (locais.first.bairro != embarqueRotulado.bairro ||
+                  locais.first.cidade != embarqueRotulado.cidade)));
   final destino =
       destinoRotulado ??
       (locais.length > 1
           ? locais.last
-          : (locais.isNotEmpty && !faseInicial ? locais.first : null));
+          : (localUnicoEhDestino ? locais.first : null));
 
   // Horário do embarque agendado: data explícita, amanhã
   // HH:MM, ou HH:MM solto (hoje; passou >1h, amanhã).
@@ -1139,13 +1256,14 @@ LeituraTela? interpretarTela(
     kmDestino: kmDestino,
     tempoMin: tempo,
     tempoIdaMin: tempoIda,
-    paradas: paradas,
+    paradas: paradas < bairrosParadas.length ? bairrosParadas.length : paradas,
     bairroEmbarque: embarque?.bairro ?? '',
     cidadeEmbarque: embarque?.cidade ?? '',
     ufEmbarque: embarque?.uf ?? '',
     bairroDestino: destino?.bairro ?? '',
     cidadeDestino: destino?.cidade ?? '',
     ufDestino: destino?.uf ?? '',
+    bairrosParadas: bairrosParadas,
     valoresCandidatos: ehCard ? candidatos : const [],
     embarque: ehEmbarque,
     aceiteForte: aceiteForte,
@@ -1174,4 +1292,3 @@ String _isoData(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 String _hora(DateTime d) =>
     '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
-

@@ -271,6 +271,10 @@ class Corrida {
   final String bairroDestino;
   final String cidadeDestino;
   final String ufDestino;
+  // Bairros das paradas (só "Bairro, Cidade - UF" por parada,
+  // na ordem vista; nunca endereço/coordenada). Vazio em
+  // registro antigo/manual e quando nenhuma parada foi lida.
+  final List<String> bairrosParadas;
   // v19: relógio da corrida aceita (epoch ms, 0 = desconhecido).
   // inicio = aceite detectado; fim = encerramento detectado;
   // atualizada = última tela da corrida vista (limite quando o
@@ -322,6 +326,7 @@ class Corrida {
     this.bairroDestino = '',
     this.cidadeDestino = '',
     this.ufDestino = '',
+    this.bairrosParadas = const [],
     this.inicioMs = 0,
     this.fimMs = 0,
     this.atualizadaMs = 0,
@@ -451,6 +456,7 @@ class Corrida {
     String? bairroDestino,
     String? cidadeDestino,
     String? ufDestino,
+    List<String>? bairrosParadas,
     int? inicioMs,
     int? fimMs,
     int? atualizadaMs,
@@ -481,6 +487,7 @@ class Corrida {
     bairroDestino: bairroDestino ?? this.bairroDestino,
     cidadeDestino: cidadeDestino ?? this.cidadeDestino,
     ufDestino: ufDestino ?? this.ufDestino,
+    bairrosParadas: bairrosParadas ?? this.bairrosParadas,
     inicioMs: inicioMs ?? this.inicioMs,
     fimMs: fimMs ?? this.fimMs,
     atualizadaMs: atualizadaMs ?? this.atualizadaMs,
@@ -513,6 +520,7 @@ class Corrida {
     if (bairroDestino.isNotEmpty) 'bairroDestino': bairroDestino,
     if (cidadeDestino.isNotEmpty) 'cidadeDestino': cidadeDestino,
     if (ufDestino.isNotEmpty) 'ufDestino': ufDestino,
+    if (bairrosParadas.isNotEmpty) 'bairrosParadas': bairrosParadas,
     if (inicioMs > 0) 'inicioMs': inicioMs,
     if (fimMs > 0) 'fimMs': fimMs,
     if (atualizadaMs > 0) 'atualizadaMs': atualizadaMs,
@@ -544,6 +552,11 @@ class Corrida {
     bairroDestino: j['bairroDestino'] as String? ?? '',
     cidadeDestino: j['cidadeDestino'] as String? ?? '',
     ufDestino: j['ufDestino'] as String? ?? '',
+    bairrosParadas: ((j['bairrosParadas'] as List<dynamic>?) ?? const [])
+        .map((e) => e.toString())
+        .where((e) => e.trim().isNotEmpty)
+        .take(10)
+        .toList(),
     inicioMs: (j['inicioMs'] as num?)?.toInt() ?? 0,
     fimMs: (j['fimMs'] as num?)?.toInt() ?? 0,
     atualizadaMs: (j['atualizadaMs'] as num?)?.toInt() ?? 0,

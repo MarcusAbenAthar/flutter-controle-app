@@ -9,6 +9,105 @@ import 'dart:convert';
 /// não duplica.
 enum EstadoOutbox { pendente, enviando, sincronizado, falhou }
 
+/// Estado resumido para a tela Conta. Não expõe payloads nem
+/// identificadores; só informa o que ainda aguarda confirmação.
+class EstadoSincronizacaoOutbox {
+  const EstadoSincronizacaoOutbox({
+    this.carregando = false,
+    this.semConta = false,
+    this.bloqueada = false,
+    this.falhaPersistencia = false,
+    this.pendentes = 0,
+    this.falhas = 0,
+    this.esperaRetry,
+    this.motivoFalha = '',
+  });
+
+  final bool carregando;
+  final bool semConta;
+  final bool bloqueada;
+  final bool falhaPersistencia;
+  final int pendentes;
+  final int falhas;
+  final Duration? esperaRetry;
+  final String motivoFalha;
+
+  bool get requerAtencao => bloqueada || falhaPersistencia || falhas > 0;
+
+  String get titulo {
+    if (carregando) return 'Verificando sincronização';
+    if (requerAtencao) return 'Sincronização precisa de atenção';
+    if (pendentes > 0) return 'Sincronização em andamento';
+    if (semConta) return 'Dados somente neste aparelho';
+    return 'Tudo sincronizado';
+  }
+
+  String get mensagem {
+    if (carregando) return 'Conferindo se há alterações aguardando envio.';
+    if (falhaPersistencia) {
+      return 'Não consegui guardar a fila de envio neste aparelho. '
+          'Os dados continuam no aparelho; a sincronização tentará se recuperar.';
+    }
+    if (bloqueada) {
+      return 'Envio pausado até confirmar que esta conta é dona dos dados. '
+          'Nada é enviado para outra conta.';
+    }
+    if (falhas > 0) {
+      final motivo = motivoFalha.isEmpty ? 'falha na nuvem' : motivoFalha;
+      final espera = esperaRetry == null
+          ? ''
+          : esperaRetry!.inSeconds < 60
+              ? ' Nova tentativa automática em menos de 1 minuto.'
+              : ' Nova tentativa automática em até '
+                    '${(esperaRetry!.inSeconds + 59) ~/ 60} minutos.';
+      return '$falhas envio(s) falharam ($motivo). '
+          'As alterações continuam guardadas neste aparelho.$espera';
+    }
+    if (pendentes > 0) {
+      return '$pendentes alteração(ões) aguardando confirmação da nuvem.';
+    }
+    if (semConta) {
+      return 'Os dados ficam neste aparelho. Entre na conta para sincronizar.';
+    }
+    return 'Suas alterações já foram confirmadas na nuvem.';
+  }
+
+  factory EstadoSincronizacaoOutbox.calcular({
+    required List<OperacaoOutbox> operacoes,
+    required String? uid,
+    bool carregando = false,
+    bool bloqueada = false,
+    bool falhaPersistencia = false,
+    Duration? esperaRetry,
+    String motivoFalha = '',
+  }) {
+    if (uid == null) {
+      return EstadoSincronizacaoOutbox(
+        carregando: carregando,
+        semConta: true,
+        bloqueada: bloqueada,
+        falhaPersistencia: falhaPersistencia,
+        esperaRetry: esperaRetry,
+        motivoFalha: motivoFalha,
+      );
+    }
+    final minhas = operacoes.where((op) => op.uid == uid);
+    final pendentes = minhas
+        .where((op) => op.estado != EstadoOutbox.sincronizado)
+        .toList();
+    return EstadoSincronizacaoOutbox(
+      carregando: carregando,
+      semConta: false,
+      bloqueada: bloqueada,
+      falhaPersistencia: falhaPersistencia,
+      pendentes: pendentes.length,
+      falhas: pendentes.where((op) => op.estado == EstadoOutbox.falhou).length,
+      esperaRetry: esperaRetry,
+      motivoFalha: motivoFalha,
+    );
+  }
+}
+
 class OperacaoOutbox {
   const OperacaoOutbox({
     required this.id,
@@ -211,6 +310,18 @@ class OutboxNuvem {
         _ops[i] = _ops[i].copiar(estado: EstadoOutbox.pendente);
       }
     }
+  }
+
+  /// Usa a menor tentativa entre as operações que falharam.
+  /// Pendências ainda não tentadas não podem zerar o backoff
+  /// de uma falha anterior quando a passada foi interrompida.
+  static int tentativasParaRetry(Iterable<OperacaoOutbox> operacoes) {
+    final tentativas = operacoes
+        .where((op) => op.estado == EstadoOutbox.falhou)
+        .map((op) => op.tentativas)
+        .toList();
+    if (tentativas.isEmpty) return 1;
+    return tentativas.reduce((a, b) => a < b ? a : b);
   }
 
   /// Espera antes da próxima tentativa: cresce e tem teto.

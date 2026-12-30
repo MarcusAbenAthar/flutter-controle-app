@@ -205,10 +205,58 @@ class FirestoreRepository implements ControleRepository {
   final FirebaseFirestore _db;
   String? _uid;
   bool _sincronizacaoBloqueada = false;
+  bool _falhaPersistenciaOutbox = false;
+  Duration? _esperaRetry;
+  String _motivoFalhaOutbox = '';
+
+  final ValueNotifier<EstadoSincronizacaoOutbox> estadoSincronizacao =
+      ValueNotifier(
+        const EstadoSincronizacaoOutbox(carregando: true),
+      );
 
   bool get sincronizacaoBloqueada => _sincronizacaoBloqueada;
 
   FirestoreRepository(this._local, this._db, this._uid);
+
+  void _atualizarEstadoOutbox({bool carregando = false}) {
+    estadoSincronizacao.value = EstadoSincronizacaoOutbox.calcular(
+      operacoes: _outbox?.operacoes ?? const <OperacaoOutbox>[],
+      uid: _uid,
+      carregando: carregando,
+      bloqueada: _sincronizacaoBloqueada,
+      falhaPersistencia: _falhaPersistenciaOutbox,
+      esperaRetry: _esperaRetry,
+      motivoFalha: _motivoFalhaOutbox,
+    );
+  }
+
+  /// Carrega a caixa para a Conta mostrar o estado real já na abertura.
+  Future<void> atualizarEstadoSincronizacao() async {
+    _atualizarEstadoOutbox(carregando: true);
+    try {
+      await _garantirOutbox();
+      _atualizarEstadoOutbox();
+    } catch (_) {
+      _falhaPersistenciaOutbox = true;
+      _motivoFalhaOutbox = 'não foi possível ler a fila local';
+      _atualizarEstadoOutbox();
+      _armarTimerRetry(OutboxNuvem.esperaRetry(1));
+    }
+  }
+
+  String _motivoDaFalha(Object erro) {
+    if (erro is TimeoutException) return 'tempo de resposta esgotado';
+    if (erro is FirebaseException) {
+      return switch (erro.code) {
+        'unavailable' => 'sem conexão com a nuvem',
+        'deadline-exceeded' => 'tempo de resposta esgotado',
+        'permission-denied' => 'permissão recusada pelo servidor',
+        'invalid-argument' => 'dados recusados pelo servidor',
+        _ => 'falha na nuvem (${erro.code})',
+      };
+    }
+    return 'falha inesperada na sincronização';
+  }
 
   Future<void> _filaNuvem = Future.value();
   Future<void> _filaRegistro = Future.value();
@@ -314,18 +362,26 @@ class FirestoreRepository implements ControleRepository {
     _uid = novoUid;
     _timerRetry?.cancel();
     _timerRetry = null;
+    _esperaRetry = null;
     _sincronizacaoBloqueada = false;
+    _atualizarEstadoOutbox();
     final transicao = _enfileirarNuvem(() async {
-      if (novoUid == null) return;
+      if (novoUid == null) {
+        _atualizarEstadoOutbox();
+        return;
+      }
       if (!migrar) {
         _sincronizacaoBloqueada = !await _podeEspelharPara(novoUid);
+        _atualizarEstadoOutbox();
         return;
       }
       try {
         await _restaurarSeLocalVazioInterno(uidAlvo: novoUid);
         _sincronizacaoBloqueada = false;
+        _atualizarEstadoOutbox();
       } catch (e) {
         _sincronizacaoBloqueada = true;
+        _atualizarEstadoOutbox();
         debugPrint('Firebase: sincronização bloqueada após login ($e)');
       }
     });
@@ -425,10 +481,14 @@ class FirestoreRepository implements ControleRepository {
         }
         caixa.recuperarAposQueda();
         _outbox = caixa;
+        _atualizarEstadoOutbox();
         await _persistirOutbox();
         return caixa;
       } catch (e) {
         _carregandoOutbox = null;
+        _falhaPersistenciaOutbox = true;
+        _motivoFalhaOutbox = 'não foi possível ler a fila local';
+        _atualizarEstadoOutbox();
         debugPrint('Firebase: leitura do outbox falhou, retry depois ($e)');
         rethrow;
       }
@@ -449,16 +509,29 @@ class FirestoreRepository implements ControleRepository {
     try {
       raw = caixa.serializar();
     } catch (e) {
+      _falhaPersistenciaOutbox = true;
+      _motivoFalhaOutbox = 'não foi possível preparar a fila local';
+      _atualizarEstadoOutbox();
       debugPrint('Firebase: outbox não serializável ($e)');
+      _armarTimerRetry(OutboxNuvem.esperaRetry(1));
       return;
     }
     final gravou = await Preferencias().salvarOutboxNuvem(raw);
-    if (!gravou) {
+    _falhaPersistenciaOutbox = !gravou;
+    if (gravou) {
+      if (_motivoFalhaOutbox == 'não foi possível guardar a fila local' ||
+          _motivoFalhaOutbox == 'não foi possível preparar a fila local') {
+        _motivoFalhaOutbox = '';
+      }
+    } else {
+      _motivoFalhaOutbox = 'não foi possível guardar a fila local';
       debugPrint(
         'Firebase: outbox não persistiu no aparelho; '
         '${caixa.operacoes.length} operação(ões) só em memória',
       );
+      _armarTimerRetry(OutboxNuvem.esperaRetry(1));
     }
+    _atualizarEstadoOutbox();
   }
 
   String _novoIdOp() =>
@@ -546,6 +619,7 @@ class FirestoreRepository implements ControleRepository {
       final donoDados = await Preferencias().uidDonoDados();
       if (donoDados != null && donoDados != uid) {
         _sincronizacaoBloqueada = true;
+        _atualizarEstadoOutbox();
         debugPrint(
           'Firebase: espelhamento descartado; os dados locais '
           'pertencem a outra conta.',
@@ -590,8 +664,12 @@ class FirestoreRepository implements ControleRepository {
 
   void _armarTimerRetry(Duration espera) {
     _timerRetry?.cancel();
+    _esperaRetry = espera;
+    _atualizarEstadoOutbox();
     _timerRetry = Timer(espera, () {
       _timerRetry = null;
+      _esperaRetry = null;
+      _atualizarEstadoOutbox();
       _agendarDrenagem();
     });
   }
@@ -606,7 +684,10 @@ class FirestoreRepository implements ControleRepository {
   /// voltar, e [trocarUsuario] já agendou a drenagem do novo.
   Future<void> _drenarOutbox() async {
     final uid = _uid;
-    if (uid == null) return;
+    if (uid == null) {
+      _atualizarEstadoOutbox();
+      return;
+    }
     if (!await _podeEspelharPara(uid)) {
       // A-02: sem dono e migração comprovados para o uid
       // logado, nada drena. As operações ficam duráveis na
@@ -618,13 +699,16 @@ class FirestoreRepository implements ControleRepository {
       if (await Preferencias().uidDonoDados() != uid) {
         _sincronizacaoBloqueada = true;
       }
+      _atualizarEstadoOutbox();
       debugPrint(
         'Firebase: drenagem do outbox segurada; propriedade/'
         'migração não comprovada para o UID logado.',
       );
       return;
     }
+    _sincronizacaoBloqueada = false;
     final caixa = await _garantirOutbox();
+    _atualizarEstadoOutbox();
     final tentadas = <String>{};
     var houveFalha = false;
     try {
@@ -639,6 +723,7 @@ class FirestoreRepository implements ControleRepository {
           if (_uid != uid) break;
           tentadas.add(op.id);
           caixa.marcar(op.id, EstadoOutbox.enviando);
+          _atualizarEstadoOutbox();
           try {
             final doc = _db
                 .collection('usuarios')
@@ -653,9 +738,12 @@ class FirestoreRepository implements ControleRepository {
             // Só após a confirmação: sai da caixa (e aposenta
             // versão antiga do mesmo documento que tenha falhado).
             caixa.marcarSincronizado(op);
+            _atualizarEstadoOutbox();
           } catch (e) {
             houveFalha = true;
+            _motivoFalhaOutbox = _motivoDaFalha(e);
             caixa.marcar(op.id, EstadoOutbox.falhou);
+            _atualizarEstadoOutbox();
             debugPrint(
               'Firebase: outbox ${op.colecao} não confirmou, '
               'retry agendado ($e)',
@@ -677,17 +765,17 @@ class FirestoreRepository implements ControleRepository {
       await _persistirOutbox();
     }
     if (_uid != uid) return;
-    if (houveFalha) {
-      final restantes = caixa.pendentesDe(uid);
-      if (restantes.isNotEmpty) {
-        final menorTentativas = restantes
-            .map((op) => op.tentativas)
-            .reduce((a, b) => a < b ? a : b);
-        _armarTimerRetry(OutboxNuvem.esperaRetry(menorTentativas));
-      }
+    final restantes = caixa.pendentesDe(uid);
+    if ((houveFalha && restantes.isNotEmpty) ||
+        _falhaPersistenciaOutbox) {
+      final menorTentativas = OutboxNuvem.tentativasParaRetry(restantes);
+      _armarTimerRetry(OutboxNuvem.esperaRetry(menorTentativas));
     } else {
       _timerRetry?.cancel();
       _timerRetry = null;
+      _esperaRetry = null;
+      if (restantes.isEmpty) _motivoFalhaOutbox = '';
+      _atualizarEstadoOutbox();
     }
   }
 
@@ -707,8 +795,10 @@ class FirestoreRepository implements ControleRepository {
       try {
         await _restaurarSeLocalVazioInterno(uidAlvo: uidAlvo);
         _sincronizacaoBloqueada = false;
+        _atualizarEstadoOutbox();
       } catch (_) {
         _sincronizacaoBloqueada = true;
+        _atualizarEstadoOutbox();
         rethrow;
       }
     }).then((_) => _agendarDrenagem());

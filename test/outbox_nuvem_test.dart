@@ -8,6 +8,7 @@ OperacaoOutbox op(
   String? documento,
   Map<String, dynamic> dados = const {'valor': 10},
   bool excluir = false,
+  EstadoOutbox estado = EstadoOutbox.pendente,
 }) => OperacaoOutbox(
   id: id,
   uid: uid,
@@ -15,6 +16,7 @@ OperacaoOutbox op(
   documento: documento ?? id,
   dados: dados,
   excluir: excluir,
+  estado: estado,
 );
 
 void main() {
@@ -52,9 +54,79 @@ void main() {
       expect(OutboxNuvem.desserializar(null).operacoes, isEmpty);
     });
 
-    test('retry cresce com teto', () {
+    test('backoff ignora pendências ainda não tentadas', () {
+      final falha = op('1').copiar(
+        estado: EstadoOutbox.falhou,
+        tentativas: 3,
+      );
+      final nova = op('2');
+      expect(
+        OutboxNuvem.tentativasParaRetry([falha, nova]),
+        3,
+      );
+      expect(
+        OutboxNuvem.tentativasParaRetry([nova]),
+        1,
+      );
+    });
+
+    test('retry dobra a espera e limita o teto em cinco minutos', () {
       expect(OutboxNuvem.esperaRetry(0).inSeconds, 5);
+      expect(OutboxNuvem.esperaRetry(1).inSeconds, 10);
+      expect(OutboxNuvem.esperaRetry(2).inSeconds, 20);
+      expect(OutboxNuvem.esperaRetry(3).inSeconds, 40);
+      expect(OutboxNuvem.esperaRetry(4).inSeconds, 80);
+      expect(OutboxNuvem.esperaRetry(5).inSeconds, 160);
+      expect(OutboxNuvem.esperaRetry(6).inSeconds, 300);
       expect(OutboxNuvem.esperaRetry(99).inSeconds, 300);
+    });
+  });
+
+  group('estado visível da sincronização (A3)', () {
+    test('conta só as operações da conta ativa e mostra falhas', () {
+      final estado = EstadoSincronizacaoOutbox.calcular(
+        operacoes: [
+          op('1', estado: EstadoOutbox.falhou),
+          op('2', estado: EstadoOutbox.enviando),
+          op('3', uid: 'outra-conta'),
+        ],
+        uid: 'a',
+        esperaRetry: const Duration(seconds: 10),
+        motivoFalha: 'sem conexão com a nuvem',
+      );
+
+      expect(estado.pendentes, 2);
+      expect(estado.falhas, 1);
+      expect(estado.requerAtencao, isTrue);
+      expect(estado.mensagem, contains('sem conexão com a nuvem'));
+      expect(estado.mensagem, contains('Nova tentativa automática'));
+    });
+
+    test('expõe falha ao persistir e bloqueio de propriedade', () {
+      final falhaLocal = EstadoSincronizacaoOutbox.calcular(
+        operacoes: [op('1')],
+        uid: 'a',
+        falhaPersistencia: true,
+      );
+      expect(falhaLocal.requerAtencao, isTrue);
+      expect(falhaLocal.mensagem, contains('guardar a fila'));
+
+      final bloqueada = EstadoSincronizacaoOutbox.calcular(
+        operacoes: [op('1')],
+        uid: 'a',
+        bloqueada: true,
+      );
+      expect(bloqueada.mensagem, contains('Nada é enviado para outra conta'));
+    });
+
+    test('sem UID informa uso local sem revelar pendências de outra conta', () {
+      final estado = EstadoSincronizacaoOutbox.calcular(
+        operacoes: [op('1', uid: 'conta-anterior')],
+        uid: null,
+      );
+      expect(estado.semConta, isTrue);
+      expect(estado.pendentes, 0);
+      expect(estado.mensagem, contains('neste aparelho'));
     });
   });
 

@@ -335,9 +335,10 @@ class FilaOfertas {
   /// observabilidade de candidatos estruturais sem aceite.
   List<RetratoOferta> retratosExpiradosUltimaChamada = const [];
 
-  /// Última chamada a [escolherCasamento] recusou por ambiguidade
-  /// (candidatos viáveis sem margem de confiança). Quem chama
-  /// etiqueta aceite-ambiguo em vez de aceite-sem-retrato.
+  /// Última chamada a [escolherCasamento] recusou por falta de
+  /// confiança havendo candidato (sem margem entre viáveis ou
+  /// melhor abaixo do piso). Quem chama etiqueta
+  /// aceite-ambiguo em vez de aceite-sem-retrato.
   bool ultimoCasamentoAmbiguo = false;
 
   /// Confiança mínima para herdar cycleId (bloqueador GPT
@@ -533,17 +534,34 @@ class FilaOfertas {
     // não herda valor de ninguém; piso/margem protegem a
     // herança de valor+cycleId de card real.
     if (melhor.valor <= 0) return melhor;
-    // Sem confiança mínima não herda cycleId: aceite vira
-    // aceite-sem-retrato/ambíguo, nunca casa no chute.
-    if (melhorPontos < pontuacaoMinimaConfianca) return null;
-    // Sequência imediata provada (v56): aceite até 10 s após a
-    // última oferta exibida — ela substituiu a anterior na
-    // tela e o toque foi nela; proximidade é a evidência.
+    // Sem confiança mínima não herda cycleId: havia candidato,
+    // faltou confiança — aceite-ambiguo, nunca casa no chute
+    // nem finge aceite-sem-retrato (reauditoria GPT 30/12).
+    if (melhorPontos < pontuacaoMinimaConfianca) {
+      ultimoCasamentoAmbiguo = true;
+      return null;
+    }
+    // Sequência imediata só com evidência de substituição
+    // (reauditoria GPT 30/12): proximidade sozinha não prova
+    // nada — em lista/Radar duas ofertas coexistem na tela e
+    // o aceite pode ser da primeira. A evidência verificável é
+    // o tipo: card 'exclusiva' é oferta única na tela (v56),
+    // então o último exibido substituiu qualquer anterior;
+    // aceite até 10 s depois, com ordem de exibição estrita
+    // (empate de timestamp não prova quem estava na tela),
+    // dispensa a margem. Sem tipo exclusiva, margem decide.
     final idadeMelhorMs = quandoMs - melhor.quandoMs;
     final sequenciaImediata =
+        melhor.tipoOferta == 'exclusiva' &&
         idadeMelhorMs >= 0 &&
         idadeMelhorMs <= const Duration(seconds: 10).inMilliseconds &&
-        pontuados.every((p) => p.$1.quandoMs <= melhor.quandoMs);
+        pontuados.every(
+          (p) =>
+              identical(p.$1, melhor) ||
+              p.$1.valor <= 0 ||
+              p.$2 < pontuacaoMinimaConfianca ||
+              p.$1.quandoMs < melhor.quandoMs,
+        );
     if (!sequenciaImediata &&
         pontuados.length > 1 &&
         pontuados[1].$2 >= pontuacaoMinimaConfianca &&

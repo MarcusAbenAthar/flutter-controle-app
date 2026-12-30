@@ -974,6 +974,112 @@ void main() {
       expect(fila.ultimoCasamentoAmbiguo, isFalse);
     });
 
+    test(
+        'duas ofertas distintas em lista dentro de 10 s: '
+        'proximidade não casa, aceite ambíguo', () {
+      const aceiteMs = 1798372800000;
+      final fila = FilaOfertas();
+      // Lista: as duas coexistem na tela; a segunda ter sido
+      // vista por último não prova substituição nem que o
+      // toque foi nela.
+      fila.registrar(
+        CardPendente(
+          app: '99',
+          quandoMs: aceiteMs - 9000,
+          valor: 20.00,
+          kmIda: 3,
+          categoria: '99Pop',
+          tipoOferta: 'lista',
+        ),
+      );
+      fila.registrar(
+        CardPendente(
+          app: '99',
+          quandoMs: aceiteMs - 4000,
+          valor: 35.00,
+          kmIda: 5,
+          categoria: '99Pop',
+          tipoOferta: 'lista',
+        ),
+      );
+      final escolhido = fila.escolherCasamento(
+        const LeituraTela(
+          app: '99',
+          fase: FaseCorrida.aceita,
+          aceiteForte: true,
+        ),
+        aceiteMs,
+      );
+      expect(escolhido, isNull);
+      expect(fila.ultimoCasamentoAmbiguo, isTrue);
+    });
+
+    test(
+        'exclusiva substituindo exclusiva dentro de 10 s casa '
+        'na última exibida (v56 legítimo)', () {
+      const aceiteMs = 1798372800000;
+      final fila = FilaOfertas();
+      fila.registrar(
+        CardPendente(
+          app: 'Uber',
+          quandoMs: aceiteMs - 9000,
+          valor: 20.00,
+          kmIda: 3,
+          categoria: 'UberX',
+          tipoOferta: 'exclusiva',
+        ),
+      );
+      fila.registrar(
+        CardPendente(
+          app: 'Uber',
+          quandoMs: aceiteMs - 4000,
+          valor: 35.00,
+          kmIda: 5,
+          categoria: 'UberX',
+          tipoOferta: 'exclusiva',
+        ),
+      );
+      final escolhido = fila.escolherCasamento(
+        const LeituraTela(
+          app: 'Uber',
+          fase: FaseCorrida.aceita,
+          aceiteForte: true,
+        ),
+        aceiteMs,
+      );
+      expect(escolhido?.valor, 35.00);
+      expect(fila.ultimoCasamentoAmbiguo, isFalse);
+    });
+
+    test('pontuação abaixo do piso é ambíguo, não sem-retrato', () {
+      const aceiteMs = 1798372800000;
+      final fila = FilaOfertas();
+      // Único candidato, mas categoria e nota conflitantes com
+      // a tela de aceite derrubam a pontuação abaixo do piso.
+      fila.registrar(
+        CardPendente(
+          app: 'Uber',
+          quandoMs: aceiteMs - const Duration(minutes: 9).inMilliseconds,
+          valor: 20.00,
+          kmIda: 3,
+          categoria: 'Comfort',
+          notaPassageiro: 4.70,
+        ),
+      );
+      final escolhido = fila.escolherCasamento(
+        const LeituraTela(
+          app: 'Uber',
+          fase: FaseCorrida.aceita,
+          aceiteForte: true,
+          categoria: 'UberX',
+          notaPassageiro: 4.90,
+        ),
+        aceiteMs,
+      );
+      expect(escolhido, isNull);
+      expect(fila.ultimoCasamentoAmbiguo, isTrue);
+    });
+
     test('nota do passageiro não entra na chave persistida', () {
       final card = CardPendente(
         app: 'Uber',

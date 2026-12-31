@@ -676,7 +676,6 @@ void main() {
       ]);
       final historico = rodar([
         ev(uber, 60, const [
-          'Histórico',
           'Última viagem',
           'Corrida cancelada',
           'Taxa de cancelamento R\$ 12,00',

@@ -319,7 +319,7 @@ void main() {
     test('selo Exclusivo como linha própria prova', () {
       final leitura = interpretarTela(
         uber,
-        cardUber(extras: const ['Exclusivo'], botoes: const []),
+        cardUber(extras: const ['Exclusivo']),
         quando: em(0),
       );
       expect(leitura!.exclusivaProvada, isTrue);

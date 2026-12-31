@@ -2534,6 +2534,7 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
       existente = decidirCasamentoPontuado(pontuadosExistente).escolhido;
       if (leitura.agendadaCancelada) {
         final taxa = leitura.valor;
+        final appAgendadaCancelada = leitura.app;
         // A mesma tela de cancelamento pode ser relida em lote
         // posterior. A taxa da reserva já fechada não pode nascer
         // de novo; horário do compromisso evita colidir reservas.
@@ -2541,7 +2542,7 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
             trabalho.any(
               (c) =>
                   c.automatica &&
-                  c.origem == leitura.app &&
+                  c.origem == appAgendadaCancelada &&
                   c.categoria.contains('cancelamento') &&
                   (c.valor - taxa).abs() < 0.01 &&
                   (horarioMs <= 0 || c.inicioMs == horarioMs) &&

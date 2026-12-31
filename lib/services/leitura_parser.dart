@@ -660,11 +660,12 @@ LeituraTela? interpretarTela(
     'lista de corridas',
     'radar de viagens',
   ]);
-  // Reauditoria 2 item 2: um botão Aceitar NÃO prova oferta
-  // única (lista cujo OCR perdeu o Escolher tem a mesma
-  // forma). Só o selo Exclusivo explícito, com valor e
-  // tempo/km do card, prova — igual ao nativo. Aceitar sem
-  // selo é 'desconhecida' e nunca dispensa margem.
+  final botoesAceitar = linhas.where(ehBotaoCard).length;
+  // Reauditoria 2 item 2 + frente paralela: nem um Aceitar
+  // sozinho (lista que perdeu o Escolher tem a mesma forma)
+  // nem selo isolado (banner/campanha) provam oferta única.
+  // Prova é a conjunção: selo Exclusivo + exatamente um CTA
+  // Aceitar + valor + tempo/km, sem lista/radar/segundo card.
   var exclusivaProvada =
       ehCard &&
       !sinalAgendada &&
@@ -672,6 +673,8 @@ LeituraTela? interpretarTela(
       !marcadorListaRadar &&
       !multiplosCards &&
       seloExclusivo &&
+      temAceitar &&
+      botoesAceitar == 1 &&
       temValorCard &&
       temMinKm;
   var tipoOferta = !ehCard

@@ -811,6 +811,93 @@ void main() {
     });
   });
 
+  group('prova de oferta exclusiva no parser (v90)', () {
+    test('um único botão Aceitar NÃO prova oferta exclusiva', () {
+      final leitura = interpretarTela(
+        'com.ubercab.driver',
+        const ['Aceitar', 'R\$ 20,00', '10 min', '5 km', 'UberX'],
+      );
+
+      expect(leitura, isNotNull);
+      final l = leitura!;
+      expect(l.fase, FaseCorrida.oferta);
+      expect(l.tipoOferta, 'desconhecida');
+      expect(l.exclusivaProvada, isFalse);
+    });
+
+    test('selo Exclusivo isolado não prova que o card é único', () {
+      final leitura = interpretarTela(
+        'com.ubercab.driver',
+        const ['Exclusivo', 'R\$ 20,00', '10 min', '5 km', 'UberX'],
+      );
+
+      expect(leitura, isNotNull);
+      final l = leitura!;
+      expect(l.tipoOferta, 'desconhecida');
+      expect(l.exclusivaProvada, isFalse);
+    });
+
+    test('Selecionar impede prova exclusiva mesmo com Aceitar na tela', () {
+      final leitura = interpretarTela(
+        'com.ubercab.driver',
+        const [
+          'Aceitar',
+          'R\$ 20,00',
+          '10 min',
+          '5 km',
+          'Selecionar',
+          'UberX',
+        ],
+      );
+
+      expect(leitura, isNotNull);
+      final l = leitura!;
+      expect(l.exclusivaProvada, isFalse);
+      expect(l.tipoOferta, 'radar');
+    });
+
+    test('dois cards com Aceitar não são classificados como exclusivos', () {
+      final leitura = interpretarTela(
+        'com.ubercab.driver',
+        const [
+          'Aceitar',
+          'R\$ 20,00',
+          '10 min',
+          '5 km',
+          'UberX',
+          'Aceitar',
+          'R\$ 35,00',
+          '12 min',
+          '7 km',
+          'UberX',
+        ],
+      );
+
+      expect(leitura, isNotNull);
+      final l = leitura!;
+      expect(l.exclusivaProvada, isFalse);
+      expect(l.tipoOferta, isNot('exclusiva'));
+    });
+
+    test('marcador genérico de solicitação não vira exclusiva por fallback', () {
+      final leitura = interpretarTela(
+        'com.ubercab.driver',
+        const [
+          'Nova solicitação',
+          'R\$ 20,00',
+          '10 min',
+          '5 km',
+          'UberX',
+        ],
+      );
+
+      expect(leitura, isNotNull);
+      final l = leitura!;
+      expect(l.exclusivaProvada, isFalse);
+      expect(l.tipoOferta, 'desconhecida');
+    });
+  });
+
   group('isolamento e confiança no casamento', () {
     test('não considera retrato de outro aplicativo', () {
       final fila = FilaOfertas();

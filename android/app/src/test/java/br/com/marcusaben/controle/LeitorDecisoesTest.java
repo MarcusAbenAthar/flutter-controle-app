@@ -21,19 +21,21 @@ public class LeitorDecisoesTest {
     @Test
     public void uberComplementaOcrQuandoFaltaCampoEssencial() {
         assertTrue(LeitorDecisoes.uberPrecisaComplementoOcr(
-                true, true, true, false, true));
+                true, true, true, false, true, true));
         assertTrue(LeitorDecisoes.uberPrecisaComplementoOcr(
-                true, true, false, true, true));
+                true, true, false, true, true, true));
         assertTrue(LeitorDecisoes.uberPrecisaComplementoOcr(
-                true, true, true, true, false));
+                true, true, true, true, false, true));
+        assertTrue(LeitorDecisoes.uberPrecisaComplementoOcr(
+                true, true, true, true, true, false));
         assertFalse(LeitorDecisoes.uberPrecisaComplementoOcr(
-                true, true, true, true, true));
+                true, true, true, true, true, true));
         // Sem valor provado, o fluxo normal ja dispara OCR.
         assertFalse(LeitorDecisoes.uberPrecisaComplementoOcr(
-                true, false, false, false, false));
+                true, false, false, false, false, false));
         // A regra nao altera o caminho da 99.
         assertFalse(LeitorDecisoes.uberPrecisaComplementoOcr(
-                false, true, false, false, false));
+                false, true, false, false, false, false));
     }
 
     // Item 12: projecao aprovada com identidade.

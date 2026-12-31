@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - fix/v90-integridade-casamento-20261230
+      - fix/feedback13-fragmento-20261231
       - fix/uber-card-captura-aceite-20261230
       - ajustes/2026-12-30-represados
       - audit/leitor-ofertas-v72

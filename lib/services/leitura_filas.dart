@@ -2534,6 +2534,30 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
       existente = decidirCasamentoPontuado(pontuadosExistente).escolhido;
       if (leitura.agendadaCancelada) {
         final taxa = leitura.valor;
+        // A mesma tela de cancelamento pode ser relida em lote
+        // posterior. A taxa da reserva já fechada não pode nascer
+        // de novo; horário do compromisso evita colidir reservas.
+        final taxaAgendadaJaRegistrada = taxa > 0 &&
+            trabalho.any(
+              (c) =>
+                  c.automatica &&
+                  c.origem == leitura.app &&
+                  c.categoria.contains('cancelamento') &&
+                  (c.valor - taxa).abs() < 0.01 &&
+                  (horarioMs <= 0 || c.inicioMs == horarioMs) &&
+                  c.atualizadaMs > 0 &&
+                  (evento.quando.millisecondsSinceEpoch - c.atualizadaMs)
+                          .abs() <=
+                      const Duration(minutes: 45).inMilliseconds,
+            );
+        if (taxaAgendadaJaRegistrada) {
+          if (chaveAgendada != null) cards.remove(chaveAgendada);
+          avisos.add(
+            'agendada cancelada revisitada (${leitura.app}): taxa '
+            '${_brl(taxa)} já registrada — nenhum registro novo',
+          );
+          continue;
+        }
         final baseCancelada =
             existente ??
             Corrida(
@@ -3065,6 +3089,19 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
         alvo != null &&
         leitura.fase == FaseCorrida.aceita &&
         !leitura.fraca &&
+        // Releitura do mesmo aceite pode ocorrer muito depois
+        // (ex.: revisão aos 21 min). Identidade de captura ou
+        // identidade financeira forte impede dividir o ciclo.
+        !(leitura.captureId.isNotEmpty &&
+            leitura.captureId == alvo.captureId) &&
+        !((leitura.valor > 0 &&
+                (leitura.valor - alvo.valor).abs() <= 0.01 &&
+                leitura.kmDestino > 0 &&
+                (leitura.kmDestino - alvo.kmDestino).abs() <= 0.1) ||
+            (leitura.bairroDestino.isNotEmpty &&
+                leitura.bairroDestino == alvo.bairroDestino &&
+                leitura.valor > 0 &&
+                (leitura.valor - alvo.valor).abs() <= 0.01)) &&
         alvo.atualizadaMs > 0 &&
         evento.quando.millisecondsSinceEpoch - alvo.atualizadaMs >
             const Duration(minutes: 20).inMilliseconds) {

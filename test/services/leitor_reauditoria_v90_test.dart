@@ -530,7 +530,7 @@ void main() {
     }, timeout: const Timeout(Duration(minutes: 2)));
   });
   group('10/11 plausibilidade e formato monetário OCR', () {
-    test('R$ 480 sem km fica pendente, não vira valor da corrida', () {
+    test('R\\$ 480 sem km fica pendente, não vira valor da corrida', () {
       final leitura = interpretarTela(uber, const [
         'Valor lido da tela',
         'UberX',
@@ -541,7 +541,7 @@ void main() {
       expect(leitura!.valor, 0);
     });
 
-    test('R$ 1.234 é milhar, não R$ 1,23', () {
+    test('R\\$ 1.234 é milhar, não R\\$ 1,23', () {
       final leitura = interpretarTela(uber, const [
         'Valor lido da tela',
         'UberX',
@@ -593,7 +593,7 @@ void main() {
         ev(uber, 120, cancelamento),
         ev(uber, 150, cancelamento),
       ], existentes: inicial.tocadas, tombstones: inicial.tombstones);
-      final taxas = resultado.tocadas.values.where(
+      final taxas = resultado.tocadas.where(
         (c) => c.categoria.contains('cancelamento'),
       ).toList();
       expect(taxas, hasLength(1));

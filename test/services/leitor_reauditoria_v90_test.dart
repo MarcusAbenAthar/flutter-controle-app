@@ -655,8 +655,10 @@ void main() {
       final lote2 = rodar([
         ev(uber, 6 * 60, aceite(), captureId: capCard),
       ], existentes: lote1.tocadas, tombstones: lote1.tombstones);
-      expect(lote2.tocadas, isEmpty);
-      expect(corridaOriginal.cancelada, isFalse);
+      expect(lote2.tocadas, hasLength(1));
+      expect(lote2.tocadas.single.id, corridaOriginal.id);
+      expect(lote2.tocadas.single.cancelada, isFalse);
+      expect(lote2.tocadas.single.status, corridaOriginal.status);
     });
 
     test('andamento recebido em lote posterior atualiza a corrida aberta', () {

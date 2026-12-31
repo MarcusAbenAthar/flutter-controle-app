@@ -819,9 +819,10 @@ void main() {
       );
 
       expect(leitura, isNotNull);
-      expect(leitura!.fase, FaseCorrida.oferta);
-      expect(leitura.tipoOferta, 'exclusiva');
-      expect(leitura.exclusivaProvada, isTrue);
+      final l = leitura!;
+      expect(l.fase, FaseCorrida.oferta);
+      expect(l.tipoOferta, 'exclusiva');
+      expect(l.exclusivaProvada, isTrue);
     });
 
     test('selo Exclusivo isolado não prova que o card é único', () {
@@ -831,8 +832,9 @@ void main() {
       );
 
       expect(leitura, isNotNull);
-      expect(leitura!.tipoOferta, 'desconhecida');
-      expect(leitura.exclusivaProvada, isFalse);
+      final l = leitura!;
+      expect(l.tipoOferta, 'desconhecida');
+      expect(l.exclusivaProvada, isFalse);
     });
 
     test('Selecionar impede prova exclusiva mesmo com Aceitar na tela', () {
@@ -849,8 +851,9 @@ void main() {
       );
 
       expect(leitura, isNotNull);
-      expect(leitura!.exclusivaProvada, isFalse);
-      expect(leitura.tipoOferta, 'radar');
+      final l = leitura!;
+      expect(l.exclusivaProvada, isFalse);
+      expect(l.tipoOferta, 'radar');
     });
 
     test('dois cards com Aceitar não são classificados como exclusivos', () {
@@ -871,8 +874,9 @@ void main() {
       );
 
       expect(leitura, isNotNull);
-      expect(leitura!.exclusivaProvada, isFalse);
-      expect(leitura.tipoOferta, isNot('exclusiva'));
+      final l = leitura!;
+      expect(l.exclusivaProvada, isFalse);
+      expect(l.tipoOferta, isNot('exclusiva'));
     });
 
     test('marcador genérico de solicitação não vira exclusiva por fallback', () {
@@ -888,8 +892,9 @@ void main() {
       );
 
       expect(leitura, isNotNull);
-      expect(leitura!.exclusivaProvada, isFalse);
-      expect(leitura.tipoOferta, 'desconhecida');
+      final l = leitura!;
+      expect(l.exclusivaProvada, isFalse);
+      expect(l.tipoOferta, 'desconhecida');
     });
   });
 

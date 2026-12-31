@@ -1976,6 +1976,159 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
     // v40: primeiro card vira pendente (substitui card anterior
     // do mesmo app, que foi recusado/expirou) e NÃO registra.
     if (leitura.fase == FaseCorrida.oferta) {
+      // OCR pode concluir depois do aceite. Se o captureId exato
+      // já foi herdado por uma corrida, completar SOMENTE lacunas
+      // desse registro é seguro mesmo após o tombstone de consumo:
+      // não é um novo casamento nem uma ressurreição do card.
+      if (leitura.captureId.isNotEmpty) {
+        final indiceCaptura = trabalho.indexWhere(
+          (c) =>
+              c.automatica &&
+              !c.agendada &&
+              c.origem == leitura.app &&
+              c.captureId == leitura.captureId,
+        );
+        if (indiceCaptura >= 0) {
+          final atual = trabalho[indiceCaptura];
+          var conflitoOcr = leitura.extracaoAmbigua || leitura.cardAmbiguo;
+          double completarNumero(
+            double existente,
+            double novo, {
+            double tolerancia = 0.01,
+          }) {
+            if (existente <= 0) return novo;
+            if (novo > 0 && (existente - novo).abs() >= tolerancia) {
+              conflitoOcr = true;
+            }
+            return existente;
+          }
+          int completarInteiro(
+            int existente,
+            int novo, {
+            int tolerancia = 0,
+          }) {
+            if (existente <= 0) return novo;
+            if (novo > 0 && (existente - novo).abs() > tolerancia) {
+              conflitoOcr = true;
+            }
+            return existente;
+          }
+          String completarTexto(String existente, String novo) {
+            if (existente.isEmpty) return novo;
+            if (novo.isNotEmpty &&
+                existente.trim().toLowerCase() != novo.trim().toLowerCase()) {
+              conflitoOcr = true;
+            }
+            return existente;
+          }
+          final valorCompletado =
+              completarNumero(atual.valor, leitura.valor);
+          final kmIdaCompletado =
+              completarNumero(atual.kmIda, leitura.kmIda, tolerancia: 0.2);
+          final kmDestinoCompletado = completarNumero(
+            atual.kmDestino,
+            leitura.kmDestino,
+            tolerancia: 0.2,
+          );
+          final tempoCompletado = completarInteiro(
+            atual.tempoEstimadoMin,
+            leitura.tempoMin,
+            tolerancia: 2,
+          );
+          final tempoIdaCompletado = completarInteiro(
+            atual.tempoIdaMin,
+            leitura.tempoIdaMin,
+            tolerancia: 2,
+          );
+          final paradasCompletadas =
+              completarInteiro(atual.paradas, leitura.paradas);
+          final categoriaCompletada =
+              completarTexto(atual.categoria, leitura.categoria);
+          final bairrosParadasCompletados = atual.bairrosParadas.isEmpty
+              ? leitura.bairrosParadas
+              : atual.bairrosParadas;
+          if (atual.bairrosParadas.isNotEmpty &&
+              leitura.bairrosParadas.isNotEmpty &&
+              atual.bairrosParadas.join('|') !=
+                  leitura.bairrosParadas.join('|')) {
+            conflitoOcr = true;
+          }
+          final atualizada = atual.copiarCom(
+            valor: valorCompletado,
+            valorDoCard: atual.valorDoCard || leitura.valor > 0,
+            valorLidoDaTela: atual.valor <= 0 &&
+                    leitura.valor > 0 &&
+                    leitura.lidoDaTela
+                ? true
+                : atual.valorLidoDaTela,
+            valorAmbiguo: atual.valorAmbiguo || conflitoOcr,
+            reajusteAConfirmar: atual.reajusteAConfirmar || conflitoOcr,
+            reajusteMotivo: conflitoOcr
+                ? 'extracao-ambigua'
+                : atual.reajusteMotivo,
+            kmIda: kmIdaCompletado,
+            kmDestino: kmDestinoCompletado,
+            tempoEstimadoMin: tempoCompletado,
+            tempoIdaMin: tempoIdaCompletado,
+            paradas: paradasCompletadas,
+            categoria: categoriaCompletada,
+            bairroEmbarque: completarTexto(
+              atual.bairroEmbarque,
+              leitura.bairroEmbarque,
+            ),
+            cidadeEmbarque: completarTexto(
+              atual.cidadeEmbarque,
+              leitura.cidadeEmbarque,
+            ),
+            ufEmbarque: completarTexto(atual.ufEmbarque, leitura.ufEmbarque),
+            bairroDestino: completarTexto(
+              atual.bairroDestino,
+              leitura.bairroDestino,
+            ),
+            cidadeDestino: completarTexto(
+              atual.cidadeDestino,
+              leitura.cidadeDestino,
+            ),
+            ufDestino: completarTexto(atual.ufDestino, leitura.ufDestino),
+            bairrosParadas: bairrosParadasCompletados,
+            valorAnunciadoCard: atual.valorAnunciadoCard > 0
+                ? atual.valorAnunciadoCard
+                : leitura.valor,
+            atualizadaMs: evento.quando.millisecondsSinceEpoch >
+                    atual.atualizadaMs
+                ? evento.quando.millisecondsSinceEpoch
+                : atual.atualizadaMs,
+          );
+          trabalho[indiceCaptura] = atualizada;
+          tocadas[atualizada.id] = atualizada;
+          flushCiclo(atualizada.cycleId);
+          emitirCiclo(
+            atualizada.cycleId,
+            evento.quando,
+            EtapaCiclo.oferta,
+            ResultadoCiclo.ok,
+            conflitoOcr ? 'ocr-com-conflito' : 'ocr-complementou-aceite',
+          );
+          emitirCiclo(
+            atualizada.cycleId,
+            evento.quando,
+            EtapaCiclo.persistida,
+            ResultadoCiclo.ok,
+            'registro-atualizado-por-captura',
+          );
+          if (conflitoOcr) {
+            emitirFalha(
+              SiglaFalha.cas,
+              leitura.app,
+              leitura.lidoDaTela,
+              'extracao-ambigua',
+              evento.quando,
+              evento.textos.join('|'),
+            );
+          }
+          continue;
+        }
+      }
       // v70: card vira RETRATO FECHADO na fila da oferta.
       // Agendada coexiste (chave própria); retratos coexistem
       // e o aceite casa um inteiro. NÃO registra corrida.

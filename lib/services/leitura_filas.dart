@@ -2437,7 +2437,15 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
     // Consulta ao histórico/ganhos não é desfecho da corrida
     // que está acontecendo agora. Com corrida aberta do mesmo
     // app, não deixar uma tela antiga fechá-la ou aplicar taxa.
-    if (leitura.encerradaConsulta) {
+    final historicoComMarcadorCancelamento = evento.textos.any((texto) {
+      final n = texto.toLowerCase();
+      return n.contains('corrida cancelada') ||
+          n.contains('viagem cancelada') ||
+          n.contains('taxa de cancelamento') ||
+          n.contains('agendamento cancelado') ||
+          n.contains('reserva cancelada');
+    });
+    if (leitura.encerradaConsulta && historicoComMarcadorCancelamento) {
       final appConsulta = leitura.app;
       var temCorridaAberta = false;
       for (final c in trabalho) {
@@ -3258,7 +3266,7 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
         alvo != null &&
         leitura.aceiteForte &&
         alvo.inicioMs > 0 &&
-        aceiteTemIdentidadeDistinta &&
+        !aceiteMesmoAlvo &&
         evento.quando.millisecondsSinceEpoch - alvo.inicioMs >=
             const Duration(seconds: 90).inMilliseconds &&
         decidirFechamentoPorAceiteNovo(

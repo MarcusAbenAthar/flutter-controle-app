@@ -624,4 +624,65 @@ void main() {
     });
   });
 
+  group('3/5/7/9 regressões financeiras e de ciclo entre lotes', () {
+    test('total do dia não substitui o ganho da última viagem', () {
+      final leitura = interpretarTela(uber, const [
+        'Última viagem',
+        'Você ganhou R\$ 18,50',
+        'Ganhos do dia',
+        'R\$ 480,00',
+      ], quando: em(0));
+      expect(leitura, isNotNull);
+      expect(leitura!.fase, FaseCorrida.encerrada);
+      expect(leitura.valor, 18.50);
+      expect(leitura.valorFinalInequivoco, isTrue);
+    });
+
+    test('aceite repetido após andamento não cancela corrida real', () {
+      final lote1 = rodar([
+        ev(uber, 0, cardUber()),
+        ev(uber, 20, aceite()),
+        ev(uber, 3 * 60, andamento()),
+      ]);
+      expect(lote1.tocadas, hasLength(1));
+      final corridaOriginal = lote1.tocadas.single;
+      final lote2 = rodar([
+        ev(uber, 6 * 60, aceite()),
+      ], existentes: lote1.tocadas, tombstones: lote1.tombstones);
+      expect(lote2.tocadas, isEmpty);
+      expect(corridaOriginal.cancelada, isFalse);
+    });
+
+    test('andamento recebido em lote posterior atualiza a corrida aberta', () {
+      final lote1 = rodar([
+        ev(uber, 0, cardUber()),
+        ev(uber, 20, aceite()),
+      ]);
+      final id = lote1.tocadas.single.id;
+      final lote2 = rodar([
+        ev(uber, 3 * 60, andamento()),
+      ], existentes: lote1.tocadas, tombstones: lote1.tombstones);
+      expect(lote2.tocadas, hasLength(1));
+      expect(lote2.tocadas.single.id, id);
+      expect(lote2.tocadas.single.atualizadaMs, em(3 * 60).millisecondsSinceEpoch);
+    });
+
+    test('histórico de cancelamento não fecha corrida atualmente aberta', () {
+      final lote1 = rodar([
+        ev(uber, 0, cardUber()),
+        ev(uber, 20, aceite()),
+      ]);
+      final historico = rodar([
+        ev(uber, 60, const [
+          'Histórico',
+          'Última viagem',
+          'Corrida cancelada',
+          'Taxa de cancelamento R\$ 12,00',
+        ]),
+      ], existentes: lote1.tocadas, tombstones: lote1.tombstones);
+      expect(historico.tocadas, isEmpty);
+      expect(lote1.tocadas.single.cancelada, isFalse);
+    });
+  });
+
 }

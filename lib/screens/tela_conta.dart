@@ -918,13 +918,8 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
       return;
     }
     if (unico == EstadoBotaoAtualizacao.pronta) {
-      if (_atualizacaoAutomatica.corridaAberta) {
-        _avisar(
-          'Você está em corrida: instale quando ela '
-          'fechar, para não interromper nada.',
-        );
-        return;
-      }
+      // Feedback 15: toque manual nunca bloqueado por
+      // estado em-corrida (pode estar preso/falso).
       final status = await servico.instalarPronta();
       if (!mounted) return;
       await _recarregar();
@@ -940,13 +935,8 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
     }
     if (_estadoManual == EstadoBotaoAtualizacao.disponivel &&
         _novaManual != null) {
-      if (_atualizacaoAutomatica.corridaAberta) {
-        _avisar(
-          'Você está em corrida: baixe e instale quando '
-          'ela fechar, para não interromper nada.',
-        );
-        return;
-      }
+      // Feedback 15: toque manual nunca bloqueado por
+      // estado em-corrida (pode estar preso/falso).
       final nova = _novaManual!;
       // Já baixada pela automática? Instala a pronta, sem
       // baixar de novo.

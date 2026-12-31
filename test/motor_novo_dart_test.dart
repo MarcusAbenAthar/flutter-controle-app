@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:controle/models/lancamento.dart';
 import 'package:controle/services/leitura_corrida.dart';
 
 /// Motor novo, frente Dart (31/12/2026). Matriz de ENTRADA

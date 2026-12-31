@@ -2717,15 +2717,16 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
           leitura.bairroDestino.isEmpty &&
           leitura.bairroEmbarque.isEmpty;
       if (canceladaPura && existente == null) {
+        final leituraF3 = leitura;
         final agendadasDoApp = trabalho
             .where(
               (c) =>
                   c.automatica &&
-                  c.origem == leitura.app &&
+                  c.origem == leituraF3.app &&
                   c.agendada &&
-                  (leitura.categoria.isEmpty ||
+                  (leituraF3.categoria.isEmpty ||
                       c.categoria.isEmpty ||
-                      leitura.categoria.toLowerCase() ==
+                      leituraF3.categoria.toLowerCase() ==
                           c.categoria.toLowerCase()),
             )
             .toList();
@@ -2734,7 +2735,7 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
           // Retrato agendado único do app morre junto: aceite
           // posterior não casa card de reserva cancelada.
           final retratosAgendados = cards.entries
-              .where((e) => e.value.agendada && e.value.app == leitura.app)
+              .where((e) => e.value.agendada && e.value.app == leituraF3.app)
               .toList();
           if (retratosAgendados.length == 1) {
             cards.remove(retratosAgendados.single.key);
@@ -3447,7 +3448,7 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
         // Só separar quando o aceite também traz identidade
         // positiva conflitante com a corrida que já está aberta.
         !aceiteMesmoAlvo &&
-        !toastPuro &&
+        !(toastPuro && alvo.valor > 0) &&
         alvo.atualizadaMs > 0 &&
         evento.quando.millisecondsSinceEpoch - alvo.atualizadaMs >
             const Duration(minutes: 20).inMilliseconds) {
@@ -3475,7 +3476,7 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
     if (!promovendoAgendada &&
         alvo != null &&
         leitura.aceiteForte &&
-        !toastPuro &&
+        !(toastPuro && alvo.valor > 0) &&
         alvo.inicioMs > 0 &&
         !aceiteMesmoAlvo &&
         evento.quando.millisecondsSinceEpoch - alvo.inicioMs >=
@@ -3520,7 +3521,7 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
     if (!promovendoAgendada &&
         alvo != null &&
         leitura.aceiteForte &&
-        !toastPuro &&
+        !(toastPuro && alvo.valor > 0) &&
         !aceiteMesmoAlvo &&
         alvo.inicioMs > 0 &&
         evento.quando.millisecondsSinceEpoch - alvo.inicioMs >
@@ -4441,7 +4442,24 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
     // o card (Harley 23,00 → 33,03 com excesso de km provado,
     // base ainda rascunho). Correção de confirmada é manual,
     // na aba Corridas — nunca releitura automática.
-    final confirmadoImutavel = base.confirmado && base.valor > 0;
+    // Exceção provada: final maior COM excesso de km/tempo
+    // contra o card ainda corrige confirmada sem final visto
+    // (Harley 23,00 → 33,03); sem prova, imutável.
+    final excessoProvadoFinal =
+        (base.kmDestino > 0 &&
+            leitura.kmDestino > base.kmDestino * 1.2) ||
+        (base.tempoEstimadoMin > 0 &&
+            leitura.tempoMin > base.tempoEstimadoMin * 1.2);
+    final confirmadoImutavel =
+        base.confirmado &&
+        base.valor > 0 &&
+        (base.valorFinalVisto > 0 ||
+            (valorFinalVisto > base.valor * 3 &&
+                !excessoProvadoFinal)) &&
+        // Final menor sem prova completa segue marcando
+        // reajuste na primeira tela final (regra vigente);
+        // imutável protege contra maior sem prova/total do dia.
+        !(valorFinalVisto > 0 && valorFinalVisto < base.valor);
     if (confirmadoImutavel) {
       valorAplicado = base.valor;
       finalAplicado = false;

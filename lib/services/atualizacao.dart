@@ -76,6 +76,15 @@ bool deveBaixarAutomatico({
 /// v41: notificação "pronta" só sem corrida aberta. Com corrida
 /// em andamento a pronta espera quieta; instalação nunca começa
 /// sozinha, nem fora de corrida — sempre o toque dele.
+/// Feedback 15 (31/12): comando MANUAL de atualizar nunca
+/// fica refém de estado "em corrida" — ele pode estar falso/
+/// preso (último sinal forte aceita/andamento dentro da
+/// janela nativa de 90 min, sem encerrada vista). Quem tocou
+/// no botão decidiu; só a NOTIFICAÇÃO automática de pronta
+/// espera a corrida fechar (deveNotificarPronta).
+bool comandoAtualizarManualLiberado({required bool corridaAberta}) =>
+    true;
+
 bool deveNotificarPronta({
   required bool chaveLigada,
   required int prontaCodigo,

@@ -128,7 +128,7 @@ void main() {
     });
     test('portões pré-OCR registram motivo (prova na próxima)', () {
       expect(servico, contains('farejo-oferta-sem-fase-oferta'));
-      expect(servico, contains('fase-oferta-sem-farejo'));
+      expect(servico, contains('fase-oferta-sem-sinal-card')); // motor novo: farejo nao bloqueia coleta
       expect(servico, contains('registrarPortaoOferta'));
     });
   });

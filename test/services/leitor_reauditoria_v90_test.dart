@@ -576,7 +576,7 @@ void main() {
           'Corrida aceita',
           'R\$ 18,50',
           'Destino: Cambuí, Campinas - SP',
-        ], captureId: 'cap-revisao-21min-abcdef012345'),
+        ], captureId: 'cap-aceite-21min-abcdef012345'),
       ], existentes: inicial.tocadas, tombstones: inicial.tombstones);
       expect(revisao.tocadas.map((c) => c.id).toSet(), {idOriginal});
       expect(revisao.tocadas, hasLength(1));
@@ -644,19 +644,16 @@ void main() {
     });
 
     test('aceite repetido após andamento não cancela corrida real', () {
+      const capAceite = 'cap-aceite-repetido-abcdef012345';
       final lote1 = rodar([
         ev(uber, 0, cardUber()),
-        ev(uber, 20, aceite()),
+        ev(uber, 20, aceite(), captureId: capAceite),
         ev(uber, 3 * 60, andamento()),
       ]);
       expect(lote1.tocadas, hasLength(1));
       final corridaOriginal = lote1.tocadas.single;
       final lote2 = rodar([
-        ev(uber, 6 * 60, const [
-          'Corrida aceita',
-          'R\$ 18,50',
-          'Destino: Cambuí, Campinas - SP',
-        ]),
+        ev(uber, 6 * 60, aceite(), captureId: capAceite),
       ], existentes: lote1.tocadas, tombstones: lote1.tombstones);
       expect(lote2.tocadas, isEmpty);
       expect(corridaOriginal.cancelada, isFalse);
@@ -692,5 +689,24 @@ void main() {
       expect(lote1.tocadas.single.cancelada, isFalse);
     });
   });
+    test('card recusado na espera não é associado ao aceite seguinte', () {
+      final lote1 = rodar([
+        ev(uber, 0, cardUber(valor: '35,00')),
+        ev(uber, 20, const [
+          'Preferências de solicitações',
+          'Definir meu destino',
+          'Status da solicitação',
+        ]),
+      ]);
+      expect(lote1.cardsPendentes, isEmpty);
+      final lote2 = rodar([
+        ev(uber, 40, aceite()),
+      ], existentes: lote1.tocadas, cards: lote1.cardsPendentes,
+        tombstones: lote1.tombstones);
+      expect(lote2.tocadas, hasLength(1));
+      expect(lote2.tocadas.single.valor, 0);
+      expect(lote2.tocadas.single.valorDoCard, isFalse);
+    });
+
 
 }

@@ -1027,6 +1027,7 @@ void main() {
           kmIda: 3,
           categoria: 'UberX',
           tipoOferta: 'exclusiva',
+          evidenciaExclusiva: true,
         ),
       );
       fila.registrar(
@@ -1037,6 +1038,7 @@ void main() {
           kmIda: 5,
           categoria: 'UberX',
           tipoOferta: 'exclusiva',
+          evidenciaExclusiva: true,
         ),
       );
       final escolhido = fila.escolherCasamento(
@@ -1049,6 +1051,46 @@ void main() {
       );
       expect(escolhido?.valor, 35.00);
       expect(fila.ultimoCasamentoAmbiguo, isFalse);
+    });
+
+    test(
+        'rótulo exclusiva sem CTA explícito não libera atalho de 10 s', () {
+      const aceiteMs = 1798372800000;
+      final fila = FilaOfertas();
+      fila.registrar(
+        CardPendente(
+          app: 'Uber',
+          quandoMs: aceiteMs - 9000,
+          valor: 20.00,
+          kmIda: 3,
+          categoria: 'UberX',
+          tipoOferta: 'exclusiva',
+          // O parser pode usar 'exclusiva' como fallback quando
+          // não reconhece radar/lista; isso não prova substituição.
+          evidenciaExclusiva: false,
+        ),
+      );
+      fila.registrar(
+        CardPendente(
+          app: 'Uber',
+          quandoMs: aceiteMs - 4000,
+          valor: 35.00,
+          kmIda: 5,
+          categoria: 'UberX',
+          tipoOferta: 'exclusiva',
+          evidenciaExclusiva: false,
+        ),
+      );
+      final escolhido = fila.escolherCasamento(
+        const LeituraTela(
+          app: 'Uber',
+          fase: FaseCorrida.aceita,
+          aceiteForte: true,
+        ),
+        aceiteMs,
+      );
+      expect(escolhido, isNull);
+      expect(fila.ultimoCasamentoAmbiguo, isTrue);
     });
 
     test('pontuação abaixo do piso é ambíguo, não sem-retrato', () {

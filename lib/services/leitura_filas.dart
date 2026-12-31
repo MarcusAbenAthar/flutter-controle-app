@@ -2089,6 +2089,14 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
             conflitoOcr = true;
           }
           final atualizada = atual.copiarCom(
+            // Feedback 13: OCR tardio do mesmo captureId que
+            // completa o valor de um pendente-valor fecha o
+            // registro (conflito segue marcado conferir, fora
+            // do bruto pela flag) — sem duplicar nem
+            // sobrescrever valor divergente já presente.
+            status: atual.valorPendente && valorCompletado > 0
+                ? 'fechada'
+                : atual.status,
             valor: valorCompletado,
             valorDoCard: atual.valorDoCard || leitura.valor > 0,
             valorLidoDaTela: atual.valor <= 0 &&
@@ -3502,9 +3510,62 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
           a.isNotEmpty &&
           b.isNotEmpty &&
           a.trim().toLowerCase() == b.trim().toLowerCase();
+      // Feedback 13 (31/12, Uber Comfort 11:51 R$ 36,18):
+      // aceite sem card nasceu fragmento só-embarque (11:52,
+      // R$ 0, 4,1 km/11 min, Sao Bento); o card sem valor
+      // pousou depois e o aceite forte (11:55) confirmou o
+      // retrato como corrida NOVA porque identidade exigia
+      // captureId igual ou valor > 0 igual — valor 0 dos dois
+      // lados era "sem identidade" e o fragmento fechou
+      // pendente-valor ao lado do principal. Identidade sem
+      // dinheiro do fragmento: mesmo app (alvo já é do app),
+      // fragmento rascunho sem valor/kmDestino/valorDoCard,
+      // bairro de embarque igual, kmIda igual (tolerância
+      // 0,2), sem conflito de categoria/destino, card e
+      // aceite dentro de 10 min do início do fragmento e
+      // nenhuma outra corrida do app fechada entre o início
+      // e a captura (guarda anti-encadeada: card da próxima
+      // com a anterior já fechada não funde). Fundir =
+      // aplicar o retrato NO fragmento, mantendo inicioMs.
+      bool localConflitaGate(String a, String b) =>
+          a.isNotEmpty &&
+          b.isNotEmpty &&
+          a.trim().toLowerCase() != b.trim().toLowerCase();
+      final alvoFragmento = alvo;
+      final fusaoFragmento =
+          alvoFragmento != null &&
+          !card.semDadosDeIdentidade &&
+          alvoFragmento.rascunho &&
+          !alvoFragmento.agendada &&
+          alvoFragmento.valor <= 0 &&
+          !alvoFragmento.valorDoCard &&
+          alvoFragmento.kmDestino <= 0 &&
+          alvoFragmento.fimMs <= 0 &&
+          alvoFragmento.inicioMs > 0 &&
+          mesmoLocalGate(card.bairroEmbarque, alvoFragmento.bairroEmbarque) &&
+          card.kmIda > 0 &&
+          alvoFragmento.kmIda > 0 &&
+          (card.kmIda - alvoFragmento.kmIda).abs() <= 0.2 &&
+          !localConflitaGate(card.categoria, alvoFragmento.categoria) &&
+          !localConflitaGate(card.bairroDestino, alvoFragmento.bairroDestino) &&
+          card.quandoMs >= alvoFragmento.inicioMs &&
+          card.quandoMs - alvoFragmento.inicioMs <=
+              const Duration(minutes: 10).inMilliseconds &&
+          evento.quando.millisecondsSinceEpoch >= alvoFragmento.inicioMs &&
+          evento.quando.millisecondsSinceEpoch - alvoFragmento.inicioMs <=
+              const Duration(minutes: 10).inMilliseconds &&
+          !trabalho.any(
+            (c) =>
+                c.id != alvoFragmento.id &&
+                c.automatica &&
+                c.origem == leitura!.app &&
+                c.fimMs > alvoFragmento.inicioMs &&
+                c.fimMs <= card.quandoMs,
+          );
       final identidadeCardAlvo =
           alvo != null &&
-          ((card.cycleId.isNotEmpty && card.cycleId == alvo.cycleId) ||
+          (fusaoFragmento ||
+              (card.cycleId.isNotEmpty && card.cycleId == alvo.cycleId) ||
               (card.captureId.isNotEmpty && card.captureId == alvo.captureId) ||
               (card.valor > 0 &&
                   alvo.valor > 0 &&
@@ -3559,6 +3620,20 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
           alvo = null;
         }
         cardConfirmado = card;
+        if (fusaoFragmento) {
+          avisos.add(
+            'fragmento sem valor fundido com card (${leitura.app}): '
+            'retrato aplicado no registro do aceite, início mantido',
+          );
+          emitirFalha(
+            SiglaFalha.cas,
+            leitura.app,
+            leitura.lidoDaTela,
+            'fragmento-fundido-card',
+            evento.quando,
+            evento.textos.join('|'),
+          );
+        }
         flushCiclo(card.cycleIdEfetivo);
         emitirCiclo(
           card.cycleIdEfetivo,
@@ -3683,7 +3758,41 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
           !conflitoCategoria &&
           dentroJanela &&
           semCardPendenteDoApp) {
+        // Feedback 13 (T13-5): sem card, o fragmento só tem o
+        // trecho de embarque; andamento da MESMA corrida é a
+        // única fonte do km/destino da viagem antes do fim.
+        // Guardas estreitas: única aberta, fragmento sem
+        // valor/kmDestino/destino, categoria igual provada
+        // (ambos presentes), destino+kmDestino presentes no
+        // andamento e janela de 45 min do início. Só
+        // kmDestino/destino/tempo entram — valor, categoria
+        // e embarque da tela sem identidade continuam fora,
+        // e encerrada com km corrige o restante estimado.
+        final completaFragmento =
+            unica.valor <= 0 &&
+            !unica.valorDoCard &&
+            unica.kmDestino <= 0 &&
+            unica.bairroDestino.isEmpty &&
+            leitura.categoria.isNotEmpty &&
+            unica.categoria.isNotEmpty &&
+            leitura.categoria.toLowerCase() ==
+                unica.categoria.toLowerCase() &&
+            leitura.bairroDestino.isNotEmpty &&
+            leitura.kmDestino > 0 &&
+            evento.quando.millisecondsSinceEpoch - unica.inicioMs <=
+                const Duration(minutes: 45).inMilliseconds;
         final relogio = unica.copiarCom(
+          kmDestino: completaFragmento ? leitura.kmDestino : unica.kmDestino,
+          bairroDestino: completaFragmento
+              ? leitura.bairroDestino
+              : unica.bairroDestino,
+          cidadeDestino: completaFragmento
+              ? leitura.cidadeDestino
+              : unica.cidadeDestino,
+          ufDestino: completaFragmento ? leitura.ufDestino : unica.ufDestino,
+          tempoMin: completaFragmento && leitura.tempoMin > unica.tempoMin
+              ? leitura.tempoMin
+              : unica.tempoMin,
           atualizadaMs:
               evento.quando.millisecondsSinceEpoch > unica.atualizadaMs
               ? evento.quando.millisecondsSinceEpoch
@@ -3696,7 +3805,9 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
           SiglaFalha.cas,
           leitura.app,
           leitura.lidoDaTela,
-          'andamento-sem-identidade-relogio',
+          completaFragmento
+              ? 'andamento-completou-fragmento'
+              : 'andamento-sem-identidade-relogio',
           evento.quando,
           evento.textos.join('|'),
         );
@@ -3737,8 +3848,15 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
     if (alvo == null &&
         leitura.fase == FaseCorrida.encerrada &&
         leitura.valor > 0) {
+      // Feedback 13: sobrando fragmento só-embarque e o
+      // registro da viagem, a encerrada com valor fecha o da
+      // viagem (destino/kmDestino), não o fragmento mais
+      // próximo no relógio. Faixas: destino igual ao da tela
+      // > tem destino/km de viagem > fragmento; dentro da
+      // faixa, o menor atraso decide como antes.
       Corrida? pendenteMaisProximo;
       var menorAtrasoMs = const Duration(hours: 4).inMilliseconds + 1;
+      var melhorFaixa = -1;
       for (final c in trabalho) {
         if (!c.automatica || c.origem != leitura.app) continue;
         if (!c.valorPendente) continue;
@@ -3753,8 +3871,18 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
             : quandoCorrida(c);
         if (quando == null || evento.quando.isBefore(quando)) continue;
         final atrasoMs = evento.quando.difference(quando).inMilliseconds;
+        final faixa =
+            (leitura.bairroDestino.isNotEmpty &&
+                c.bairroDestino.trim().toLowerCase() ==
+                    leitura.bairroDestino.trim().toLowerCase())
+            ? 2
+            : (c.kmDestino > 0 && c.bairroDestino.isNotEmpty)
+            ? 1
+            : 0;
         if (atrasoMs <= const Duration(hours: 4).inMilliseconds &&
-            atrasoMs < menorAtrasoMs) {
+            (faixa > melhorFaixa ||
+                (faixa == melhorFaixa && atrasoMs < menorAtrasoMs))) {
+          melhorFaixa = faixa;
           menorAtrasoMs = atrasoMs;
           pendenteMaisProximo = c;
         }

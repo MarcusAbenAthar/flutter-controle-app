@@ -76,6 +76,10 @@ const motivosFechados = <SiglaFalha, Set<String>>{
     'agendada-ambigua',
     'tipo-desconhecido',
     'embarque-atrasado-sem-alvo',
+    'fragmento-fundido-card',
+    'andamento-completou-fragmento',
+    'andamento-sem-identidade',
+    'andamento-sem-identidade-relogio',
     'outro-cas',
   },
   SiglaFalha.fch: {

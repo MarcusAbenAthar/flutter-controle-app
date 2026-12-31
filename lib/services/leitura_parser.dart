@@ -400,11 +400,13 @@ LeituraTela? interpretarTela(
   final temSelecionar = linhas.any(
     (l) => l == 'selecionar' || l == 'escolher' || l.startsWith('escolher '),
   );
+  // Dono único (fusão v91): união dos marcadores das duas frentes.
   final marcadorListaRadar = _contem(linhas, [
     'radar de viagens',
     'opcoes de corridas',
     'toque para selecionar',
     'lista de corridas sem texto',
+    'lista de corridas',
   ]);
   final sinalAgendada = _contem(linhas, [
     'solicitacao de agendamento',
@@ -675,12 +677,6 @@ LeituraTela? interpretarTela(
         l == 'corrida exclusiva' ||
         l == 'viagem exclusiva',
   );
-  final marcadorListaRadar = _contem(linhas, [
-    'opcoes de corridas',
-    'toque para selecionar',
-    'lista de corridas',
-    'radar de viagens',
-  ]);
   final botoesAceitar = linhas.where(ehBotaoCard).length;
   // Reauditoria 2 item 2 + frente paralela: nem um Aceitar
   // sozinho (lista que perdeu o Escolher tem a mesma forma)

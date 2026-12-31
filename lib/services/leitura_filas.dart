@@ -3648,14 +3648,60 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
       );
     }
     // Andamento sem identidade havendo rascunho aberto do
-    // app: não associa ao único aberto nem cria segundo
-    // registro (duplicação Harley). Card pendente fica;
-    // aceite/embarque/final com identidade decidem.
+    // app: não confirma dinheiro, não confirma card pendente
+    // nem cria segundo registro (duplicação Harley; reauditoria
+    // 2 item 4). Fusão v91 com o furo 7 do Claude: com UMA
+    // única corrida aberta do mesmo app, sem conflito de
+    // categoria e dentro de 2h do início, o andamento atualiza
+    // SÓ o relógio (atualizadaMs) dela — motorista não tem duas
+    // corridas do mesmo app ao mesmo tempo, e guardas que
+    // decidem sobre relógio velho erram. Valor/km/categoria/
+    // bairro da tela sem identidade nunca entram.
     if (leitura.fase == FaseCorrida.andamento &&
         !leitura.fraca &&
         alvo == null &&
         alvosCandidatos.isNotEmpty &&
         !promovendoAgendada) {
+      final unica = alvosCandidatos.length == 1
+          ? alvosCandidatos.single
+          : null;
+      final conflitoCategoria =
+          unica != null &&
+          leitura.categoria.isNotEmpty &&
+          unica.categoria.isNotEmpty &&
+          leitura.categoria.toLowerCase() != unica.categoria.toLowerCase();
+      final dentroJanela =
+          unica != null &&
+          unica.inicioMs > 0 &&
+          evento.quando.millisecondsSinceEpoch >= unica.inicioMs &&
+          evento.quando.millisecondsSinceEpoch - unica.inicioMs <=
+              const Duration(hours: 2).inMilliseconds;
+      final semCardPendenteDoApp = !filaOfertas.mapa.values.any(
+        (c) => c.app == leitura!.app,
+      );
+      if (unica != null &&
+          !conflitoCategoria &&
+          dentroJanela &&
+          semCardPendenteDoApp) {
+        final relogio = unica.copiarCom(
+          atualizadaMs:
+              evento.quando.millisecondsSinceEpoch > unica.atualizadaMs
+              ? evento.quando.millisecondsSinceEpoch
+              : unica.atualizadaMs,
+        );
+        final i = trabalho.indexWhere((c) => c.id == unica.id);
+        if (i >= 0) trabalho[i] = relogio;
+        tocadas[relogio.id] = relogio;
+        emitirFalha(
+          SiglaFalha.cas,
+          leitura.app,
+          leitura.lidoDaTela,
+          'andamento-sem-identidade-relogio',
+          evento.quando,
+          evento.textos.join('|'),
+        );
+        continue;
+      }
       emitirFalha(
         SiglaFalha.cas,
         leitura.app,

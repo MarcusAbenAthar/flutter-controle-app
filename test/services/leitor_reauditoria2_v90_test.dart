@@ -85,7 +85,7 @@ void main() {
   });
 
   group('4 andamento único rascunho sem identidade', () {
-    test('não associa ao único aberto nem duplica', () {
+    test('único aberto: só relógio, sem dinheiro nem duplicar', () {
       final lote1 = rodar([ev(0, card()), ev(20, aceite())]);
       final alvo = lote1.tocadas.single;
       final lote2 = rodar(
@@ -93,12 +93,22 @@ void main() {
         existentes: lote1.tocadas,
         tombstones: lote1.tombstones,
       );
-      expect(lote2.tocadas, isEmpty);
-      expect(temFalha(lote2, 'andamento-sem-identidade'), isTrue);
-      expect(alvo.valor, 18.50);
+      // Fusão v91 (furo 7 Claude × item 4): relógio atualiza,
+      // valor não muda, nenhum registro novo.
+      expect(lote2.tocadas, hasLength(1));
+      expect(lote2.tocadas.single.id, alvo.id);
+      expect(lote2.tocadas.single.valor, 18.50);
+      expect(
+        lote2.tocadas.single.atualizadaMs,
+        em(300).millisecondsSinceEpoch,
+      );
+      expect(
+        temFalha(lote2, 'andamento-sem-identidade-relogio'),
+        isTrue,
+      );
     });
 
-    test('categoria sozinha no andamento também não associa', () {
+    test('categoria sozinha também só atualiza relógio', () {
       final lote1 = rodar([ev(0, card()), ev(20, aceite())]);
       final lote2 = rodar(
         [
@@ -107,8 +117,12 @@ void main() {
         existentes: lote1.tocadas,
         tombstones: lote1.tombstones,
       );
-      expect(lote2.tocadas, isEmpty);
-      expect(temFalha(lote2, 'andamento-sem-identidade'), isTrue);
+      expect(lote2.tocadas, hasLength(1));
+      expect(lote2.tocadas.single.valor, 18.50);
+      expect(
+        temFalha(lote2, 'andamento-sem-identidade-relogio'),
+        isTrue,
+      );
     });
   });
 

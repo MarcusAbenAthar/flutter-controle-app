@@ -341,6 +341,17 @@ const historicoChangelog = <EntradaChangelog>[
       'Reajuste maior que o card só confirma com excesso de tempo ou km provado; sem prova, fica para você confirmar.',
     ],
   ),
+  EntradaChangelog(
+    codigo: 91,
+    nome: '1.85.0',
+    data: '31/12/2026',
+    itens: [
+      'Leitor Uber: OCR complementar completa o card quando a árvore não expõe categoria, distâncias, tempos ou bairros, sem misturar capturas.',
+      'Total do dia não vira valor da corrida; valor absurdo para o km/tempo fica para conferir, fora do bruto.',
+      'Aceite repetido, taxa de cancelamento repetida e histórico não duplicam nem cancelam corrida aberta.',
+      'Corrida agendada vira corrida no embarque; andamento em lote separado atualiza o relógio da corrida aberta.',
+    ],
+  ),
 ];
 
 /// Decide o que mostrar na abertura.

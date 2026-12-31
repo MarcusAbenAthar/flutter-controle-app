@@ -1985,12 +1985,13 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
       // desse registro é seguro mesmo após o tombstone de consumo:
       // não é um novo casamento nem uma ressurreição do card.
       final captureIdLeitura = leitura.captureId;
-      if (captureIdLeitura != null && captureIdLeitura.isNotEmpty) {
+      final appLeitura = leitura.app;
+      if (captureIdLeitura.isNotEmpty) {
         final indiceCaptura = trabalho.indexWhere(
           (c) =>
               c.automatica &&
               !c.agendada &&
-              c.origem == leitura.app &&
+              c.origem == appLeitura &&
               c.captureId == captureIdLeitura,
         );
         if (indiceCaptura >= 0) {

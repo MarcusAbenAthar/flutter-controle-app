@@ -32,6 +32,8 @@ class CardPendente {
   // v44: valor veio de captura + OCR do card.
   final bool lidoDaTela;
   final String tipoOferta;
+  // CTA Aceitar explícito observado no retrato; não inferir pelo fallback.
+  final bool evidenciaExclusiva;
   // v61: card agendado coexiste com imediato e com outras
   // agendadas (chave própria no mapa de pendentes).
   final bool agendada;
@@ -62,6 +64,7 @@ class CardPendente {
     List<double> valoresCandidatos = const [],
     this.lidoDaTela = false,
     this.tipoOferta = '',
+    this.evidenciaExclusiva = false,
     this.agendada = false,
     this.horarioAgendadoMs = 0,
     this.notaPassageiro = 0,
@@ -195,7 +198,8 @@ class CardPendente {
     ufEmbarque: ufEmbarque, bairroDestino: bairroDestino,
     cidadeDestino: cidadeDestino, ufDestino: ufDestino,
     valoresCandidatos: valoresCandidatos, lidoDaTela: lidoDaTela,
-    tipoOferta: tipoOferta, agendada: agendada,
+    tipoOferta: tipoOferta, evidenciaExclusiva: evidenciaExclusiva,
+    agendada: agendada,
     horarioAgendadoMs: horarioAgendadoMs, notaPassageiro: notaPassageiro,
     viagensPassageiro: viagensPassageiro,
     passageiroVerificado: passageiroVerificado, cycleId: id,
@@ -222,6 +226,7 @@ class CardPendente {
     valoresCandidatos: valoresCandidatos,
     lidoDaTela: lidoDaTela,
     tipoOferta: tipoOferta,
+    evidenciaExclusiva: evidenciaExclusiva,
     agendada: agendada,
     horarioAgendadoMs: horarioAgendadoMs,
     cycleId: cycleId,
@@ -247,6 +252,7 @@ class CardPendente {
         valoresCandidatos: l.valoresCandidatos,
         lidoDaTela: l.lidoDaTela,
         tipoOferta: l.tipoOferta,
+        evidenciaExclusiva: l.evidenciaExclusiva,
         agendada: l.agendada,
         horarioAgendadoMs: l.horarioAgendadoMs,
         notaPassageiro: l.notaPassageiro,
@@ -553,6 +559,7 @@ class FilaOfertas {
     final idadeMelhorMs = quandoMs - melhor.quandoMs;
     final sequenciaImediata =
         melhor.tipoOferta == 'exclusiva' &&
+        melhor.evidenciaExclusiva &&
         idadeMelhorMs >= 0 &&
         idadeMelhorMs <= const Duration(seconds: 10).inMilliseconds &&
         pontuados.every(

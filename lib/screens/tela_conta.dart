@@ -2468,6 +2468,7 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
                             automatica: true,
                             kmDestino: 10,
                           ),
+                          teste: true,
                         );
                         if (mounted) {
                           _avisar(

@@ -100,10 +100,21 @@ class LeituraTela {
   // v44: linhas vieram de captura + OCR do card (marcador
   // nativo 'valor lido da tela'), não da árvore.
   final bool lidoDaTela;
-  // v56: tipo da oferta — 'exclusiva' (Aceitar), 'radar'
-  // (Uber, Selecionar: selecionar NÃO é aceitar), 'lista'
-  // (99, Escolher/opções) ou '' fora de oferta.
+  // v56: tipo da oferta — 'exclusiva' (Aceitar provado na
+  // tela), 'radar' (Uber, Selecionar: selecionar NÃO é
+  // aceitar), 'lista' (99, Escolher/opções), 'agendada',
+  // 'estrutural', 'desconhecida' (card sem prova de tipo:
+  // ausência de marcador NÃO vira exclusiva) ou '' fora de
+  // oferta.
   final String tipoOferta;
+  // Prova positiva de oferta única: SOMENTE selo Exclusivo
+  // explícito com valor e tempo/km, sem Selecionar/Escolher.
+  // Botão Aceitar sozinho NÃO prova (reauditoria 2).
+  // Só isto dispensa margem na sequência imediata; tipo
+  // 'exclusiva' legado/manual sem a prova não dispensa.
+  final bool exclusivaProvada;
+  // Captura que gerou esta leitura (alta entropia, sem PII).
+  final String captureId;
   // v61 agendada (referência 26/12): candidato separado;
   // aceitar grava agendamento, ganho só no embarque real.
   final bool agendada;
@@ -137,6 +148,14 @@ class LeituraTela {
   // excesso (>2) nao ganha dono por posicao; campo fica
   // pendente e a leitura nasce ambigua/conferir.
   final bool extracaoAmbigua;
+  // Valor fora da faixa plausível valor×km/tempo em QUALQUER
+  // fonte (árvore ou OCR): nasce conferir, fora do bruto,
+  // editável — nunca confirmado (Harley v90 R$ 370,51/0,5 km).
+  final bool valorImplausivel;
+  // Tela com vários cards delimitados: cada segmento é um
+  // card com identidade estrutural própria (segmento+captura);
+  // a leitura principal não atribui campos ao primeiro.
+  final List<LeituraTela> cardsSegmentados;
   const LeituraTela({
     required this.app,
     required this.fase,
@@ -161,6 +180,8 @@ class LeituraTela {
     this.cardSemTexto = false,
     this.lidoDaTela = false,
     this.tipoOferta = '',
+    this.exclusivaProvada = false,
+    this.captureId = '',
     this.agendada = false,
     this.agendadaAceita = false,
     this.agendadaCancelada = false,
@@ -172,6 +193,8 @@ class LeituraTela {
     this.passageiroVerificado = false,
     this.valorFinalInequivoco = false,
     this.extracaoAmbigua = false,
+    this.valorImplausivel = false,
+    this.cardsSegmentados = const [],
   });
   bool get cardAmbiguo => valoresCandidatos.length > 1;
 }
@@ -180,10 +203,16 @@ class EventoLeitura {
   final DateTime quando;
   final String pacote;
   final List<String> textos;
+  // Identidade da captura (nativo fornece; vazio = Dart gera
+  // uma vez ao processar). Reprocessar a MESMA captura com o
+  // mesmo captureId não ressuscita retrato consumido
+  // (tombstone por captureId). Sem PII.
+  final String captureId;
   const EventoLeitura({
     required this.quando,
     required this.pacote,
     required this.textos,
+    this.captureId = '',
   });
 }
 

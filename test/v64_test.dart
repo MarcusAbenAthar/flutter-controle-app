@@ -166,7 +166,11 @@ void main() {
       expect(r.valoresLidosDaTela, 1);
     });
 
-    test('OCR atrasado casa retroativo com o aceite', () {
+    test('OCR atrasado sem identidade não casa retroativo (reauditoria)', () {
+      // Aceite sem categoria/destino e OCR sem categoria/
+      // destino/captura vinculada: único sem vínculo é
+      // recusado, valor fica pendente editável. Com vínculo
+      // de captura ou identidade, casa (matriz reauditoria).
       final aceite = processarEventosLeituraDetalhado(
         existentes: const [],
         eventos: [
@@ -185,9 +189,11 @@ void main() {
           ], app99),
         ],
       );
-      expect(r.tocadas.single.valor, 18.50);
-      expect(r.valoresDoCard, 1);
-      expect(r.valoresLidosDaTela, 1);
+      expect(r.tocadas, isEmpty);
+      expect(r.valoresDoCard, 0);
+      expect(r.valoresLidosDaTela, 0);
+      expect(aceite.tocadas.single.valor, 0);
+      expect(aceite.tocadas.single.valorConfirmado, 0);
     });
   });
 

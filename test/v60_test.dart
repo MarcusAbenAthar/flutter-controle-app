@@ -59,6 +59,8 @@ void main() {
             automatica: true,
             status: status,
             inicioMs: DateTime(2026, 12, 26, 6, 54).millisecondsSinceEpoch,
+            cycleId: 'ciclo-v60',
+            captureId: 'captura-v60',
           );
       final agora = DateTime(2026, 12, 26, 6, 54, 30);
       // Nascimento no aceite.

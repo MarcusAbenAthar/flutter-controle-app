@@ -136,7 +136,10 @@ double custoSemanalDe(TipoCustoCarro tipo, double valorInformado) =>
 /// Sem isto, trocar o segmento reinterpretava o mesmo número
 /// em outro período e o custo/km mudava em silêncio.
 double converterValorCusto(
-    TipoCustoCarro de, TipoCustoCarro para, double valor) {
+  TipoCustoCarro de,
+  TipoCustoCarro para,
+  double valor,
+) {
   if (de == para) return valor;
   final semanal = custoSemanalDe(de, valor);
   return para == TipoCustoCarro.financiamento
@@ -313,6 +316,24 @@ class Corrida {
   // nascida no retrato e herdada pelo registro no aceite.
   // So liga retrato<->registro no log mascarado; sem PII.
   final String cycleId;
+  // Integridade v90: captura que originou o retrato/registro
+  // (alta entropia, sem PII), propagada sem recalcular.
+  final String captureId;
+  // Valor ANUNCIADO no primeiro card, gravado uma vez e
+  // imutável: tela final/reajuste nunca o sobrescreve, para
+  // o bruto confirmado ser auditável contra o card. 0 =
+  // card sem valor ou registro anterior a este campo.
+  final double valorAnunciadoCard;
+  // Último valor final visto em tela pós-corrida, mesmo
+  // quando NÃO aplicado (divergência em quarentena): trilha
+  // do reajuste sem tocar no valor confirmado. 0 = não visto.
+  final double valorFinalVisto;
+  // Motivo fechado do reajuste/conferir ('' = nenhum):
+  // final-maior-sem-excesso | final-nao-aplicado |
+  // duracao-divergente | card-ambiguo | radar |
+  // extracao-ambigua | ocr-repetido | km-incompleto |
+  // encadeada-sem-final | retroativo. Sem texto livre.
+  final String reajusteMotivo;
   const Corrida({
     required this.data,
     required this.hora,
@@ -345,6 +366,10 @@ class Corrida {
     this.valorLidoDaTela = false,
     this.valorAmbiguo = false,
     this.cycleId = '',
+    this.captureId = '',
+    this.valorAnunciadoCard = 0,
+    this.valorFinalVisto = 0,
+    this.reajusteMotivo = '',
   });
 
   /// Duração real da corrida (aceite → encerramento), quando os
@@ -476,6 +501,10 @@ class Corrida {
     bool? valorLidoDaTela,
     bool? valorAmbiguo,
     String? cycleId,
+    String? captureId,
+    double? valorAnunciadoCard,
+    double? valorFinalVisto,
+    String? reajusteMotivo,
   }) => Corrida(
     data: data ?? this.data,
     hora: hora ?? this.hora,
@@ -508,6 +537,14 @@ class Corrida {
     valorLidoDaTela: valorLidoDaTela ?? this.valorLidoDaTela,
     valorAmbiguo: valorAmbiguo ?? this.valorAmbiguo,
     cycleId: cycleId ?? this.cycleId,
+    captureId: captureId ?? this.captureId,
+    // Anunciado é imutável: uma vez gravado (>0), copiarCom
+    // nunca o troca — nem por tela final, nem por reprocesso.
+    valorAnunciadoCard: this.valorAnunciadoCard > 0
+        ? this.valorAnunciadoCard
+        : (valorAnunciadoCard ?? this.valorAnunciadoCard),
+    valorFinalVisto: valorFinalVisto ?? this.valorFinalVisto,
+    reajusteMotivo: reajusteMotivo ?? this.reajusteMotivo,
   );
 
   Map<String, dynamic> toJson() => {
@@ -542,6 +579,10 @@ class Corrida {
     if (valorLidoDaTela) 'valorLidoDaTela': true,
     if (valorAmbiguo) 'valorAmbiguo': true,
     if (cycleId.isNotEmpty) 'cycleId': cycleId,
+    if (captureId.isNotEmpty) 'captureId': captureId,
+    if (valorAnunciadoCard > 0) 'valorAnunciadoCard': valorAnunciadoCard,
+    if (valorFinalVisto > 0) 'valorFinalVisto': valorFinalVisto,
+    if (reajusteMotivo.isNotEmpty) 'reajusteMotivo': reajusteMotivo,
   };
   factory Corrida.fromJson(Map<String, dynamic> j) => Corrida(
     data: j['data'] as String? ?? '',
@@ -579,6 +620,10 @@ class Corrida {
     valorLidoDaTela: j['valorLidoDaTela'] == true,
     valorAmbiguo: j['valorAmbiguo'] == true,
     cycleId: j['cycleId'] as String? ?? '',
+    captureId: j['captureId'] as String? ?? '',
+    valorAnunciadoCard: (j['valorAnunciadoCard'] as num?)?.toDouble() ?? 0,
+    valorFinalVisto: (j['valorFinalVisto'] as num?)?.toDouble() ?? 0,
+    reajusteMotivo: j['reajusteMotivo'] as String? ?? '',
   );
 }
 

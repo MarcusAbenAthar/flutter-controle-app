@@ -82,6 +82,8 @@ void main() {
           status: status,
           kmDestino: 10,
           inicioMs: DateTime(2026, 12, 23, 10).millisecondsSinceEpoch,
+          cycleId: 'ciclo-v19',
+          captureId: 'captura-v19',
         );
     final agora = DateTime(2026, 12, 23, 10, 0, 30);
 

@@ -690,7 +690,7 @@ void main() {
       valorDoCard: valorDoCard,
     );
 
-    test('seleciona o aceite temporalmente mais próximo, não o último da lista', () {
+    test('categoria sozinha não seleciona aceite (item 1)', () {
       const base = 1798372800000;
       final maisAntiga = corrida(id: 'antiga', inicioMs: base + 8 * 60000);
       final maisProxima = corrida(id: 'proxima', inicioMs: base + 2 * 60000);
@@ -702,7 +702,7 @@ void main() {
         quandoMs: base,
       );
 
-      expect(escolhida?.id, 'proxima');
+      expect(escolhida, isNull);
     });
 
     test('não cruza aplicativo nem categoria incompatível', () {
@@ -808,6 +808,93 @@ void main() {
         ordenados.map((e) => e.textos.single).toList(),
         ['terceiro', 'primeiro', 'segundo'],
       );
+    });
+  });
+
+  group('prova de oferta exclusiva no parser (v90)', () {
+    test('um único botão Aceitar NÃO prova oferta exclusiva', () {
+      final leitura = interpretarTela(
+        'com.ubercab.driver',
+        const ['Aceitar', 'R\$ 20,00', '10 min', '5 km', 'UberX'],
+      );
+
+      expect(leitura, isNotNull);
+      final l = leitura!;
+      expect(l.fase, FaseCorrida.oferta);
+      expect(l.tipoOferta, 'desconhecida');
+      expect(l.exclusivaProvada, isFalse);
+    });
+
+    test('selo Exclusivo isolado não prova que o card é único', () {
+      final leitura = interpretarTela(
+        'com.ubercab.driver',
+        const ['Exclusivo', 'R\$ 20,00', '10 min', '5 km', 'UberX'],
+      );
+
+      expect(leitura, isNotNull);
+      final l = leitura!;
+      expect(l.tipoOferta, 'desconhecida');
+      expect(l.exclusivaProvada, isFalse);
+    });
+
+    test('Selecionar impede prova exclusiva mesmo com Aceitar na tela', () {
+      final leitura = interpretarTela(
+        'com.ubercab.driver',
+        const [
+          'Aceitar',
+          'R\$ 20,00',
+          '10 min',
+          '5 km',
+          'Selecionar',
+          'UberX',
+        ],
+      );
+
+      expect(leitura, isNotNull);
+      final l = leitura!;
+      expect(l.exclusivaProvada, isFalse);
+      expect(l.tipoOferta, 'radar');
+    });
+
+    test('dois cards com Aceitar não são classificados como exclusivos', () {
+      final leitura = interpretarTela(
+        'com.ubercab.driver',
+        const [
+          'Aceitar',
+          'R\$ 20,00',
+          '10 min',
+          '5 km',
+          'UberX',
+          'Aceitar',
+          'R\$ 35,00',
+          '12 min',
+          '7 km',
+          'UberX',
+        ],
+      );
+
+      expect(leitura, isNotNull);
+      final l = leitura!;
+      expect(l.exclusivaProvada, isFalse);
+      expect(l.tipoOferta, isNot('exclusiva'));
+    });
+
+    test('marcador genérico de solicitação não vira exclusiva por fallback', () {
+      final leitura = interpretarTela(
+        'com.ubercab.driver',
+        const [
+          'Nova solicitação',
+          'R\$ 20,00',
+          '10 min',
+          '5 km',
+          'UberX',
+        ],
+      );
+
+      expect(leitura, isNotNull);
+      final l = leitura!;
+      expect(l.exclusivaProvada, isFalse);
+      expect(l.tipoOferta, 'desconhecida');
     });
   });
 
@@ -1019,6 +1106,9 @@ void main() {
         'na última exibida (v56 legítimo)', () {
       const aceiteMs = 1798372800000;
       final fila = FilaOfertas();
+      // Sequência imediata só dispensa margem com prova
+      // positiva de exclusiva (Aceitar/selo vistos), não com o
+      // rótulo sozinho (integridade v90).
       fila.registrar(
         CardPendente(
           app: 'Uber',
@@ -1027,6 +1117,7 @@ void main() {
           kmIda: 3,
           categoria: 'UberX',
           tipoOferta: 'exclusiva',
+          exclusivaProvada: true,
         ),
       );
       fila.registrar(
@@ -1037,6 +1128,7 @@ void main() {
           kmIda: 5,
           categoria: 'UberX',
           tipoOferta: 'exclusiva',
+          exclusivaProvada: true,
         ),
       );
       final escolhido = fila.escolherCasamento(

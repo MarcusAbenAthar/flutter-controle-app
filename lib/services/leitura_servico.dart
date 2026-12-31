@@ -1101,14 +1101,33 @@ class ServicoLeituraCorrida {
 
   /// Aviso dispensável "Corrida anotada" (mesmo id do aviso nativo
   /// da rua: atualiza em vez de duplicar).
-  Future<void> notificarAnotada(Corrida c) =>
-      _notificarTextoAnotada(textoCorridaAnotada(c));
+  Future<void> notificarAnotada(Corrida c, {bool teste = false}) =>
+      _notificarTextoAnotada(
+        textoCorridaAnotada(c),
+        aprovadas: [c],
+        teste: teste,
+      );
 
-  Future<void> _notificarTextoAnotada(String texto) async {
+  Future<void> _notificarTextoAnotada(
+    String texto, {
+    List<Corrida> aprovadas = const [],
+    bool teste = false,
+  }) async {
     try {
       await _channel.invokeMethod('notificarAnotada', {
         'titulo': 'Corrida anotada',
         'texto': texto,
+        'teste': teste,
+        // Decisão do motor Dart: nativo só posta consumindo
+        // captureId/cycleId/aceiteMs aprovados aqui.
+        'decisoes': [
+          for (final c in aprovadas)
+            {
+              'captureId': c.captureId,
+              'cycleId': c.cycleId,
+              'aceiteMs': c.inicioMs,
+            },
+        ],
       });
     } catch (_) {}
   }
@@ -1126,6 +1145,8 @@ class ServicoLeituraCorrida {
     'br.com.marcusaben.controle/storage',
   );
   static const _kCardsPendentes = 'cards_pendentes_v40';
+  // Decisões persistentes sem PII (hash+ids+decisão).
+  static const _kTombstones = 'tombstones_decisao_v1';
 
   Future<Map<String, CardPendente>> _carregarCardsPendentes() async {
     // Falha de leitura nao significa fila vazia. Se devolvermos {},
@@ -1144,6 +1165,29 @@ class ServicoLeituraCorrida {
         throw FormatException('Card pendente invalido: $k');
       }
       return MapEntry(k, CardPendente.fromJson(v));
+    });
+  }
+
+  Future<List<TombstoneDecisao>> _carregarTombstones() async {
+    final raw = await _storageChannel.invokeMethod<String>('get', {
+      'key': _kTombstones,
+    });
+    if (raw == null || raw.isEmpty) return [];
+    final decoded = jsonDecode(raw);
+    if (decoded is! List<dynamic>) {
+      throw const FormatException('Formato invalido em tombstones_decisao_v1');
+    }
+    final agoraMs = DateTime.now().millisecondsSinceEpoch;
+    return [
+      for (final v in decoded)
+        if (v is Map<String, dynamic>) TombstoneDecisao.fromJson(v),
+    ].where((t) => t.vivoEm(agoraMs)).toList();
+  }
+
+  Future<void> _salvarTombstones(List<TombstoneDecisao> tombstones) async {
+    await _storageChannel.invokeMethod('set', {
+      'key': _kTombstones,
+      'value': jsonEncode([for (final t in tombstones) t.toJson()]),
     });
   }
 
@@ -1291,6 +1335,10 @@ class ServicoLeituraCorrida {
               textos: ((m['textos'] as List<dynamic>?) ?? const [])
                   .map((t) => t.toString())
                   .toList(),
+              // Nativo pode carimbar a captura; sem ele o Dart
+              // gera por evento (reprocesso sem captureId
+              // estável depende do tombstone por identidade).
+              captureId: m['captureId'] as String? ?? '',
             ),
           );
         }
@@ -1299,10 +1347,12 @@ class ServicoLeituraCorrida {
         final existentes = await repo.listarTodasCorridas();
         final antesPorId = {for (final c in existentes) c.id: c};
         final cardsAntes = await _carregarCardsPendentes();
+        final tombstonesAntes = await _carregarTombstones();
         final resultado = processarEventosLeituraDetalhado(
           existentes: existentes,
           eventos: eventos,
           cardsPendentes: cardsAntes,
+          tombstonesIniciais: tombstonesAntes,
         );
         final tocadas = <Corrida>[
           for (final c in resultado.tocadas) await completarUfLocais(c),
@@ -1311,8 +1361,22 @@ class ServicoLeituraCorrida {
         // ordem antiga salvava card e podia perder a corrida).
         for (final c in tocadas) {
           await repo.registrarCorridaAutomatica(c);
+          // Reauditoria item 13: propaga cycleId REAL do ciclo
+          // pra imagem de feedback da mesma captura; Java só
+          // vincula captureId idêntico e cycleId != captureId.
+          if (c.captureId.isNotEmpty &&
+              c.cycleId.isNotEmpty &&
+              c.cycleId != c.captureId) {
+            try {
+              await _channel.invokeMethod('vincularCycleIdImagem', {
+                'captureId': c.captureId,
+                'cycleId': c.cycleId,
+              });
+            } catch (_) {}
+          }
         }
         await _salvarCardsPendentes(resultado.cardsPendentes);
+        await _salvarTombstones(resultado.tombstones);
         // Confirma o lote: remove da fila nativa só os eventos
         // deste lote; evento que chegou durante o processamento
         // fica pra próxima drenagem.
@@ -1380,6 +1444,7 @@ class ServicoLeituraCorrida {
               antes: antesPorId[c.id],
               depois: c,
               exigirFrescor: false,
+              exigirIdentidadeAceite: false,
             ),
           ),
         );
@@ -1402,7 +1467,10 @@ class ServicoLeituraCorrida {
         anotadasUnicas[c.id] = c;
       }
       if (estado.monitoramentoLigado && loteAviso.isNotEmpty) {
-        await _notificarTextoAnotada(textoResumoAvisos(loteAviso));
+        await _notificarTextoAnotada(
+          textoResumoAvisos(loteAviso),
+          aprovadas: loteAviso,
+        );
       }
       await _atualizarResumo(repo);
       return ResultadoLeitura(

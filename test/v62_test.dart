@@ -77,11 +77,11 @@ void main() {
       '99Pop',
     ];
 
-    test('valor + por km + tempo/km colado é oferta exclusiva', () {
+    test('valor + por km + tempo/km sem prova é desconhecida', () {
       final l = interpretarTela(app99, card99);
       expect(l, isNotNull);
       expect(l!.fase, FaseCorrida.oferta);
-      expect(l.tipoOferta, 'exclusiva');
+      expect(l.tipoOferta, 'desconhecida');
       // Valor sem espaço; R\$2,20 por km não é o valor.
       expect(l.valor, 54.89);
       expect(l.kmIda, closeTo(2.5, 0.001));

@@ -158,7 +158,8 @@ void main() {
           Scaffold(
             appBar: AppBar(
                 titleSpacing: 20, title: const CabecalhoMarca()),
-            body: TelaRelatorios(repo: repo),
+            body: TelaRelatorios(
+                repo: repo, agoraFixo: DateTime(2026, 12, 30, 12)),
           ));
     });
   }

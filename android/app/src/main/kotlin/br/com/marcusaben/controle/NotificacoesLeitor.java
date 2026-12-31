@@ -115,6 +115,76 @@ public class NotificacoesLeitor {
     static final String KEY_RESUMO = "leitura_resumo_v1";
     static final String EXTRA_ABRIR_LEITOR = "abrir_leitor";
 
+    // ---- Projecao aprovada (v90) ---------------------------
+    // Notificacao so exibe projecao aprovada: app, categoria
+    // conhecida, valor/km/R$/km, bairro/cidade/UF, duracao e
+    // estados fechados. Texto livre (nome, endereco completo,
+    // nota) nunca atravessa — nem vindo do Dart pelo canal,
+    // nem de snapshot velho. Fora da allowlist, cai pro
+    // generico sem dado.
+    private static final java.util.regex.Pattern SEGMENTO_OK =
+            java.util.regex.Pattern.compile(
+                    "(?i)^(uber|99|corrida|comfort|uberx|99pop"
+                    + "|99plus|black|entrega"
+                    + "|(uber|99|corrida)( (comfort|uberx|99pop"
+                    + "|99plus|black|entrega))?"
+                    + "|(uber|99|corrida) (hoje|ontem"
+                    + "|[0-9]{2}/[0-9]{2})"
+                    + "|r\\$ [0-9]{1,3}(\\.[0-9]{3})*,[0-9]{2}"
+                    + "(/km| conferir|\\*)?"
+                    + "|valor a conferir"
+                    + "|[0-9]+,[0-9] km|trecho [0-9]+,[0-9] km"
+                    + "|[0-9]+h[0-9]{2}|[0-9]+min"
+                    + "|em andamento|reajuste a confirmar"
+                    + "|valor lido da tela — conferir"
+                    + "|valor do card não capturado — conferir"
+                    + "|agendada — ganho só no embarque"
+                    + "|[0-9]+ corridas anotadas"
+                    + "|[0-9]+ sem valor do card — conferir"
+                    + "|→ [\\p{L}0-9 .'-]{2,40}"
+                    + "(, [\\p{L} .'-]{2,40}(/[A-Z]{2})?)?)$");
+
+    static String projecaoAprovada(String texto) {
+        if (texto == null || texto.trim().isEmpty()) {
+            return "Nova corrida registrada.";
+        }
+        String[] segmentos = texto.split(" • ");
+        if (segmentos.length > 8) {
+            return "Nova corrida registrada.";
+        }
+        for (String segmento : segmentos) {
+            if (!SEGMENTO_OK.matcher(segmento.trim()).matches()) {
+                return "Nova corrida registrada.";
+            }
+        }
+        return texto.trim();
+    }
+
+    private static final java.util.regex.Pattern RESUMO_OK =
+            java.util.regex.Pattern.compile(
+                    "^(Esperando a próxima corrida\\."
+                    + "|Lendo Uber e 99 em segundo plano\\."
+                    + "|Hoje: [0-9]+ corridas • R\\$ "
+                    + "[0-9]{1,3}(\\.[0-9]{3})*,[0-9]{2}"
+                    + "( • [0-9]+ aguardando)?"
+                    + "|Última: .{0,40})$");
+
+    static String resumoAprovado(String resumo) {
+        if (resumo == null || resumo.trim().isEmpty()) {
+            return "Esperando a próxima corrida.";
+        }
+        String t = resumo.trim();
+        // "Ultima: <projecao>" so com projecao aprovada dentro.
+        if (t.startsWith("Última: ")) {
+            String dentro = t.substring("Última: ".length());
+            String projecao = projecaoAprovada(dentro);
+            return projecao.equals(dentro)
+                    ? t : "Esperando a próxima corrida.";
+        }
+        return RESUMO_OK.matcher(t).matches()
+                ? t : "Esperando a próxima corrida.";
+    }
+
     private static void criarCanais(Context ctx) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         NotificationManager nm = (NotificationManager)
@@ -182,15 +252,15 @@ public class NotificacoesLeitor {
         SharedPreferences prefs = ctx.getSharedPreferences(
                 CorridaAccessibilityService.PREFS, Context.MODE_PRIVATE);
         String resumo = prefs.getString(KEY_RESUMO, "");
-        return resumo == null || resumo.isEmpty()
-                ? "Esperando a próxima corrida."
-                : resumo;
+        // Resumo velho fora da projecao aprovada nao exibe.
+        return resumoAprovado(resumo);
     }
 
     static void salvarResumo(Context ctx, String resumo) {
         ctx.getSharedPreferences(CorridaAccessibilityService.PREFS,
                         Context.MODE_PRIVATE)
-                .edit().putString(KEY_RESUMO, resumo).apply();
+                .edit().putString(KEY_RESUMO,
+                        resumoAprovado(resumo)).apply();
     }
 
     /** Posta/atualiza a persistente do monitoramento LIGADO.
@@ -549,15 +619,20 @@ public class NotificacoesLeitor {
                     ctx.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null) return false;
             boolean appEscuro = temaEscuroVigente(ctx);
+            // Titulo fechado + texto so de projecao aprovada.
+            String tituloOk = "Corrida anotada";
+            String textoOk = projecaoAprovada(texto);
             Notification n = builderComIcone(ctx, CANAL_ANOTADA)
-                    .setContentTitle(titulo)
-                    .setContentText(texto)
+                    .setContentTitle(tituloOk)
+                    .setContentText(textoOk)
                     .setColor(coresOpostas(ctx, appEscuro)[3])
                     .setColorized(true)
                     .setCustomContentView(
-                            corpoOposto(ctx, titulo, texto, appEscuro))
+                            corpoOposto(ctx, tituloOk, textoOk,
+                                    appEscuro))
                     .setCustomBigContentView(
-                            corpoOposto(ctx, titulo, texto, appEscuro))
+                            corpoOposto(ctx, tituloOk, textoOk,
+                                    appEscuro))
                     .setStyle(
                             new Notification.DecoratedCustomViewStyle())
                     .setContentIntent(toque(ctx, ID_ANOTADA))

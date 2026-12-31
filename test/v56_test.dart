@@ -16,7 +16,7 @@ void main() {
   DateTime h(int mm, [int ss = 0]) => DateTime(2026, 12, 25, 21, mm, ss);
 
   group('card só-Aceitar vira oferta (v56)', () {
-    test('Uber azul com valor na árvore: oferta exclusiva com valor', () {
+    test('Uber azul com valor na árvore: oferta desconhecida com valor', () {
       final l = interpretarTela(uber, [
         'UberX',
         'R\$ 18,50',
@@ -27,7 +27,7 @@ void main() {
       ]);
       expect(l, isNotNull);
       expect(l!.fase, FaseCorrida.oferta);
-      expect(l.tipoOferta, 'exclusiva');
+      expect(l.tipoOferta, 'desconhecida');
       expect(l.valor, 18.50);
     });
 
@@ -41,7 +41,7 @@ void main() {
       ]);
       expect(l, isNotNull);
       expect(l!.fase, FaseCorrida.oferta);
-      expect(l.tipoOferta, 'exclusiva');
+      expect(l.tipoOferta, 'desconhecida');
       expect(l.valor, 0);
     });
 
@@ -86,12 +86,14 @@ void main() {
             'UberX',
             'R\$ 12,00',
             '8 min (4,0 km)',
+            'Exclusivo',
             'Aceitar',
           ]),
           ev(uber, h(0, 4), [
             'UberX',
             'R\$ 21,00',
             '14 min (7,5 km)',
+            'Exclusivo',
             'Aceitar',
           ]),
           ev(uber, h(0, 9), ['Aguardando usuário', '2 min', '0,8 km']),
@@ -127,7 +129,13 @@ void main() {
         ],
       );
       expect(r.tocadas, isEmpty);
-      expect(r.cardsPendentes.values.where((c) => c.app == 'Uber').firstOrNull?.tipoOferta, 'radar');
+      expect(
+        r.cardsPendentes.values
+            .where((c) => c.app == 'Uber')
+            .firstOrNull
+            ?.tipoOferta,
+        'radar',
+      );
       expect(r.avisos.join('\n'), contains('card radar capturado'));
     });
 

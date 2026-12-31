@@ -16,7 +16,16 @@ class TelaRelatorios extends StatefulWidget {
   /// v56 desempenho: recarrega quando dados mudam de verdade,
   /// em vez de reler o histórico a cada rebuild.
   final ValueNotifier<int>? versaoDados;
-  const TelaRelatorios({super.key, required this.repo, this.versaoDados});
+
+  /// Relógio injetável só p/ preview/golden determinístico;
+  /// produção usa o relógio real.
+  final DateTime? agoraFixo;
+  const TelaRelatorios({
+    super.key,
+    required this.repo,
+    this.versaoDados,
+    this.agoraFixo,
+  });
 
   @override
   State<TelaRelatorios> createState() => _TelaRelatoriosState();
@@ -211,7 +220,7 @@ class _TelaRelatoriosState extends State<TelaRelatorios> {
         final totalAlim = dados.fold(0.0, (a, e) => a + e.alim);
         final totalOutros = dados.fold(0.0, (a, e) => a + e.outros);
         final podeCompartilhar = kpis.diasCompletos > 0;
-        final agora = DateTime.now();
+        final agora = widget.agoraFixo ?? DateTime.now();
         final estadoJanela = periodo == PeriodoRelatorio.diario && janela.atual
             ? '${janela.estado} • até '
                   '${agora.hour.toString().padLeft(2, '0')}:'

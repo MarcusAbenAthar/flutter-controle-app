@@ -464,8 +464,19 @@ LeituraTela? interpretarTela(
   final temTaxaCancelamento = linhas.any(
     (l) => l.contains('taxa de cancelamento') && l.contains('r\$'),
   );
+  // Uma linha histórica de corrida cancelada não é um evento
+  // de cancelamento da corrida atualmente aberta.
+  final telaHistorico = linhas.any(
+    (l) =>
+        l == 'historico' ||
+        l.startsWith('historico de ') ||
+        l.contains('viagens anteriores') ||
+        l.contains('corridas anteriores'),
+  );
   final cancelamento =
-      !agendadaCancelada && (fraseCancelada || (noShow && temTaxaCancelamento));
+      !agendadaCancelada &&
+      !telaHistorico &&
+      (fraseCancelada || (noShow && temTaxaCancelamento));
   // Delimitação por card: botão Aceitar/Selecionar/Escolher
   // fecha o segmento do card. Tela com dois segmentos com
   // valor é dois cards: categoria/km/tempo/bairros/nota só

@@ -586,6 +586,20 @@ LeituraTela? interpretarTela(
             'card uber sem texto exposto',
             'valor lido da tela',
           ]));
+  // Só libera a exceção temporal quando há prova positiva de ação
+  // Aceitar. O fallback tipoOferta='exclusiva' significa apenas que
+  // radar/lista/agendada não foram reconhecidos; não prova exclusividade.
+  final evidenciaExclusiva =
+      temAceitar &&
+      !temSelecionar &&
+      !sinalAgendada &&
+      !_contem(linhas, [
+        'radar de viagens',
+        'opcoes de corridas',
+        'toque para selecionar',
+        'lista de corridas sem texto',
+        'card uber sem texto exposto',
+      ]);
   final tipoOferta = !ehCard
       ? ''
       : sinalAgendada
@@ -1409,6 +1423,7 @@ LeituraTela? interpretarTela(
     cardSemTexto: cardSemTexto,
     lidoDaTela: lidoDaTela,
     tipoOferta: tipoOferta,
+    evidenciaExclusiva: evidenciaExclusiva,
     agendada: sinalAgendada,
     agendadaAceita: agendadaAceita,
     agendadaCancelada: agendadaCancelada,

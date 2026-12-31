@@ -83,7 +83,14 @@ jobs:
       # Compila os dois flavors sem depender de keystore de distribuição.
       - name: Native unit tests
         working-directory: android
-        run: ./gradlew :app:testDiretaDebugUnitTest
+        run: |
+          set -o pipefail
+          ./gradlew :app:testDiretaDebugUnitTest 2>&1 | tee /tmp/native-test.log || {
+            grep -iE 'error:|FAILED|What went wrong|Could not|exception' /tmp/native-test.log | head -20 | while IFS= read -r linha; do
+              echo "::error::NATIVO FALHOU: $linha"
+            done
+            exit 1
+          }
 
       - name: Build direta debug
         run: flutter build apk --debug --flavor direta

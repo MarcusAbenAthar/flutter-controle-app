@@ -29,8 +29,11 @@ import java.util.Set;
  * ou texto livre da tela — so sigla, motivo fechado, numeros
  * e hash curto da assinatura (a assinatura em si nunca e
  * gravada). v = versao da CAPTURA (marca d'agua da v70).
- * Espelho de lib/services/taxonomia_falha.dart — mesma lista
- * fechada dos dois lados.
+ * Espelho de lib/services/taxonomia_falha.dart - mesma lista
+ * fechada dos dois lados (motor novo 31/12: motivos novos
+ * ocr-conferir-sem-discriminador, fase-oferta-sem-sinal-card,
+ * tela-virou-aceite-antes-foto e recaptura-agendada precisam
+ * entrar no espelho Dart na frente dele).
  */
 final class TaxonomiaFalha {
     private TaxonomiaFalha() {}
@@ -47,6 +50,7 @@ final class TaxonomiaFalha {
                 "taxa-deslocamento",
                 "total-do-dia",
                 "ocr-sem-discriminador",
+                "ocr-conferir-sem-discriminador",
                 "reparo-valor-abaixo-de-2",
                 "reparo-historico-contaminado",
                 "card-estrutural-expirado-sem-aceite",
@@ -65,6 +69,9 @@ final class TaxonomiaFalha {
                 "ocr-sem-valor-reconhecido",
                 "mesma-aparicao",
                 "captura-alternativa-sem-discriminador",
+                "fase-oferta-sem-sinal-card",
+                "tela-virou-aceite-antes-foto",
+                "recaptura-agendada",
                 "imagem-feedback-sem-protecao",
                 "outro-ent")));
         MOTIVOS.put("CAS", new HashSet<>(Arrays.asList(

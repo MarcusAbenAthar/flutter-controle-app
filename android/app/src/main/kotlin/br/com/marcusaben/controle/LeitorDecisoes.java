@@ -177,4 +177,52 @@ final class LeitorDecisoes {
         }
         return min && km && (reaisKm || marcador || selo);
     }
+
+    /** Motor novo 31/12 (print diagnostico: OCR disparado 6,
+     *  com valor 5, destino ocr-sem-discriminador-descartado):
+     *  OCR com valor plausivel + km/tempo NAO e descartado por
+     *  falta de discriminador - vira candidato "conferir" com
+     *  motivo nomeado, fora do bruto ate o aceite/casamento
+     *  provar. Valor implausivel ou sem km/tempo continua
+     *  descarte, sempre com motivo nomeado e contado. */
+    static boolean ocrCandidatoConferir(double valor,
+            boolean temKm, boolean temTempo) {
+        return valor >= 3 && valor <= 600 && (temKm || temTempo);
+    }
+
+    /** Sufixo de taxa depois do numero ("R$1,83/km",
+     *  "R$ 0,69 / min", "R$2,20 por km"): esse numero e taxa,
+     *  nunca valor da corrida (A7). Entrada normalizada
+     *  (minuscula, sem acento); espacos ignorados porque o
+     *  OCR separa "/ km" e "por  km" com frequencia. */
+    static boolean ehSufixoTaxa(String depoisNorm) {
+        if (depoisNorm == null) return false;
+        String d = depoisNorm.replaceAll("\\s+", "");
+        return d.startsWith("/km") || d.startsWith("porkm")
+                || d.startsWith("/min") || d.startsWith("pormin")
+                || d.startsWith("/hora")
+                || d.startsWith("porhora");
+    }
+
+    /** Linha cujo R$ nao pode ser valor do card nem ancora de
+     *  fronteira (A7): taxa de espera, R$/km, total/ganhos do
+     *  dia, campanha/banner. Entrada normalizada. A linha do
+     *  valor principal nao carrega esses rotulos no card real
+     *  (principal, R$/km e espera sao linhas/campos nomeados
+     *  separados). */
+    static boolean linhaValorExcluida(String norm) {
+        if (norm == null) return true;
+        return norm.contains("taxa")
+                || norm.contains("espera")
+                || norm.contains("garantid")
+                || norm.contains("campanha")
+                || norm.contains("promocao")
+                || norm.contains("total do dia")
+                || norm.contains("ganhos do dia")
+                || norm.contains("ganhos de hoje")
+                || norm.contains("total de hoje")
+                || norm.contains("ultima viagem")
+                || norm.contains("ultima corrida")
+                || norm.contains("voce ganhou");
+    }
 }

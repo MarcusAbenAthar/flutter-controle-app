@@ -104,6 +104,9 @@ class LeituraTela {
   // (Uber, Selecionar: selecionar NÃO é aceitar), 'lista'
   // (99, Escolher/opções) ou '' fora de oferta.
   final String tipoOferta;
+  // Evidência positiva de CTA Aceitar numa oferta exclusiva.
+  // Tipo inferido por ausência de marcadores (fallback) não basta.
+  final bool evidenciaExclusiva;
   // v61 agendada (referência 26/12): candidato separado;
   // aceitar grava agendamento, ganho só no embarque real.
   final bool agendada;
@@ -161,6 +164,7 @@ class LeituraTela {
     this.cardSemTexto = false,
     this.lidoDaTela = false,
     this.tipoOferta = '',
+    this.evidenciaExclusiva = false,
     this.agendada = false,
     this.agendadaAceita = false,
     this.agendadaCancelada = false,

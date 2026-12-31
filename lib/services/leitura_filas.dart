@@ -2853,12 +2853,7 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
     // Rascunho ativo do mesmo app nas últimas 4 horas.
     final alvosCandidatos = <Corrida>[];
     for (final c in trabalho.reversed) {
-      if (!c.automatica ||
-          c.origem != leitura.app ||
-          !(c.rascunho ||
-              ((c.valorPendente || c.emAndamento) && c.fimMs <= 0))) {
-        continue;
-      }
+      if (!c.automatica || c.origem != leitura.app || !c.rascunho) continue;
       final quando = quandoCorrida(c);
       if (quando != null &&
           !evento.quando.isBefore(quando) &&
@@ -3186,6 +3181,42 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
                 leitura.bairroDestino == alvoParaRegra20Min.bairroDestino &&
                 leitura.valor > 0 &&
                 (leitura.valor - alvoParaRegra20Min.valor).abs() <= 0.01));
+    // Se o alvo já saiu do estado rascunho, só a mesma
+    // captureId pode provar que este aceite é releitura do ciclo.
+    // A busca é restrita a eventos com identidade; fluxo sem
+    // captureId não faz varredura adicional da lista.
+    if (!promovendoAgendada &&
+        alvo == null &&
+        leitura.fase == FaseCorrida.aceita &&
+        leitura.aceiteForte &&
+        leitura.captureId.isNotEmpty) {
+      final appAceite = leitura.app;
+      final captureAceite = leitura.captureId;
+      var mesmoAceiteEmAberta = false;
+      for (final c in trabalho) {
+        if (c.automatica &&
+            c.origem == appAceite &&
+            c.captureId == captureAceite &&
+            c.fimMs <= 0 &&
+            !c.cancelada &&
+            !c.agendada &&
+            !c.agendadaVencida) {
+          mesmoAceiteEmAberta = true;
+          break;
+        }
+      }
+      if (mesmoAceiteEmAberta) {
+        emitirFalha(
+          SiglaFalha.cas,
+          appAceite,
+          leitura.lidoDaTela,
+          'aceite-repetido-ciclo-em-andamento',
+          evento.quando,
+          evento.textos.join('|'),
+        );
+        continue;
+      }
+    }
     if (!promovendoAgendada &&
         alvo != null &&
         leitura.fase == FaseCorrida.aceita &&

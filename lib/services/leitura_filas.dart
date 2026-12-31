@@ -2897,6 +2897,52 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
       }
       alvo = decidirCasamentoPontuado(pontuadosAlvo).escolhido;
     }
+    // Corrida em andamento deixa de ser rascunho e, portanto,
+    // não aparece na busca de alvo. Um toast de aceite repetido
+    // sem identidade conflitante não pode abrir outra corrida nem
+    // cancelar a que já está em andamento.
+    if (alvo == null &&
+        leitura.fase == FaseCorrida.aceita &&
+        leitura.aceiteForte) {
+      final appAtivo = leitura.app;
+      final eventoMs = evento.quando.millisecondsSinceEpoch;
+      var aceiteRepetidoDaAtiva = false;
+      for (final c in trabalho) {
+        if (!c.automatica ||
+            c.origem != appAtivo ||
+            !c.emAndamento ||
+            c.inicioMs <= 0 ||
+            eventoMs < c.inicioMs ||
+            eventoMs - c.inicioMs >
+                const Duration(hours: 4).inMilliseconds) {
+          continue;
+        }
+        final conflitoValor = leitura.valor > 0 &&
+            c.valor > 0 &&
+            (leitura.valor - c.valor).abs() > 0.01;
+        final conflitoKm = leitura.kmDestino > 0 &&
+            c.kmDestino > 0 &&
+            (leitura.kmDestino - c.kmDestino).abs() > 0.1;
+        final conflitoDestino = leitura.bairroDestino.isNotEmpty &&
+            c.bairroDestino.isNotEmpty &&
+            leitura.bairroDestino != c.bairroDestino;
+        if (!conflitoValor && !conflitoKm && !conflitoDestino) {
+          aceiteRepetidoDaAtiva = true;
+          break;
+        }
+      }
+      if (aceiteRepetidoDaAtiva) {
+        emitirFalha(
+          SiglaFalha.cas,
+          appAtivo,
+          leitura.lidoDaTela,
+          'aceite-repetido-ciclo-em-andamento',
+          evento.quando,
+          evento.textos.join('|'),
+        );
+        continue;
+      }
+    }
     // Callbacks de fase podem chegar depois de um sinal mais novo.
     // Não deixar um evento antigo regredir a corrida já atualizada.
     // Oferta/OCR retroativo já foi processado acima e não passa por aqui.

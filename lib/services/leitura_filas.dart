@@ -1136,6 +1136,53 @@ class FilaOfertas {
       ultimoMotivoCasamento = 'sem-candidato';
       return null;
     }
+    // F2 (investigação 31/12): radar/lista anterior envenenava
+    // a exclusiva posterior — aceitar em >10 s (o normal)
+    // virava aceite-ambiguo R$ 0 porque o retrato de vitrine
+    // rivalizava em margem com a oferta única provada.
+    // Exclusiva provada na tela é evidência de que a vitrine
+    // anterior morreu: radar/lista do mesmo app anteriores a
+    // ela expiram aqui (tombstone expirado, releitura não
+    // ressuscita) e saem da pontuação. Radar/lista POSTERIOR
+    // à exclusiva não é tocado — pode ser a oferta atual.
+    final exclusivasProvadas = pontuados
+        .where(
+          (p) =>
+              p.$1.exclusivaProvada &&
+              p.$1.tipoOferta == 'exclusiva' &&
+              p.$1.valor > 0 &&
+              !p.$1.extracaoAmbigua,
+        )
+        .toList();
+    if (exclusivasProvadas.isNotEmpty) {
+      final exclusivaMaisRecente = exclusivasProvadas
+          .map((p) => p.$1.quandoMs)
+          .reduce((a, b) => a > b ? a : b);
+      final vitrinesMortas = pontuados
+          .where(
+            (p) =>
+                (p.$1.tipoOferta == 'radar' || p.$1.tipoOferta == 'lista') &&
+                p.$1.quandoMs < exclusivaMaisRecente,
+          )
+          .map((p) => p.$1)
+          .toList();
+      if (vitrinesMortas.isNotEmpty) {
+        pontuados.removeWhere((p) => vitrinesMortas.contains(p.$1));
+        _retratos.removeWhere((k, c) => vitrinesMortas.contains(c));
+        _reconstruirIndices();
+        for (final morta in vitrinesMortas) {
+          if (morta.semDadosDeIdentidade) continue;
+          registrarTombstone(
+            TombstoneDecisao.deRetrato(
+              morta,
+              decisao: 'expirado',
+              agoraMs: quandoMs,
+              validade: const Duration(minutes: 15),
+            ),
+          );
+        }
+      }
+    }
     // Vínculo captura-ciclo: leitura cuja captura é a mesma
     // do retrato (OCR vinculado à captura original) casa com
     // ELE, não com o mais pontuado por proximidade. Placeholder
@@ -2088,25 +2135,43 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
                   leitura.bairrosParadas.join('|')) {
             conflitoOcr = true;
           }
+          // F6 (investigação 31/12): OCR tardio do mesmo
+          // captureId que completa o valor de uma corrida JÁ
+          // encerrada sem valor (pendente-valor), com valor
+          // plausível e sem conflito, promove pra
+          // fechada/CONFIRMADA — identidade da captura +
+          // encerramento visto + plausibilidade é a prova;
+          // preso em conferir exigia toque manual por valor
+          // já provado. Implausível/ambíguo/conflitante fecha
+          // marcado conferir, fora do bruto, editável. Sem
+          // duplicar nem sobrescrever valor já presente
+          // (divergente mantém o atual e marca conferir).
+          final promoveConfirmada =
+              atual.valorPendente &&
+              atual.valor <= 0 &&
+              valorCompletado > 0 &&
+              !conflitoOcr &&
+              !leitura.valorImplausivel;
           final atualizada = atual.copiarCom(
-            // Feedback 13: OCR tardio do mesmo captureId que
-            // completa o valor de um pendente-valor fecha o
-            // registro (conflito segue marcado conferir, fora
-            // do bruto pela flag) — sem duplicar nem
-            // sobrescrever valor divergente já presente.
             status: atual.valorPendente && valorCompletado > 0
                 ? 'fechada'
                 : atual.status,
             valor: valorCompletado,
             valorDoCard: atual.valorDoCard || leitura.valor > 0,
-            valorLidoDaTela: atual.valor <= 0 &&
-                    leitura.valor > 0 &&
-                    leitura.lidoDaTela
+            valorLidoDaTela: promoveConfirmada
+                ? false
+                : atual.valor <= 0 && leitura.valor > 0 && leitura.lidoDaTela
                 ? true
                 : atual.valorLidoDaTela,
-            valorAmbiguo: atual.valorAmbiguo || conflitoOcr,
-            reajusteAConfirmar: atual.reajusteAConfirmar || conflitoOcr,
-            reajusteMotivo: conflitoOcr
+            valorAmbiguo: promoveConfirmada
+                ? false
+                : atual.valorAmbiguo || conflitoOcr,
+            reajusteAConfirmar: promoveConfirmada
+                ? false
+                : atual.reajusteAConfirmar || conflitoOcr,
+            reajusteMotivo: promoveConfirmada
+                ? ''
+                : conflitoOcr
                 ? 'extracao-ambigua'
                 : atual.reajusteMotivo,
             kmIda: kmIdaCompletado,
@@ -2636,6 +2701,61 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
         );
       }
       existente = decidirCasamentoPontuado(pontuadosExistente).escolhido;
+      // F3 (investigação 31/12): "Reserva cancelada" PURO (sem
+      // horário/valor/destino na tela) não pontua identidade e
+      // criava cancelada vazia ao lado da agendada original
+      // viva — promoção futura confirmava ganho de reserva
+      // cancelada. Puro casa na ÚNICA agendada existente do
+      // app; com zero ou duas+, não casa em nenhuma (não sabe
+      // qual morreu) e nada nasce. Taxa inequívoca sem
+      // existente continua nascendo marcada (v61): é ganho
+      // real provado, não chute de identidade.
+      final canceladaPura =
+          leitura.agendadaCancelada &&
+          leitura.valor <= 0 &&
+          leitura.horarioAgendadoMs <= 0 &&
+          leitura.bairroDestino.isEmpty &&
+          leitura.bairroEmbarque.isEmpty;
+      if (canceladaPura && existente == null) {
+        final agendadasDoApp = trabalho
+            .where(
+              (c) =>
+                  c.automatica &&
+                  c.origem == leitura.app &&
+                  c.agendada &&
+                  (leitura.categoria.isEmpty ||
+                      c.categoria.isEmpty ||
+                      leitura.categoria.toLowerCase() ==
+                          c.categoria.toLowerCase()),
+            )
+            .toList();
+        if (agendadasDoApp.length == 1) {
+          existente = agendadasDoApp.single;
+          // Retrato agendado único do app morre junto: aceite
+          // posterior não casa card de reserva cancelada.
+          final retratosAgendados = cards.entries
+              .where((e) => e.value.agendada && e.value.app == leitura.app)
+              .toList();
+          if (retratosAgendados.length == 1) {
+            cards.remove(retratosAgendados.single.key);
+          }
+        } else {
+          emitirFalha(
+            SiglaFalha.cas,
+            leitura.app,
+            leitura.lidoDaTela,
+            'agendada-cancelada-sem-identidade',
+            evento.quando,
+            evento.textos.join('|'),
+          );
+          avisos.add(
+            'reserva cancelada sem identidade (${leitura.app}): '
+            '${agendadasDoApp.length} agendada(s) do app — '
+            'nenhum registro criado nem cancelado no chute',
+          );
+          continue;
+        }
+      }
       if (leitura.agendadaCancelada) {
         final taxa = leitura.valor;
         final appAgendadaCancelada = leitura.app;
@@ -3251,6 +3371,24 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
     // nova; a anterior fecha como valor pendente editável,
     // com fim no último sinal visto.
     final alvoParaRegra20Min = alvo;
+    // F1 (investigação 31/12): toast PURO "Corrida aceita"
+    // repetido (sem valor/km/destino/categoria/embarque) é
+    // indistinguível do toast da MESMA corrida — nunca
+    // cancela corrida boa nem cria rascunho. Cancelar exige
+    // evidência positiva de corrida nova: card pendente
+    // confirmado abaixo (fecha a anterior e nasce a nova) ou
+    // aceite com campos conflitantes com o alvo. Toast puro
+    // com alvo aberto só atualiza o relógio dele (idempotente).
+    final toastPuro =
+        leitura.aceiteForte &&
+        leitura.fase == FaseCorrida.aceita &&
+        !leitura.embarque &&
+        leitura.valor <= 0 &&
+        leitura.kmIda <= 0 &&
+        leitura.kmDestino <= 0 &&
+        leitura.categoria.isEmpty &&
+        leitura.bairroDestino.isEmpty &&
+        leitura.bairroEmbarque.isEmpty;
     final aceiteMesmoAlvo = alvoParaRegra20Min != null &&
         ((leitura.captureId.isNotEmpty &&
                 leitura.captureId == alvoParaRegra20Min.captureId) ||
@@ -3309,6 +3447,7 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
         // Só separar quando o aceite também traz identidade
         // positiva conflitante com a corrida que já está aberta.
         !aceiteMesmoAlvo &&
+        !toastPuro &&
         alvo.atualizadaMs > 0 &&
         evento.quando.millisecondsSinceEpoch - alvo.atualizadaMs >
             const Duration(minutes: 20).inMilliseconds) {
@@ -3336,6 +3475,7 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
     if (!promovendoAgendada &&
         alvo != null &&
         leitura.aceiteForte &&
+        !toastPuro &&
         alvo.inicioMs > 0 &&
         !aceiteMesmoAlvo &&
         evento.quando.millisecondsSinceEpoch - alvo.inicioMs >=
@@ -3380,6 +3520,7 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
     if (!promovendoAgendada &&
         alvo != null &&
         leitura.aceiteForte &&
+        !toastPuro &&
         !aceiteMesmoAlvo &&
         alvo.inicioMs > 0 &&
         evento.quando.millisecondsSinceEpoch - alvo.inicioMs >
@@ -4289,14 +4430,21 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
               aceiteForte: true,
             ) ==
             DecisaoAceiteNovo.canceladaAntesEmbarque;
-    // Bruto confirmado é imutável pelo leitor depois que o
-    // valor final já foi visto/aplicado: tela revisitada ou
-    // reprocessada não muda valor/status — divergência fica
-    // só na trilha valorFinalVisto, fora do dinheiro. Antes
-    // do primeiro final, final provado ainda corrige o card
-    // (Harley 23,00 → 33,03 com excesso de km provado).
-    if (base.confirmado && base.valor > 0 && base.valorFinalVisto > 0) {
+    // Bruto confirmado é imutável pelo leitor: tela revisitada
+    // ou reprocessada não muda valor/status nem devolve a
+    // corrida pra confirmação (feedback 14: última corrida
+    // voltando pra confirmação repetidas vezes). Vale também
+    // pra confirmada pelo fechamento compatível sem tela
+    // final vista (valorFinalVisto == 0): total do dia ou
+    // final maior revisitado não tira corrida certa do bruto
+    // (F9). Antes de confirmar, final provado ainda corrige
+    // o card (Harley 23,00 → 33,03 com excesso de km provado,
+    // base ainda rascunho). Correção de confirmada é manual,
+    // na aba Corridas — nunca releitura automática.
+    final confirmadoImutavel = base.confirmado && base.valor > 0;
+    if (confirmadoImutavel) {
       valorAplicado = base.valor;
+      finalAplicado = false;
       reajuste = false;
       reajusteMotivo = '';
     }
@@ -4310,11 +4458,12 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
           (cardConfirmado != null && cardConfirmado.valor > 0),
       // v44: marcado "lido da tela" pra conferir; valor final
       // visto na tela pós-corrida confirma e desmarca.
-      valorLidoDaTela:
-          (finalAplicado ||
-              (leitura.fase == FaseCorrida.encerrada &&
-                  !reajuste &&
-                  (valorAplicado > 0 || base.valor > 0)))
+      valorLidoDaTela: confirmadoImutavel
+          ? false
+          : (finalAplicado ||
+                (leitura.fase == FaseCorrida.encerrada &&
+                    !reajuste &&
+                    (valorAplicado > 0 || base.valor > 0)))
           ? false
           : (base.valorLidoDaTela ||
                 (cardConfirmado != null &&
@@ -4325,7 +4474,9 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
           ? base.tempoIdaMin
           : leitura.tempoIdaMin,
       reajusteAConfirmar: canceladaPorEspera ? false : reajuste,
-      valorAmbiguo: finalAplicado && !leitura.extracaoAmbigua
+      valorAmbiguo: confirmadoImutavel
+          ? false
+          : finalAplicado && !leitura.extracaoAmbigua
           ? false
           : (base.valorAmbiguo ||
                 (cardConfirmado?.ambiguo ?? false) ||
@@ -4333,7 +4484,9 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
                 leitura.extracaoAmbigua ||
                 cardConfirmado?.tipoOferta == 'radar'),
       valor: valorAplicado > 0 ? valorAplicado : base.valor,
-      status: canceladaPorEspera
+      status: confirmadoImutavel
+          ? 'fechada'
+          : canceladaPorEspera
           ? 'cancelada'
           : leitura.fase == FaseCorrida.encerrada
           ? ((valorAplicado > 0 || base.valor > 0)
@@ -4353,10 +4506,14 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
       // Em andamento a tela mostra km restante: nunca encolhe o total.
       // v64: encerrada com km plausivel corrige base
       // contaminada pra baixo; andamento nunca encolhe.
-      kmDestino: leitura.fase == FaseCorrida.encerrada && leitura.kmDestino > 0
+      kmDestino: confirmadoImutavel
+          ? base.kmDestino
+          : leitura.fase == FaseCorrida.encerrada && leitura.kmDestino > 0
           ? leitura.kmDestino
           : maior(base.kmDestino, leitura.kmDestino),
-      tempoMin: leitura.fase == FaseCorrida.encerrada && leitura.tempoMin > 0
+      tempoMin: confirmadoImutavel
+          ? base.tempoMin
+          : leitura.fase == FaseCorrida.encerrada && leitura.tempoMin > 0
           ? leitura.tempoMin
           : (base.tempoMin > leitura.tempoMin
                 ? base.tempoMin

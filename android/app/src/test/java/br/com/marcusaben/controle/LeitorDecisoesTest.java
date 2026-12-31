@@ -300,4 +300,75 @@ public class LeitorDecisoesTest {
         assertFalse(CorridaAccessibilityService
                 .restoTecnicoDepurador("98765-4321"));
     }
+
+    // Motor novo 31/12 (A2/A3): vocabulario Aceitar fonte
+    // unica e farejo que nao retorna ciclo havendo card.
+    @Test
+    public void aceitarComfortEhBotaoEmTodoVocabulario() {
+        assertTrue(DetectorOferta.ehBotaoAceitar(
+                DetectorOferta.norm("Aceitar Comfort")));
+        assertTrue(CorridaAccessibilityService.temAceitar(
+                Arrays.asList("Aceitar Comfort")));
+        assertEquals("oferta",
+                CorridaAccessibilityService.faseDaTela(
+                        Arrays.asList("Comfort", "R$ 36,18",
+                                "24 min (21,12 km)",
+                                "Aceitar Comfort")));
+        assertFalse(DetectorOferta.ehBotaoAceitar(
+                DetectorOferta.norm("Aceitar dinheiro")));
+        assertFalse(CorridaAccessibilityService.temAceitar(
+                Arrays.asList("Aceitar dinheiro")));
+    }
+
+    @Test
+    public void farejoNaoRetornaCicloHavendoCard() {
+        // Frase de ciclo acima do botao nao bloqueia a coleta.
+        assertEquals(DetectorOferta.Farejo.OFERTA_PROVAVEL,
+                DetectorOferta.farejar(Arrays.asList(
+                        "Chegue antes de 12:05", "R$ 36,18",
+                        "24 min (21,12 km)", "Aceitar")));
+        // Card so com pares km/min + valor tambem fareja.
+        assertEquals(DetectorOferta.Farejo.OFERTA_PROVAVEL,
+                DetectorOferta.farejar(Arrays.asList(
+                        "Ultima viagem", "R$ 13,90",
+                        "13 min (6,6 km)")));
+        // Ciclo puro continua ciclo forte.
+        assertEquals(DetectorOferta.Farejo.CICLO_FORTE,
+                DetectorOferta.farejar(Arrays.asList(
+                        "Corrida aceita", "A caminho do passageiro")));
+    }
+
+    // Motor novo 31/12: OCR sem discriminador vira conferir.
+    @Test
+    public void ocrValorPlausivelComKmTempoViraConferir() {
+        assertTrue(LeitorDecisoes.ocrCandidatoConferir(
+                36.18, true, true));
+        assertTrue(LeitorDecisoes.ocrCandidatoConferir(
+                13.90, true, false));
+        assertFalse(LeitorDecisoes.ocrCandidatoConferir(
+                36.18, false, false));
+        assertFalse(LeitorDecisoes.ocrCandidatoConferir(
+                370.51, false, false));
+        assertFalse(LeitorDecisoes.ocrCandidatoConferir(
+                900, true, true));
+        assertFalse(LeitorDecisoes.ocrCandidatoConferir(
+                0, true, true));
+    }
+
+    // A7: R$/km, espera e total do dia fora do valor.
+    @Test
+    public void sufixoTaxaELinhaExcluida() {
+        assertTrue(LeitorDecisoes.ehSufixoTaxa("/km aprox"));
+        assertTrue(LeitorDecisoes.ehSufixoTaxa(" / km"));
+        assertTrue(LeitorDecisoes.ehSufixoTaxa("por km"));
+        assertTrue(LeitorDecisoes.ehSufixoTaxa("/min"));
+        assertFalse(LeitorDecisoes.ehSufixoTaxa(""));
+        assertFalse(LeitorDecisoes.ehSufixoTaxa(" hoje"));
+        assertTrue(LeitorDecisoes.linhaValorExcluida(
+                "taxa de espera inclusa"));
+        assertTrue(LeitorDecisoes.linhaValorExcluida(
+                "ganhos do dia"));
+        assertFalse(LeitorDecisoes.linhaValorExcluida(
+                "r$ 13,90"));
+    }
 }

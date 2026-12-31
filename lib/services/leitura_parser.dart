@@ -844,7 +844,8 @@ LeituraTela? interpretarTela(
             'ganhos hoje',
           ],
         ) &&
-        !(agendadaCancelada && l.contains('taxa de cancelamento'))) {
+        !((agendadaCancelada || cancelamento) &&
+            l.contains('taxa de cancelamento'))) {
       continue;
     }
     for (final m in reValor.allMatches(textos[i].toLowerCase())) {

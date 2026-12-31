@@ -529,4 +529,30 @@ void main() {
       expect(fila.tombstonePara(ultimo), isNotNull);
     }, timeout: const Timeout(Duration(minutes: 2)));
   });
+  group('10/11 plausibilidade e formato monetário OCR', () {
+    test('R$ 480 sem km fica pendente, não vira valor da corrida', () {
+      final leitura = interpretarTela(uber, const [
+        'Valor lido da tela',
+        'UberX',
+        'R\$ 480',
+        'Aceitar',
+      ], quando: em(0));
+      expect(leitura, isNotNull);
+      expect(leitura!.valor, 0);
+    });
+
+    test('R$ 1.234 é milhar, não R$ 1,23', () {
+      final leitura = interpretarTela(uber, const [
+        'Valor lido da tela',
+        'UberX',
+        'R\$ 1.234',
+        '50 km',
+        '60 min',
+        'Aceitar',
+      ], quando: em(0));
+      expect(leitura, isNotNull);
+      expect(leitura!.valor, 1234.00);
+    });
+  });
+
 }

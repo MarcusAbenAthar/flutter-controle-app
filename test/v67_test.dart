@@ -18,7 +18,9 @@ void main() {
       EventoLeitura(quando: q, pacote: p, textos: t);
 
   group('placeholder nao rouba casamento do OCR (v67)', () {
-    test('99 14:24 lista + OCR + fraco nasce com valor', () {
+    test('99 14:24 lista + OCR + fraco não confirma sem alvo (reauditoria)', () {
+      // Andamento-fraco alvo null nunca confirma card: valor
+      // fica no retrato pendente, nenhum registro com valor.
       final r = processarEventosLeituraDetalhado(
         existentes: const [],
         eventos: [
@@ -34,15 +36,15 @@ void main() {
           ev(h(14, 24, 21), ['A gravação inicia perto do embarque']),
         ],
       );
-      final c = r.tocadas.single;
-      expect(c.valor, 25.30);
-      expect(c.valorDoCard, isTrue);
-      expect(c.valorLidoDaTela, isTrue);
-      expect(r.valoresDoCard, 1);
-      expect(r.valoresLidosDaTela, 1);
+      expect(r.tocadas, isEmpty);
+      expect(r.cardsPendentes.values.single.valor, 25.30);
+      expect(r.valoresDoCard, 0);
+      expect(r.valoresLidosDaTela, 0);
     });
 
-    test('OCR depois do aceite casa retroativo sem valor', () {
+    test('OCR depois do aceite sem identidade não casa (reauditoria)', () {
+      // Sem categoria/destino/captura vinculada, retroativo
+      // único sem vínculo é recusado; registro segue pendente.
       final r = processarEventosLeituraDetalhado(
         existentes: const [],
         eventos: [
@@ -57,8 +59,8 @@ void main() {
           ]),
         ],
       );
-      expect(r.tocadas.any((c) => c.valor == 18.40), isTrue);
-      expect(r.valoresLidosDaTela, 1);
+      expect(r.tocadas.any((c) => c.valor == 18.40), isFalse);
+      expect(r.valoresLidosDaTela, 0);
     });
 
     test('candidato recusado sem aceite nao registra', () {

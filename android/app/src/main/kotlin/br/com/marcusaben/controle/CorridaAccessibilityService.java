@@ -1967,11 +1967,10 @@ public class CorridaAccessibilityService extends AccessibilityService {
                         && discriminadorCard(linhasC)
                         && !"desconhecida".equals(
                                 tipoOferta(linhasC));
-                int locaisNaArvore = 0;
+                Set<String> locaisNaArvore = new HashSet<>();
                 for (String linha : linhasC) {
-                    if (extrairLocalTrecho(linha) != null) {
-                        locaisNaArvore++;
-                    }
+                    String local = extrairLocalTrecho(linha);
+                    if (local != null) locaisNaArvore.add(local);
                 }
                 boolean uberPrecisaComplemento =
                         LeitorDecisoes.uberPrecisaComplementoOcr(
@@ -1980,7 +1979,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
                                 !categoriaDaTela(linhasC).isEmpty(),
                                 maiorKm(linhasC) > 0,
                                 tempoTotalDoCard(linhasC) > 0,
-                                locaisNaArvore >= 2);
+                                locaisNaArvore.size() >= 2);
                 if (!valorProvadoNaArvore || uberPrecisaComplemento) {
                     // Uber: valor na arvore nao encerra a leitura
                     // quando categoria, distancia ou duracao faltam.

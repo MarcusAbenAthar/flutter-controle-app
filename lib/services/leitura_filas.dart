@@ -898,7 +898,10 @@ class FilaOfertas {
           }
         }
         if (chave != null) {
-          _retratos[chave] = mesclado;
+          _retratos.remove(chave);
+          final chaveAtualizada =
+              '${mesclado.chaveRetrato}|${mesclado.quandoMs}';
+          _retratos[chaveAtualizada] = mesclado;
           _reconstruirIndices();
         }
       }

@@ -3194,7 +3194,10 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
       for (final c in trabalho) {
         if (!c.automatica ||
             c.origem != appAceite ||
-            !c.emAndamento ||
+            c.fimMs > 0 ||
+            c.cancelada ||
+            c.agendada ||
+            c.agendadaVencida ||
             c.inicioMs <= 0 ||
             eventoAceiteMs < c.inicioMs ||
             eventoAceiteMs - c.inicioMs >

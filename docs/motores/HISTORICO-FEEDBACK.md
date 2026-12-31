@@ -262,3 +262,170 @@ foi aberto. Contadores são os do pacote/diagnóstico da época, sanitizados.
   descartados 7. Throttle comendo card é o maior motivo nomeado.
 - Alteração gerada: nenhuma ainda; evidência de entrada do V3 (ver
   [MOTOR-V3.md](MOTOR-V3.md)). Status: **aberto**.
+
+## Análise completa com prova no código (31/12/2026)
+
+Auditoria de leitura do código v93 (main de código `606e3d0`), defeito por
+defeito: prova do pacote/foto × arquivo:linha que causa ou permite × causa
+provada ou hipótese. Caminhos relativos à raiz do repo; nativo =
+`android/app/src/main/kotlin/br/com/marcusaben/controle/`.
+
+### id 13 (v91/V1) — card lido errado, valor zerado
+
+- **Prova:** print R$36,18/21,12 km; registro R$0,00. Pacote: 26 eventos
+  sem valor na janela, 25 com `ocr=0`; árvore tinha `R$36,18` (sem espaço)
+  e `21.12 km` (ponto) não extraídos; foto do pacote era de outra corrida
+  (R$13,90) — imagem sem identidade.
+- **Formatos — corrigido no V2:** `lib/services/leitura_parser.dart:877-879`
+  aceita `R$36,18` (`\s*`) e ponto decimal (`\d+\.\d{2}`);
+  `leitura_parser.dart:1126` aceita `21.12 km`; nativo espelha em
+  `CorridaAccessibilityService.java:955-958` e `:963-964`. Regressão
+  escrita em `test/motor_novo_dart_test.dart:70-88` (prova é CI/rua).
+- **OCR não disparar — parcial:** gate atual em
+  `CorridaAccessibilityService.java:1932-1986` (promoção a oferta) e
+  `:5025-5121` (disparo com recaptura). **Buraco provado por leitura:**
+  Dart destravou card com dinâmico (`leitura_parser.dart:380-398`), o
+  nativo não: `CorridaAccessibilityService.java:936-949` mantém
+  "pico de ganhos/preco dinamico" em tela ignorada e `:3482` retorna
+  ignorada antes do teste de oferta `:3518-3558`; promoção só aceita
+  sem-fase/andamento-fraco (`:1940-1947`). Card Uber dinâmico + Aceitar
+  pode morrer sem OCR — mesma assinatura do id 13.
+- **Fragmento aceite-sem-card — corrigido:** fusão em
+  `lib/services/leitura_filas.dart:3655-3716`.
+- **Hipótese × falta:** repartir os 25 `ocr=0` entre dispensa legítima
+  (`valor-na-arvore`, `CorridaAccessibilityService.java:2042-2045`),
+  ignorada por dinâmico e throttle exige o log do pacote linha a linha.
+
+### id 14 (v91/V1) — última corrida voltando para confirmação
+
+- **Prova:** relato repetido; pacote sem foto, 3 reajustes a confirmar,
+  nenhum evento literal de "voltando".
+- **Onde reaparece (v93):** tela final reaberta escolhe alvo em janela de
+  45 min (`leitura_filas.dart:4038-4064`); reajuste recalculado a cada
+  encerrada (`:4310-4370`, gravado `:4494`/`:4599`); confirmado definido
+  em `lib/models/lancamento.dart:418-424`.
+- **Buraco provado:** trava `confirmadoImutavel`
+  (`leitura_filas.dart:4453-4468`) só arma com `valorFinalVisto>0` ou
+  final >3×; confirmada sem final visto (fechamento sem tela final ou
+  confirmação manual, `lib/screens/tela_corridas.dart:772-789`) +
+  releitura com final maior ≤3× sem excesso ⇒ volta a reajuste e sai do
+  bruto. Comentário `:4438-4441` promete proteger; código não. Final
+  menor também é exceção (`:4459-4462`) e pode baixar valor confirmado
+  (`:4156`) ou reabrir reajuste (`:4352`). Mesmo com trava,
+  `valorFinalVisto` é sobrescrito sem guarda (`:4596-4598`).
+- **Causa:** mecanismo provado; qual buraco disparou no aparelho do id 14
+  é hipótese sem foto/evento no pacote.
+
+### id 15 (v91/V1) — "em corrida" preso bloqueando atualizar; `R$ 8.63`
+
+- **Prova:** foto card Comfort R$ 8.63, "Est. R$2,78/km", "+15% ganhos";
+  sequência fechamento 13:40 → evento 13:42 → feedback 13:43.
+- **Formato — corrigido:** `leitura_parser.dart:877-879` casa `R$ 8.63`;
+  OCR normaliza em `:309-312`; R$/km excluído por sufixo
+  `leitura_parser.dart:945-951` e `LeitorDecisoes.java:198-205`;
+  `+15%` sem R$ não é candidato. **Ressalva:** exclusão é por linha
+  inteira — principal na mesma linha que "dinamico"
+  (`leitura_parser.dart:915`, nativo `:3621-3622`) some junto. Sem teste
+  de regressão do formato exato (fila).
+- **Bloqueio manual — corrigido:** botão só desabilita verificando/
+  baixando (`lib/screens/tela_conta.dart:125`, handler `:913-951`);
+  nativo sem checagem de corrida (`AtualizacaoAutomatica.java:918-953`).
+- **Estado preso continua:** último sinal forte
+  (`CorridaAccessibilityService.java:1351-1360`) + janela 90 min
+  (`AtualizacaoAutomatica.java:129`, `:355-368`); sem encerrada vista,
+  "em corrida" dura até 90 min. Notificação automática espera por desenho
+  (`lib/services/atualizacao.dart:88-93`). Texto da tela ainda diz
+  "espere fechar" (`atualizacao.dart:259-274`) — parece bloqueio sem ser.
+
+### id 16 (v93/V2) — bônus missão, captureId, card sem pouso
+
+- **Bônus missão R$28 — causa provada no texto:** `missao|parabens` tem
+  zero ocorrências no parser/nativo. `leitura_parser.dart:345-350`:
+  `encerradaForte` casa "voce ganhou" por substring — a tela
+  "Parabéns! Você ganhou R$28" vira encerrada forte, desarma bloqueios de
+  campanha (`:358-381`), marca `valorFinalInequivoco`
+  (`:1676-1683`) e grava o R$ como valor da seção (`:1038-1044`,
+  `:1076-1086`); exclusões de valor são por linha sem
+  parabens/missao/ganhou (`:885-929`). Aplicação pula trava de
+  divergência (`leitura_filas.dart:4176`). Destino: `_localPlausivel`
+  (`leitura_parser.dart:11-48`) não bloqueia missão; destino = último
+  local da tela (`:1428-1472`), sobrescreve base
+  (`leitura_filas.dart:4549-4551`). Nativo reforça:
+  `CorridaAccessibilityService.java:890-893`, `:3306-3338`,
+  `LeitorDecisoes.java:213-227` sem missao/parabens/bonus. Falta: layout
+  exato da tela e qual alvo recebeu — foto ausente (defeito abaixo).
+- **captureId ausente/invertido — explicado:** nasce só na oferta
+  (`CorridaAccessibilityService.java:1992-1999`); aceite/andamento/
+  encerrada vão sem id (`:2083-2092`) e o Dart inventa id por evento
+  (`leitura_filas.dart:1933-1935`). Transição usa global do evento
+  corrente (`:1906-1921`); expirados atribuídos ao evento que disparou
+  (`:1951-1964`). Cancelamentos criam corrida sem captureId
+  (`:2789-2805`, `:2956-2972`); legado default vazio
+  (`lib/models/lancamento.dart:369`). Contador cruza transições da
+  janela do log com todas as corridas gravadas
+  (`lib/services/leitura_servico.dart:486-502`,
+  `lib/screens/tela_conta.dart:684` sem filtro) — denominadores
+  diferentes produzem 9 com corrida/0 transições e 33 sem.
+- **Card 99 R$19,10 sem pouso — hipóteses ordenadas:** resgate conferir
+  deveria pousar valor+km/tempo (`CorridaAccessibilityService.java:
+  6055-6127`, `LeitorDecisoes.java:188-190`). Sem pouso: (1) OCR sem
+  valor ou sem km/tempo ⇒ descarte sem discriminador (`:6094-6112`);
+  (2) captura encerrada antes do OCR terminar — encerrada/espera fecha
+  todas as capturas do pacote (`:4697-4703`), validade 30 s (`:4529`);
+  (3) erro de OCR/foto (`:5651-5667`, `:5486-5507`). Escolher exige o
+  resumo por captureId (`:4631-4667`) do pacote.
+- **Valores nomeados:** R$/km excluído; "tarifa base" excluída no Dart
+  (`leitura_parser.dart:904`) mas não no OCR nativo
+  (`LeitorDecisoes.java:213-226`); "base" e "parada" soltos viram
+  candidatos e contaminam identidade (`leitura_parser.dart:1011-1015`,
+  `:1231-1236`, `:1328-1338`).
+- **Pendente sem valor/km:** nasce sem campo obrigatório
+  (`leitura_filas.dart:4118-4136`, portas `:3869-3890`/`:3803-3806`);
+  fecha pendente-valor (`:4508-4513`) ou expira (`:4833-4836`). Estado
+  desenhado, não vazamento.
+- **Dedupe após pouso:** tombstone por captureId/cycleId/hash
+  (`leitura_filas.dart:527-534`) com hash incluindo km
+  (`:132-149`) — releitura com km divergente não é bloqueada.
+
+### id 17 (v93/V2) — throttle, contadores, foto ausente, divergências
+
+- **Foto ausente — provado:** validade 30 min
+  (`CorridaAccessibilityService.java:572-573`), slot único sobrescrito
+  (`:569-571`), foto só nasce na oferta (`:2035`), encerrada/missão
+  nunca fotografada, descarte recicla sem guardar (`:6014-6113`).
+  Ausência é o comportamento esperado quando o último OCR pousado tem
+  >30 min. `lib/services/feedback_central.dart:101-118` nem trata
+  imagem; ausência declarada em `leitura_servico.dart:708`.
+- **Throttle 90 — mecanismo provado:** decisão
+  `CorridaAccessibilityService.java:1518-1557` (<1000 ms mesma janela ou
+  ≥3 coletas/s); card só fura com sinal forte lido da subárvore do
+  evento, teto 300 nós (`:1630-1675`, `DetectorOferta.java:224-226`).
+  Card sem texto na árvore ou em janela irmã = sem farejo = throttle —
+  exatamente o card que precisava da foto. Rechecagem +450 ms sem fila
+  de retry (`:1608-1627`). Qual subcausa domina os 90: falta dump do
+  evento-fonte. Literal `ocr-throttle` não existe; motivo real
+  `throttle-sem-sinal-forte` (`:1532-1535`), contagem pós-dedupe de 30 s
+  (`TaxonomiaFalha.java:127-154`).
+- **Contadores negativos — causa provada:**
+  `CorridaAccessibilityService.java:512-550` subtrai base congelada sem
+  clamp (`:539`); base congelada na troca de versão (`:483-505`);
+  `zerarContadores` (`:315-364`) zera contadores mas não a base — e
+  zerar é rotina pós-feedback (`leitura_servico.dart:1129-1138`).
+  Delta = pós-zero − base pré-zero = negativo (−1040). Correção mínima:
+  zerar/re-congelar base junto, e/ou clamp declarado.
+- **Viagem 0,0 km valor cheio — provado em 3 camadas:** plausibilidade
+  só testa R$/km se km>0 (`leitura_parser.dart:1584-1603`); fechamento
+  não olha km (`leitura_filas.dart:4506-4517`); bruto entra cheio sem
+  km (`lib/models/lancamento.dart:418-424`, km confirmado `:432-433`).
+- **Duplicado R$16,21 km diferente — por desenho:** identidade separa
+  km ≥0,2 (`leitura_filas.dart:183-187`); aceite não pontua kmDestino
+  (`:1102-1104`); mesmo alvo exige km ≤0,1 (`:3393-3407`) — segundo
+  aceite fecha anterior e nasce outra (`:3442-3545`).
+- **Contadores que não fecham — unidades diferentes:** cards vistos =
+  aparição enfileirada (`CorridaAccessibilityService.java:3840`); OCR
+  disparado = tentativa/recaptura (`:5106`); OCR com valor conta antes
+  do gate (`:6045`); sem captura = evento de falha sem dedupe por
+  aparição (`:4894`), incluindo não-terminais com retry; card capturado
+  = registro que herdou valor (`leitura_filas.dart:2420`, `:4199-4208`).
+  18=18 é coincidência, não partição; frase que junta sugere o contrário
+  (`leitura_servico.dart:373-381`).

@@ -110,3 +110,26 @@ diagnóstico invisível com coleta sempre ativa e pacote único.
 - Formato `R$ 8.63` (ponto decimal) é aceito pelo parser nos dois caminhos,
   mas ainda sem teste de regressão com o formato exato — listado para a
   próxima versão.
+
+## Defeitos com prova no código (auditoria 31/12/2026)
+
+Arquivo:linha de cada defeito provado nos feedbacks 13–17. Detalhe e
+prova do pacote em [HISTORICO-FEEDBACK.md](HISTORICO-FEEDBACK.md).
+
+| Defeito | Onde mora no código | Estado |
+|---|---|---|
+| Missão "você ganhou R$28" vira valor/destino | `lib/services/leitura_parser.dart:345-381` (encerrada forte desarma bloqueio), `:885-929` (exclusão por linha sem missao/parabens), `:1038-1086`, `lib/services/leitura_filas.dart:4176`, destino `:1428-1472` + `leitura_filas.dart:4549-4551`; nativo `CorridaAccessibilityService.java:3306-3338`, `LeitorDecisoes.java:213-227` | Aberto |
+| captureId ausente/invertido | nasce só oferta `CorridaAccessibilityService.java:1992-1999`; aceite sem id `:2083-2092`; id inventado por evento `leitura_filas.dart:1933-1935`; cancelamento sem id `:2789-2805`/`:2956-2972`; contador denominadores distintos `leitura_servico.dart:486-502` | Aberto |
+| Foto ausente janela 30 min / slot único | `CorridaAccessibilityService.java:569-573`, foto só oferta `:2035`, descarte recicla `:6014-6113`; `feedback_central.dart:101-118` sem imagem | Aberto |
+| Card fotografado sem pouso | resgate conferir `CorridaAccessibilityService.java:6055-6127`; captura encerrada fecha todas `:4697-4703`, validade 30 s `:4529` | Hipóteses ordenadas |
+| Throttle come card (90) | decisão `:1518-1557`; sinal forte só subárvore ≤300 nós `:1630-1675` + `DetectorOferta.java:224-226`; rechecagem sem retry `:1608-1627` | Aberto |
+| Contadores negativos entre versões | delta sem clamp `CorridaAccessibilityService.java:512-550`; zerar não toca base `:315-364` × rotina pós-feedback `leitura_servico.dart:1129-1138` | Aberto, correção mínima conhecida |
+| Viagem 0 km fecha valor cheio | `leitura_parser.dart:1584-1603`; `leitura_filas.dart:4506-4517`; bruto `lib/models/lancamento.dart:418-424` | Aberto |
+| Duplicado mesmo valor km diferente | identidade separa km≥0,2 `leitura_filas.dart:183-187`; aceite não pontua kmDestino `:1102-1104`; tombstone hash com km `:132-149`/`:527-534` | Aberto |
+| Pendente sem valor/km | nasce sem obrigatório `leitura_filas.dart:4118-4136`; fecha pendente `:4508-4513`, expira `:4833-4836` | Desenhado, sem destino nomeado no pacote |
+| Contadores unidades distintas (18=18) | incrementos `CorridaAccessibilityService.java:3840`/`:5106`/`:6045`/`:4894`; capturado `leitura_filas.dart:2420` | Aberto |
+| Card dinâmico morre no gate nativo (id 13) | Dart destravou `leitura_parser.dart:380-398`; nativo ignorada `CorridaAccessibilityService.java:936-949`/`:3482` antes da oferta `:3518-3558` | Aberto |
+| Confirmada volta a reajuste (id 14) | trava só com final visto ou >3× `leitura_filas.dart:4453-4468`; final menor exceção `:4459-4462` | Aberto |
+| Estado "em corrida" preso 90 min (id 15) | sinal `CorridaAccessibilityService.java:1351-1360`; janela `AtualizacaoAutomatica.java:129`/`:355-368`; manual liberado `tela_conta.dart:125` | Manual corrigido; estado continua |
+| Base/parada viram candidatos | Dart só "tarifa base" `leitura_parser.dart:904`; OCR nativo nem isso `LeitorDecisoes.java:213-226`; contaminação `:1011-1015`/`:1231-1236` | Aberto |
+| Formatos R$36,18 / 21.12 km / R$ 8.63 | `leitura_parser.dart:877-879`/`:1126`/`:309-312`; nativo `:955-964` | Corrigido; falta regressão formato exato 8.63 |

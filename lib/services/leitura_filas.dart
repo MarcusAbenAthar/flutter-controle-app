@@ -2853,7 +2853,12 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
     // Rascunho ativo do mesmo app nas últimas 4 horas.
     final alvosCandidatos = <Corrida>[];
     for (final c in trabalho.reversed) {
-      if (!c.automatica || c.origem != leitura.app || !c.rascunho) continue;
+      if (!c.automatica ||
+          c.origem != leitura.app ||
+          !(c.rascunho ||
+              ((c.valorPendente || c.emAndamento) && c.fimMs <= 0))) {
+        continue;
+      }
       final quando = quandoCorrida(c);
       if (quando != null &&
           !evento.quando.isBefore(quando) &&
@@ -3181,58 +3186,6 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
                 leitura.bairroDestino == alvoParaRegra20Min.bairroDestino &&
                 leitura.valor > 0 &&
                 (leitura.valor - alvoParaRegra20Min.valor).abs() <= 0.01));
-    // Sem alvo rascunho, uma corrida em andamento ainda pode
-    // representar o mesmo aceite. Só suprimir com identidade
-    // comparável; ausência de campos não bloqueia encadeamento.
-    if (!promovendoAgendada &&
-        alvo == null &&
-        leitura.fase == FaseCorrida.aceita &&
-        leitura.aceiteForte) {
-      final appAceite = leitura.app;
-      final eventoAceiteMs = evento.quando.millisecondsSinceEpoch;
-      var mesmoAceiteEmAndamento = false;
-      for (final c in trabalho) {
-        if (!c.automatica ||
-            c.origem != appAceite ||
-            c.fimMs > 0 ||
-            c.cancelada ||
-            c.agendada ||
-            c.agendadaVencida ||
-            c.inicioMs <= 0 ||
-            eventoAceiteMs < c.inicioMs ||
-            eventoAceiteMs - c.inicioMs >
-                const Duration(hours: 4).inMilliseconds) {
-          continue;
-        }
-        final mesmaCaptura = leitura.captureId.isNotEmpty &&
-            leitura.captureId == c.captureId;
-        final mesmoValorKm = leitura.valor > 0 &&
-            c.valor > 0 &&
-            (leitura.valor - c.valor).abs() <= 0.01 &&
-            leitura.kmDestino > 0 &&
-            c.kmDestino > 0 &&
-            (leitura.kmDestino - c.kmDestino).abs() <= 0.1;
-        final mesmoDestinoValor = leitura.bairroDestino.isNotEmpty &&
-            leitura.bairroDestino == c.bairroDestino &&
-            leitura.valor > 0 &&
-            (leitura.valor - c.valor).abs() <= 0.01;
-        if (mesmaCaptura || mesmoValorKm || mesmoDestinoValor) {
-          mesmoAceiteEmAndamento = true;
-          break;
-        }
-      }
-      if (mesmoAceiteEmAndamento) {
-        emitirFalha(
-          SiglaFalha.cas,
-          appAceite,
-          leitura.lidoDaTela,
-          'aceite-repetido-ciclo-em-andamento',
-          evento.quando,
-          evento.textos.join('|'),
-        );
-        continue;
-      }
-    }
     if (!promovendoAgendada &&
         alvo != null &&
         leitura.fase == FaseCorrida.aceita &&

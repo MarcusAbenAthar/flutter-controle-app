@@ -107,7 +107,18 @@ void main() {
       // Nova idêntica aos 120 s vira pendente; andamento dela
       // tem identidade com o alvo (valor+categoria+destino).
       final lote2 = rodar(
-        [ev(uber, 120, cardUber()), ev(uber, 180, andamento())],
+        [
+          ev(uber, 120, cardUber()),
+          ev(uber, 180, [
+            'A caminho do destino',
+            'Destino de [nome]',
+            '12 min',
+            '6,0 km',
+            'UberX',
+            'Centro, Campinas - SP',
+            'Cambuí, Campinas - SP',
+          ]),
+        ],
         existentes: lote1.tocadas,
         tombstones: lote1.tombstones,
       );
@@ -127,8 +138,9 @@ void main() {
         ),
         ev(uber, 360, andamento()),
       ], existentes: lote1.tocadas);
-      expect(lote2.tocadas.single.valor, 18.50);
-      expect(lote2.tocadas.single.status, 'rascunho');
+      // Sem identidade: não associa ao único aberto.
+      expect(lote2.tocadas, isEmpty);
+      expect(temFalha(lote2, 'andamento-sem-identidade'), isTrue);
       expect(lote2.cardsPendentes.values.single.valor, 35.00);
     });
   });
@@ -159,9 +171,25 @@ void main() {
       expect(temFalha(lote2, 'retroativo-ambiguo'), isTrue);
     });
 
-    test('identidade de categoria perto aplica (legítimo)', () {
+    test('categoria sozinha perto NÃO aplica (item 1)', () {
       final lote1 = rodar([
         ev(uber, 0, aceite(['UberX'])),
+      ]);
+      final lote2 = rodar([
+        ev(uber, 30, ['Valor lido da tela', ...cardUber()]),
+      ], existentes: lote1.tocadas);
+      expect(lote2.tocadas, isEmpty);
+      expect(lote2.valoresDoCard, 0);
+      expect(temFalha(lote2, 'retroativo-ambiguo'), isTrue);
+    });
+
+    test('categoria + destino + embarque aplica (legítimo)', () {
+      final lote1 = rodar([
+        ev(
+          uber,
+          0,
+          aceite(['UberX', 'Centro, Campinas - SP', 'Cambuí, Campinas - SP']),
+        ),
       ]);
       final lote2 = rodar([
         ev(uber, 30, ['Valor lido da tela', ...cardUber()]),
@@ -236,7 +264,7 @@ void main() {
   });
 
   group('8 delimitação por card', () {
-    test('dois cards numa tela: campos do primeiro, sem mistura', () {
+    test('dois cards: segmentos independentes, sem primeiro', () {
       final tela = [
         ...cardUber(valor: '20,00'),
         ...cardUber(
@@ -247,19 +275,26 @@ void main() {
       ];
       final leitura = interpretarTela(uber, tela, quando: em(0));
       expect(leitura!.valoresCandidatos, [20.00, 35.00]);
-      expect(leitura.valor, 20.00);
-      expect(leitura.categoria, 'UberX');
-      expect(leitura.bairroDestino, 'Cambuí');
+      // Principal não herda campo do primeiro (item 8).
+      expect(leitura.valor, 0);
+      expect(leitura.categoria, isEmpty);
+      expect(leitura.bairroDestino, isEmpty);
       expect(leitura.extracaoAmbigua, isTrue);
       expect(leitura.exclusivaProvada, isFalse);
+      expect(leitura.cardsSegmentados, hasLength(2));
+      expect(leitura.cardsSegmentados[0].valor, 20.00);
+      expect(leitura.cardsSegmentados[0].bairroDestino, 'Cambuí');
+      expect(leitura.cardsSegmentados[1].valor, 35.00);
+      expect(leitura.cardsSegmentados[1].categoria, 'Comfort');
+      expect(leitura.cardsSegmentados[1].bairroDestino, 'Barão Geraldo');
 
+      // Aceite sem identidade que separe: ambíguo, nenhum
+      // segmento confirmado por posição.
       final r = rodar([ev(uber, 0, tela), ev(uber, 30, aceite())]);
-      final corrida = r.tocadas.single;
-      expect(corrida.valor, 20.00);
-      expect(corrida.bairroDestino, 'Cambuí');
-      expect(corrida.categoria, 'UberX');
-      expect(corrida.reajusteAConfirmar, isTrue);
-      expect(corrida.valorConfirmado, 0);
+      expect(r.tocadas.single.valor, 0);
+      expect(r.tocadas.single.valorConfirmado, 0);
+      expect(temFalha(r, 'aceite-ambiguo'), isTrue);
+      expect(r.cardsPendentes, hasLength(2));
     });
 
     test('lista sem segmento: categoria/bairro sem dono zeram', () {
@@ -444,7 +479,11 @@ void main() {
     test('retroativo: tombstone e registro com mesmo ciclo/captura', () {
       const capCard = 'cap-uber-33333333333333333333333333333333';
       final lote1 = rodar([
-        ev(uber, 0, aceite(['UberX'])),
+        ev(
+          uber,
+          0,
+          aceite(['UberX', 'Centro, Campinas - SP', 'Cambuí, Campinas - SP']),
+        ),
       ]);
       final lote2 = rodar([
         ev(uber, 30, ['Valor lido da tela', ...cardUber()], captureId: capCard),

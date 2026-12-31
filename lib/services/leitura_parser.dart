@@ -498,7 +498,11 @@ LeituraTela? interpretarTela(
   final categoriaCard = _categoriaDaTela(linhasCard);
   final temValorCard = linhas.any(
     (l) =>
-        !l.contains('/km') &&
+        // Valor + R$/km na mesma linha ainda é valor do card;
+        // só R$/km sozinho não é.
+        !(l.contains('/km') &&
+            RegExp(r'r\$\s*[\d.,]+\s*/km').hasMatch(l) &&
+            RegExp(r'r\$').allMatches(l).length < 2) &&
         !l.contains('por km') &&
         !l.contains('/min') &&
         !l.contains('por min') &&
@@ -513,11 +517,15 @@ LeituraTela? interpretarTela(
       linhas.any(
         (l) =>
             RegExp(
-              r'\d+\s*min(?:\d+s|\b).*\d+(?:[.,]\d+)?\s*km\b',
+              r'\d+\s*min(?:utos?)?(?:\d+s|\b).*\d+(?:[.,]\d+)?\s*km\b',
             ).hasMatch(l) ||
-            RegExp(r'\d+(?:[.,]\d+)?\s*km\b.*\d+\s*min(?:\d+s|\b)').hasMatch(l),
+            RegExp(
+              r'\d+(?:[.,]\d+)?\s*km\b.*\d+\s*min(?:utos?)?(?:\d+s|\b)',
+            ).hasMatch(l),
       ) ||
-      (linhas.any((l) => RegExp(r'\d+\s*min(?:\d+s|\b)').hasMatch(l)) &&
+      (linhas.any(
+            (l) => RegExp(r'\d+\s*min(?:utos?)?(?:\d+s|\b)').hasMatch(l),
+          ) &&
           linhas.any((l) => RegExp(r'\d+(?:[.,]\d+)?\s*km\b').hasMatch(l)));
   final temReaisKm = linhas.any(
     (l) => (l.contains('/km') || l.contains('por km')) && l.contains('r\$'),
@@ -631,14 +639,13 @@ LeituraTela? interpretarTela(
             'valor lido da tela',
           ]));
   // Integridade v90: 'exclusiva' só com PROVA positiva —
-  // exatamente um botão Aceitar ou selo Exclusivo como linha
-  // própria, sem Selecionar/Escolher, sem marcador de
+  // selo Exclusivo como linha própria, sem
+  // Selecionar/Escolher, sem marcador de
   // lista/radar e sem segundo card na tela. "Exclusivo" solto
   // em banner, Aceitar repetido ou lista que perdeu o
   // Escolher no OCR não prova oferta única e nunca dispensa
   // margem. Vários valores candidatos derrubam a prova mais
   // abaixo, quando os candidatos são conhecidos.
-  final botoesAceitar = linhas.where(ehBotaoCard).length;
   final seloExclusivo = linhas.any(
     (l) =>
         l == 'exclusivo' ||
@@ -653,13 +660,20 @@ LeituraTela? interpretarTela(
     'lista de corridas',
     'radar de viagens',
   ]);
+  // Reauditoria 2 item 2: um botão Aceitar NÃO prova oferta
+  // única (lista cujo OCR perdeu o Escolher tem a mesma
+  // forma). Só o selo Exclusivo explícito, com valor e
+  // tempo/km do card, prova — igual ao nativo. Aceitar sem
+  // selo é 'desconhecida' e nunca dispensa margem.
   var exclusivaProvada =
       ehCard &&
       !sinalAgendada &&
       !temSelecionar &&
       !marcadorListaRadar &&
       !multiplosCards &&
-      ((temAceitar && botoesAceitar == 1) || seloExclusivo);
+      seloExclusivo &&
+      temValorCard &&
+      temMinKm;
   var tipoOferta = !ehCard
       ? ''
       : sinalAgendada
@@ -1142,7 +1156,7 @@ LeituraTela? interpretarTela(
       temposSemContexto.length == 1 &&
       fase == FaseCorrida.encerrada;
   final parFechamento = parUnico || kmCompostoUnico || tempoFinalUnico;
-  final extracaoAmbigua =
+  var extracaoAmbigua =
       multiplosCards ||
       (ehCard && candidatos.length > 1) ||
       ((kmsSemContexto.isNotEmpty || temposSemContexto.isNotEmpty) &&
@@ -1229,6 +1243,11 @@ LeituraTela? interpretarTela(
   // diferentes. Com mais de um valor candidato ou mistura
   // com agendada, km/tempo da tela nao tem dono: zeram
   // (provisorio) ate o candidato casado fornecer os seus.
+  // Km/tempo da tela antes do zeramento sem-dono: a
+  // plausibilidade valor×km/tempo precisa deles mesmo
+  // quando o dono do km é ambíguo (total absurdo + são).
+  final plausKmTela = kmIda + kmDestino;
+  final plausTempoTela = tempo + tempoIda;
   if (ehCard && (candidatos.length > 1 || sinalAgendada)) {
     // Agendada sozinha mantem os seus; mistura e que contamina.
     // Segmento delimitado mantém km/tempo do primeiro card
@@ -1243,10 +1262,10 @@ LeituraTela? interpretarTela(
   // Plausibilidade km x tempo: velocidade media absurda
   // (>120 km/h) derruba o KM, nunca o valor — valor OCR
   // com km contaminado era zerado e o contador ficava 0.
-  final tempoTotalPlaus = tempo + tempoIda;
-  if (tempoTotalPlaus > 0 &&
+  final plausTempoTotal = tempo + tempoIda;
+  if (plausTempoTotal > 0 &&
       kmIda + kmDestino > 0 &&
-      (kmIda + kmDestino) / (tempoTotalPlaus / 60) > 120) {
+      (kmIda + kmDestino) / (plausTempoTotal / 60) > 120) {
     kmIda = 0;
     kmDestino = 0;
   }
@@ -1479,23 +1498,68 @@ LeituraTela? interpretarTela(
   // Vários valores num segmento só (lista): categoria,
   // bairros e nota não têm dono provado — fora da identidade.
   final semDono = ehCard && candidatos.length > 1 && !multiplosCards;
+  // Plausibilidade valor×km/tempo para TODA fonte (árvore e
+  // OCR): R$ 370,51 em 0,5 km/2 min (Harley v90) passava
+  // porque a trava só rodava no OCR. Absurdo não some nem
+  // confirma: marca implausível/conferir, fora do bruto,
+  // editável. Havendo candidato são na mesma tela, ele
+  // vence o absurdo (total do dia) e a ambiguidade fica.
+  var valorImplausivel = false;
+  final kmTotalPlaus = kmIda + kmDestino > 0 ? kmIda + kmDestino : plausKmTela;
+  final tempoPlausTotal = tempo + tempoIda > 0
+      ? tempo + tempoIda
+      : plausTempoTela;
+  bool plausivel(double v) =>
+      v > 0 &&
+      v <= 600 &&
+      (kmTotalPlaus <= 0 ||
+          (v / kmTotalPlaus >= 0.4 && v / kmTotalPlaus <= 25)) &&
+      (tempoPlausTotal <= 0 || v / tempoPlausTotal <= 15);
+  if (valor > 0 && !plausivel(valor)) {
+    final sao = candidatos.where(plausivel).toList();
+    if (sao.isNotEmpty && fase == FaseCorrida.oferta) {
+      valor = sao.first;
+      extracaoAmbigua = true;
+    } else {
+      valorImplausivel = true;
+      extracaoAmbigua = true;
+    }
+  }
+  // Item 8: vários cards delimitados viram leituras
+  // segmentadas independentes; a principal não herda campo
+  // do primeiro segmento.
+  final cardsSegmentados = <LeituraTela>[];
+  if (multiplosCards && fase == FaseCorrida.oferta) {
+    for (var i = 0; i < segmentosComValor.length; i++) {
+      final seg = interpretarTela(
+        pacote,
+        [if (lidoDaTela) 'Valor lido da tela', ...segmentosComValor[i]],
+        quando: quando,
+        captureId: captureId.isEmpty ? '' : '$captureId-seg${i + 1}',
+      );
+      if (seg != null && seg.fase == FaseCorrida.oferta) {
+        cardsSegmentados.add(seg);
+      }
+    }
+  }
+  final segmentado = cardsSegmentados.length >= 2;
   return LeituraTela(
     app: app,
     fase: fase,
     fraca: andamentoFraco && !encerrada && !aceita,
-    categoria: semDono ? '' : categoria,
-    valor: valor,
-    kmIda: kmIda,
-    kmDestino: kmDestino,
-    tempoMin: tempo,
-    tempoIdaMin: tempoIda,
+    categoria: semDono || segmentado ? '' : categoria,
+    valor: segmentado ? 0 : valor,
+    kmIda: segmentado ? 0 : kmIda,
+    kmDestino: segmentado ? 0 : kmDestino,
+    tempoMin: segmentado ? 0 : tempo,
+    tempoIdaMin: segmentado ? 0 : tempoIda,
     paradas: paradas < bairrosParadas.length ? bairrosParadas.length : paradas,
-    bairroEmbarque: semDono ? '' : (embarque?.bairro ?? ''),
-    cidadeEmbarque: semDono ? '' : (embarque?.cidade ?? ''),
-    ufEmbarque: semDono ? '' : (embarque?.uf ?? ''),
-    bairroDestino: semDono ? '' : (destino?.bairro ?? ''),
-    cidadeDestino: semDono ? '' : (destino?.cidade ?? ''),
-    ufDestino: semDono ? '' : (destino?.uf ?? ''),
+    bairroEmbarque: semDono || segmentado ? '' : (embarque?.bairro ?? ''),
+    cidadeEmbarque: semDono || segmentado ? '' : (embarque?.cidade ?? ''),
+    ufEmbarque: semDono || segmentado ? '' : (embarque?.uf ?? ''),
+    bairroDestino: semDono || segmentado ? '' : (destino?.bairro ?? ''),
+    cidadeDestino: semDono || segmentado ? '' : (destino?.cidade ?? ''),
+    ufDestino: semDono || segmentado ? '' : (destino?.uf ?? ''),
     bairrosParadas: bairrosParadas,
     valoresCandidatos: ehCard ? candidatos : const [],
     embarque: ehEmbarque,
@@ -1529,8 +1593,8 @@ LeituraTela? interpretarTela(
           'voce ganhou',
         ]),
     horarioAgendadoMs: horarioAgendadoMs,
-    notaPassageiro: semDono ? 0 : notaPassageiro,
-    viagensPassageiro: semDono ? 0 : viagensPassageiro,
+    notaPassageiro: semDono || segmentado ? 0 : notaPassageiro,
+    viagensPassageiro: semDono || segmentado ? 0 : viagensPassageiro,
     passageiroVerificado: passageiroVerificado,
     valorFinalInequivoco:
         fase == FaseCorrida.encerrada &&
@@ -1541,6 +1605,8 @@ LeituraTela? interpretarTela(
           'total da viagem',
         ]),
     extracaoAmbigua: extracaoAmbigua,
+    valorImplausivel: valorImplausivel,
+    cardsSegmentados: cardsSegmentados,
   );
 }
 

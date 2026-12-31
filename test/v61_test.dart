@@ -7,7 +7,8 @@ import 'package:controle/services/leitura_corrida.dart';
 import 'package:controle/services/repository.dart';
 import 'helpers/controle_repository_insert_if_absent_fake.dart';
 
-class _RepoCorridas extends ControleRepository with ControleRepositoryInsertIfAbsentFake {
+class _RepoCorridas extends ControleRepository
+    with ControleRepositoryInsertIfAbsentFake {
   List<Corrida> lista;
   Corrida? registrada;
   _RepoCorridas(this.lista);
@@ -62,14 +63,14 @@ void main() {
       DateTime(2026, 12, 26, hh, mm, ss);
 
   group('filtro anti-endereço × linha monetária composta (v61)', () {
-    test('nó real 07:53 vira oferta exclusiva 37,08 / 16,6 km', () {
+    test('nó real 07:53 vira oferta desconhecida 37,08 / 16,6 km', () {
       const no = 'R\$ 37,08, 16.6 km Comfort';
       // A máscara não come a linha composta.
       expect(mascararLinha(no), no);
       final l = interpretarTela(uber, [no, 'Aceitar']);
       expect(l, isNotNull);
       expect(l!.fase, FaseCorrida.oferta);
-      expect(l.tipoOferta, 'exclusiva');
+      expect(l.tipoOferta, 'desconhecida');
       expect(l.valor, 37.08);
       expect(l.kmIda + l.kmDestino, closeTo(16.6, 0.001));
       expect(l.categoria, 'Comfort');
@@ -236,6 +237,7 @@ void main() {
             'Solicitação de reserva',
             'Amanhã 6:40',
             '48 min (46,5 km)',
+            'Destino: Cambuí, Campinas - SP',
             'Aceitar • R\$ 120,00',
           ]),
           ev(h(20, 1), ['Reserva aceita', 'Amanhã 6:40']),
@@ -253,7 +255,7 @@ void main() {
           EventoLeitura(
             quando: DateTime(2026, 12, 27, 6, 42),
             pacote: uber,
-            textos: ['Encontro com [nome]'],
+            textos: ['Encontro com [nome]', 'Destino: Cambuí, Campinas - SP'],
           ),
           EventoLeitura(
             quando: DateTime(2026, 12, 27, 7, 35),
@@ -350,13 +352,14 @@ void main() {
         ev(h(20, 0), [
           'Solicitação de reserva',
           'Amanhã 6:40',
+          'Destino: Cambuí, Campinas - SP',
           'Aceitar • R\$ 120,00',
         ]),
         ev(h(20, 1), ['Reserva aceita', 'Amanhã 6:40']),
         EventoLeitura(
           quando: DateTime(2026, 12, 27, 6, 42),
           pacote: uber,
-          textos: ['Encontro com [nome]'],
+          textos: ['Encontro com [nome]', 'Destino: Cambuí, Campinas - SP'],
         ),
         EventoLeitura(
           quando: DateTime(2026, 12, 27, 7, 50),
@@ -416,7 +419,9 @@ void main() {
     ]);
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: TelaCorridas(repo: repo, hojeIso: '2026-12-27')),
+        home: Scaffold(
+          body: TelaCorridas(repo: repo, hojeIso: '2026-12-27'),
+        ),
       ),
     );
     await tester.pumpAndSettle();

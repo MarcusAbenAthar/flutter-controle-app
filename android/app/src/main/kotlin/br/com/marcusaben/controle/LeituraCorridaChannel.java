@@ -527,6 +527,60 @@ public class LeituraCorridaChannel {
                 case "notificarAnotada": {
                     String titulo = call.argument("titulo");
                     String texto = call.argument("texto");
+                    Boolean teste = call.argument("teste");
+                    // Item 12: posta consumindo a decisao do
+                    // motor Dart (captureId+cycleId+aceiteMs>0);
+                    // sem decisao valida nao posta. Teste
+                    // explicito da tela Conta e a unica excecao.
+                    java.util.List<?> decisoes =
+                            call.argument("decisoes");
+                    java.util.Set<String> aprovadas =
+                            new java.util.HashSet<>();
+                    if (decisoes != null) {
+                        for (Object o : decisoes) {
+                            if (!(o instanceof java.util.Map)) {
+                                continue;
+                            }
+                            java.util.Map<?, ?> d =
+                                    (java.util.Map<?, ?>) o;
+                            Object cap = d.get("captureId");
+                            Object cyc = d.get("cycleId");
+                            Object ace = d.get("aceiteMs");
+                            long aceiteMs = ace instanceof Number
+                                    ? ((Number) ace).longValue() : 0;
+                            if (LeitorDecisoes.decisaoDartAprovada(
+                                    cap == null ? null
+                                            : cap.toString(),
+                                    cyc == null ? null
+                                            : cyc.toString(),
+                                    aceiteMs)) {
+                                aprovadas.add(cap.toString());
+                            }
+                        }
+                    }
+                    if (!Boolean.TRUE.equals(teste)
+                            && aprovadas.isEmpty()) {
+                        result.success(null);
+                        break;
+                    }
+                    if (!aprovadas.isEmpty()) {
+                        java.util.Set<String> gravadas =
+                                new java.util.HashSet<>(
+                                        prefs.getStringSet(
+                                                "decisao_dart_aviso",
+                                                java.util.Collections
+                                                        .emptySet()));
+                        gravadas.addAll(aprovadas);
+                        // Poda simples: decisao velha nao
+                        // autoriza aviso futuro de outra captura
+                        // (ids sao unicos); teto evita crescer.
+                        if (gravadas.size() > 200) {
+                            gravadas = aprovadas;
+                        }
+                        prefs.edit().putStringSet(
+                                "decisao_dart_aviso", gravadas)
+                                .apply();
+                    }
                     NotificacoesLeitor.mostrarAnotada(activity,
                             titulo == null ? "Corrida anotada" : titulo,
                             texto == null ? "" : texto);

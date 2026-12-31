@@ -42,9 +42,10 @@ public class LeitorDecisoesTest {
     public void projecaoConsumidaOcrDentroDaJanelaAprova() {
         assertTrue(LeitorDecisoes.projecaoAprovada(
                 true, true, false, "consumida-ocr",
-                1000, 1000 + JANELA, JANELA));
+                1000, 1000 + JANELA, JANELA, 2000, true));
         assertTrue(LeitorDecisoes.projecaoAprovada(
-                true, true, true, "", 1000, 2000, JANELA));
+                true, true, true, "", 1000, 2000, JANELA,
+                2000, true));
     }
 
     @Test
@@ -54,6 +55,33 @@ public class LeitorDecisoesTest {
                 1000, 1000 + JANELA + 1, JANELA));
         assertFalse(LeitorDecisoes.projecaoAprovada(
                 true, true, true, "", 100000, 1000, JANELA));
+    }
+
+    // Reauditoria 2 item 12: aberta sozinha nao aprova;
+    // exige aceiteMs > 0, exclusiva provada e decisao Dart.
+    @Test
+    public void projecaoAbertaSemAceiteNaoAprova() {
+        assertFalse(LeitorDecisoes.projecaoAprovada(
+                true, true, true, "", 1000, 2000, JANELA,
+                0, true));
+        assertFalse(LeitorDecisoes.projecaoAprovada(
+                true, true, true, "", 1000, 2000, JANELA,
+                2000, false));
+        assertFalse(LeitorDecisoes.projecaoAprovada(
+                true, true, true, "", 1000, 2000, JANELA,
+                500, true));
+    }
+
+    @Test
+    public void decisaoDartExigeIdentidadeEAceite() {
+        assertFalse(LeitorDecisoes.decisaoDartAprovada(
+                "cap-1", "ciclo-1", 0));
+        assertFalse(LeitorDecisoes.decisaoDartAprovada(
+                "cap-1", "cap-1", 2000));
+        assertFalse(LeitorDecisoes.decisaoDartAprovada(
+                "", "ciclo-1", 2000));
+        assertTrue(LeitorDecisoes.decisaoDartAprovada(
+                "cap-1", "ciclo-1", 2000));
     }
 
     // Item 13: cycleId real nunca e o captureId disfarcado.

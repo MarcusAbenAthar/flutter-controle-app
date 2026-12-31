@@ -28,7 +28,22 @@ final class LeitorDecisoes {
             boolean mesmoPacote, boolean aberta,
             String motivoFechamento, long capturaMs,
             long quandoMs, long janelaMs) {
+        return projecaoAprovada(capturaExiste, mesmoPacote,
+                aberta, motivoFechamento, capturaMs, quandoMs,
+                janelaMs, 0, false);
+    }
+
+    /** Reauditoria 2 item 12: aberta NAO aprova sozinha.
+     *  Exige aceiteMs > 0 (aceite provado da captura) e
+     *  exclusiva provada (selo). Sem isso, sem projecao. */
+    static boolean projecaoAprovada(boolean capturaExiste,
+            boolean mesmoPacote, boolean aberta,
+            String motivoFechamento, long capturaMs,
+            long quandoMs, long janelaMs, long aceiteMs,
+            boolean exclusivaProvada) {
         if (!capturaExiste || !mesmoPacote) return false;
+        if (aceiteMs <= 0 || aceiteMs < capturaMs) return false;
+        if (!exclusivaProvada) return false;
         if (quandoMs - capturaMs > janelaMs
                 || capturaMs - quandoMs > 5000) {
             return false;
@@ -44,6 +59,14 @@ final class LeitorDecisoes {
                 || m.startsWith("ocr-")
                 || "segundo-plano".equals(m)
                 || "overlay-sem-recorte".equals(m);
+    }
+
+    /** Decisao do motor Dart consumida pelo nativo: so
+     *  posta com captureId + cycleId real + aceiteMs > 0
+     *  vindos da decisao Dart (deveAvisarAnotada). */
+    static boolean decisaoDartAprovada(String captureId,
+            String cycleId, long aceiteMs) {
+        return aceiteMs > 0 && cycleIdReal(cycleId, captureId);
     }
 
     /** cycleId real: presente e diferente do captureId.

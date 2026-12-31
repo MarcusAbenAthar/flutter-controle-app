@@ -690,7 +690,7 @@ void main() {
       valorDoCard: valorDoCard,
     );
 
-    test('seleciona o aceite temporalmente mais próximo, não o último da lista', () {
+    test('categoria sozinha não seleciona aceite (item 1)', () {
       const base = 1798372800000;
       final maisAntiga = corrida(id: 'antiga', inicioMs: base + 8 * 60000);
       final maisProxima = corrida(id: 'proxima', inicioMs: base + 2 * 60000);
@@ -702,7 +702,7 @@ void main() {
         quandoMs: base,
       );
 
-      expect(escolhida?.id, 'proxima');
+      expect(escolhida, isNull);
     });
 
     test('não cruza aplicativo nem categoria incompatível', () {

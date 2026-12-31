@@ -4197,7 +4197,12 @@ public class CorridaAccessibilityService extends AccessibilityService {
         // instante do aceite. Sem decisao independente de
         // tempo/categoria aqui — janela e fechamento moram na
         // projecao aprovada (snapshotAprovado/LeitorDecisoes).
-        if (!vinculada || aceiteMs <= 0
+        java.util.Set<String> decisoesDart = prefs.getStringSet(
+                "decisao_dart_aviso", null);
+        boolean dartAprovou = decisoesDart != null
+                && captureId != null
+                && decisoesDart.contains(captureId);
+        if (!vinculada || aceiteMs <= 0 || !dartAprovou
                 || !snapshotAprovado(captureId, pacote, aceiteMs)) {
             return;
         }
@@ -4293,7 +4298,23 @@ public class CorridaAccessibilityService extends AccessibilityService {
                 PREFS, Context.MODE_PRIVATE);
         String snapCaptureId = prefs.getString(
                 "aviso_card_capture_id_" + app, "");
+        // Aceite provado marca SO a captura do snapshot.
+        Captura snap = capturaPorId(snapCaptureId);
+        if (snap != null && snap.aceiteMs == 0
+                && quando >= snap.quandoMs) {
+            snap.aceiteMs = quando;
+        }
+        // Item 12: nativo nao posta por decisao propria;
+        // consome a decisao do motor Dart (captureId
+        // aprovado via canal). Sem ela, aguarda o Dart —
+        // que posta pelo mesmo id ao drenar a fila.
+        java.util.Set<String> decisoesDart = prefs.getStringSet(
+                "decisao_dart_aviso", null);
+        boolean dartAprovou = decisoesDart != null
+                && snapCaptureId != null
+                && decisoesDart.contains(snapCaptureId);
         if (snapCaptureId == null || snapCaptureId.isEmpty()
+                || !dartAprovou
                 || !snapshotAprovado(snapCaptureId, pacote,
                         quando)) {
             String chave = app + "|" + fase + "|"
@@ -4302,8 +4323,8 @@ public class CorridaAccessibilityService extends AccessibilityService {
             if (!chave.equals(ultimoAvisoNaoProjetado)) {
                 ultimoAvisoNaoProjetado = chave;
                 registrarLogMascarado("aviso nao projetado ("
-                        + app + "): sem snapshot aprovado com "
-                        + "identidade");
+                        + app + "): sem decisao do motor Dart "
+                        + "com identidade/aceite");
             }
             return;
         }
@@ -4520,7 +4541,11 @@ public class CorridaAccessibilityService extends AccessibilityService {
                 } else if (("aceita".equals(fase)
                         || "embarque".equals(fase))
                         && c.aceiteMs == 0
-                        && quando >= c.quandoMs) {
+                        && quando >= c.quandoMs
+                        // Item 12: so a captura ativa do pacote
+                        // recebe aceite; aberta qualquer nao.
+                        && c.id.equals(
+                                capturaAtivaPorPacote.get(pacote))) {
                     c.aceiteMs = quando;
                 }
             }
@@ -4628,7 +4653,8 @@ public class CorridaAccessibilityService extends AccessibilityService {
         return LeitorDecisoes.projecaoAprovada(
                 true, c.pacote.equals(pacote), c.aberta,
                 c.motivoFechamento, c.quandoMs, quandoMs,
-                JANELA_CARD_AVISO_MS);
+                JANELA_CARD_AVISO_MS, c.aceiteMs,
+                "exclusiva".equals(c.tipoOferta));
     }
 
     private String appCurto(String pacote) {

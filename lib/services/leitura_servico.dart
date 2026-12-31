@@ -1101,14 +1101,33 @@ class ServicoLeituraCorrida {
 
   /// Aviso dispensável "Corrida anotada" (mesmo id do aviso nativo
   /// da rua: atualiza em vez de duplicar).
-  Future<void> notificarAnotada(Corrida c) =>
-      _notificarTextoAnotada(textoCorridaAnotada(c));
+  Future<void> notificarAnotada(Corrida c, {bool teste = false}) =>
+      _notificarTextoAnotada(
+        textoCorridaAnotada(c),
+        aprovadas: [c],
+        teste: teste,
+      );
 
-  Future<void> _notificarTextoAnotada(String texto) async {
+  Future<void> _notificarTextoAnotada(
+    String texto, {
+    List<Corrida> aprovadas = const [],
+    bool teste = false,
+  }) async {
     try {
       await _channel.invokeMethod('notificarAnotada', {
         'titulo': 'Corrida anotada',
         'texto': texto,
+        'teste': teste,
+        // Decisão do motor Dart: nativo só posta consumindo
+        // captureId/cycleId/aceiteMs aprovados aqui.
+        'decisoes': [
+          for (final c in aprovadas)
+            {
+              'captureId': c.captureId,
+              'cycleId': c.cycleId,
+              'aceiteMs': c.inicioMs,
+            },
+        ],
       });
     } catch (_) {}
   }
@@ -1425,6 +1444,7 @@ class ServicoLeituraCorrida {
               antes: antesPorId[c.id],
               depois: c,
               exigirFrescor: false,
+              exigirIdentidadeAceite: false,
             ),
           ),
         );
@@ -1447,7 +1467,10 @@ class ServicoLeituraCorrida {
         anotadasUnicas[c.id] = c;
       }
       if (estado.monitoramentoLigado && loteAviso.isNotEmpty) {
-        await _notificarTextoAnotada(textoResumoAvisos(loteAviso));
+        await _notificarTextoAnotada(
+          textoResumoAvisos(loteAviso),
+          aprovadas: loteAviso,
+        );
       }
       await _atualizarResumo(repo);
       return ResultadoLeitura(

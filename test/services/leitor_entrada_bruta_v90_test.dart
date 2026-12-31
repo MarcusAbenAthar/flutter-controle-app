@@ -139,6 +139,7 @@ void main() {
     'Uber Reserve: Comfort',
     'Amanhã 6:40',
     '48 min (46,5 km)',
+    'Destino: Cambuí, Campinas - SP',
     'Aceitar • R\$ 120,00',
   ];
 
@@ -148,7 +149,11 @@ void main() {
   group('retroativo (OCR que conclui depois do aceite)', () {
     test('T01 retroativo legítimo aplica valor do card ao aceite', () {
       final lote1 = rodar([
-        ev(uber, 0, aceite(['UberX'])),
+        ev(
+          uber,
+          0,
+          aceite(['UberX', 'Centro, Campinas - SP', 'Cambuí, Campinas - SP']),
+        ),
       ]);
       final semValor = lote1.tocadas.single;
       expect(semValor.valor, 0);
@@ -276,16 +281,24 @@ void main() {
 
     test('T05 exclusiva provada em sequência imediata casa a última '
         'exibida', () {
-      final leitura = interpretarTela(uber, cardUber(), quando: em(0));
+      final leitura = interpretarTela(
+        uber,
+        cardUber(extras: const ['Exclusivo']),
+        quando: em(0),
+      );
       expect(leitura!.tipoOferta, 'exclusiva');
       expect(leitura.exclusivaProvada, isTrue);
 
       final r = rodar([
-        ev(uber, 0, cardUber(valor: '20,00')),
+        ev(uber, 0, cardUber(valor: '20,00', extras: const ['Exclusivo'])),
         ev(
           uber,
           5,
-          cardUber(valor: '35,00', destino: 'Barão Geraldo, Campinas - SP'),
+          cardUber(
+            valor: '35,00',
+            destino: 'Barão Geraldo, Campinas - SP',
+            extras: const ['Exclusivo'],
+          ),
         ),
         ev(uber, 9, aceite()),
       ]);
@@ -364,7 +377,7 @@ void main() {
         ev(uber, 20, aceite()),
         ev(uber, 480, andamento()),
       ]);
-      final anterior = lote1.tocadas.single;
+      expect(lote1.tocadas.single.valor, 18.50);
 
       final lote2 = rodar([
         ev(
@@ -374,9 +387,10 @@ void main() {
         ),
         ev(uber, 600, andamento()),
       ], existentes: lote1.tocadas);
-      expect(lote2.tocadas.map((c) => c.id).toSet(), {anterior.id});
-      expect(lote2.tocadas.single.valor, 18.50);
-      expect(lote2.tocadas.single.status, 'rascunho');
+      // Andamento sem identidade não associa ao único aberto
+      // (item 4): anterior intacta, card novo pendente.
+      expect(lote2.tocadas, isEmpty);
+      expect(temFalha(lote2, 'andamento-sem-identidade'), isTrue);
       expect(lote2.cardsPendentes.values.single.valor, 35.00);
     });
 
@@ -547,8 +561,9 @@ void main() {
       ];
       final leitura = interpretarTela(uber, tela, quando: em(0));
       expect(leitura!.agendada, isFalse);
-      expect(leitura.tipoOferta, 'exclusiva');
-      expect(leitura.exclusivaProvada, isTrue);
+      // Um Aceitar não prova exclusiva (item 2).
+      expect(leitura.tipoOferta, 'desconhecida');
+      expect(leitura.exclusivaProvada, isFalse);
       expect(leitura.valor, 32.50);
 
       final r = rodar([ev(uber, 0, tela), ev(uber, 30, aceite())]);
@@ -574,7 +589,10 @@ void main() {
 
       // Amanhã 06:42 = t0 + 18h42; final 07:35 = +53 min.
       final lote2 = rodar([
-        ev(uber, 67320, const ['Encontro com [nome]']),
+        ev(uber, 67320, const [
+          'Encontro com [nome]',
+          'Destino: Cambuí, Campinas - SP',
+        ]),
         ev(uber, 70500, const ['Última viagem de Comfort R\$ 120,00']),
       ], existentes: lote1.tocadas);
       final corrida = lote2.tocadas.single;
@@ -745,6 +763,7 @@ void main() {
         decidirAvisoAnotada(
           fase: 'aceita',
           quandoMs: 100000,
+          aceiteMs: 100000,
           snapshotAprovadoComIdentidade: true,
           snapshotCardQuandoMs: 90000,
         ),
@@ -755,6 +774,7 @@ void main() {
         decidirAvisoAnotada(
           fase: 'aceita',
           quandoMs: 200000,
+          aceiteMs: 200000,
           snapshotAprovadoComIdentidade: true,
           snapshotCardQuandoMs: 90000,
           aceiteAnteriorMs: 150000,
@@ -766,6 +786,7 @@ void main() {
         decidirAvisoAnotada(
           fase: 'aceita',
           quandoMs: 200000,
+          aceiteMs: 200000,
           snapshotAprovadoComIdentidade: true,
           snapshotCardQuandoMs: 190000,
           aceiteAnteriorMs: 150000,
@@ -783,7 +804,11 @@ void main() {
 
       // Frescor e correção 0→valor no espelho Dart.
       final semValor = rodar([
-        ev(uber, 0, aceite(['UberX'])),
+        ev(
+          uber,
+          0,
+          aceite(['UberX', 'Centro, Campinas - SP', 'Cambuí, Campinas - SP']),
+        ),
       ]).tocadas.single;
       final comValor = rodar(
         [ev(uber, 30, ocr(cardUber()))],

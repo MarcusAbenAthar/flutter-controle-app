@@ -27,6 +27,8 @@ void main() {
     status: status,
     kmDestino: 2,
     inicioMs: ms(inicio ?? base),
+    cycleId: 'ciclo-teste-1',
+    captureId: 'captura-teste-1',
   );
 
   group('v75 texto do aviso', () {
@@ -53,6 +55,7 @@ void main() {
         decidirAvisoAnotada(
           fase: 'aceita',
           quandoMs: ms(base),
+          aceiteMs: ms(base),
           snapshotAprovadoComIdentidade: true,
           snapshotCardQuandoMs: ms(base.subtract(const Duration(seconds: 20))),
         ),
@@ -84,6 +87,7 @@ void main() {
         decidirAvisoAnotada(
           fase: 'aceita',
           quandoMs: ms(base.add(const Duration(minutes: 12))),
+          aceiteMs: ms(base.add(const Duration(minutes: 12))),
           snapshotAprovadoComIdentidade: true,
           snapshotCardQuandoMs: ms(base.add(const Duration(minutes: 11))),
           aceiteAnteriorMs: ms(base),
@@ -103,17 +107,20 @@ void main() {
       );
     });
 
-    test('após encerrada, aceite sem snapshot aprovado: silenciosa (item 12)', () {
-      expect(
-        decidirAvisoAnotada(
-          fase: 'aceita',
-          quandoMs: ms(base.add(const Duration(minutes: 12))),
-          aceiteAnteriorMs: ms(base),
-          faseAnteriorEncerrada: true,
-        ),
-        DecisaoAvisoAnotada.silenciosa,
-      );
-    });
+    test(
+      'após encerrada, aceite sem snapshot aprovado: silenciosa (item 12)',
+      () {
+        expect(
+          decidirAvisoAnotada(
+            fase: 'aceita',
+            quandoMs: ms(base.add(const Duration(minutes: 12))),
+            aceiteAnteriorMs: ms(base),
+            faseAnteriorEncerrada: true,
+          ),
+          DecisaoAvisoAnotada.silenciosa,
+        );
+      },
+    );
 
     test('encerrada e andamento são silenciosos', () {
       for (final fase in ['encerrada', 'andamento', 'espera', 'oferta']) {

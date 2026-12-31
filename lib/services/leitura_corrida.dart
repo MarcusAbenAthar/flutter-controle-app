@@ -107,8 +107,9 @@ class LeituraTela {
   // ausência de marcador NÃO vira exclusiva) ou '' fora de
   // oferta.
   final String tipoOferta;
-  // Prova positiva de oferta única: botão Aceitar (ou selo
-  // Exclusivo) visto SEM Selecionar/Escolher na mesma tela.
+  // Prova positiva de oferta única: SOMENTE selo Exclusivo
+  // explícito com valor e tempo/km, sem Selecionar/Escolher.
+  // Botão Aceitar sozinho NÃO prova (reauditoria 2).
   // Só isto dispensa margem na sequência imediata; tipo
   // 'exclusiva' legado/manual sem a prova não dispensa.
   final bool exclusivaProvada;
@@ -147,6 +148,14 @@ class LeituraTela {
   // excesso (>2) nao ganha dono por posicao; campo fica
   // pendente e a leitura nasce ambigua/conferir.
   final bool extracaoAmbigua;
+  // Valor fora da faixa plausível valor×km/tempo em QUALQUER
+  // fonte (árvore ou OCR): nasce conferir, fora do bruto,
+  // editável — nunca confirmado (Harley v90 R$ 370,51/0,5 km).
+  final bool valorImplausivel;
+  // Tela com vários cards delimitados: cada segmento é um
+  // card com identidade estrutural própria (segmento+captura);
+  // a leitura principal não atribui campos ao primeiro.
+  final List<LeituraTela> cardsSegmentados;
   const LeituraTela({
     required this.app,
     required this.fase,
@@ -184,6 +193,8 @@ class LeituraTela {
     this.passageiroVerificado = false,
     this.valorFinalInequivoco = false,
     this.extracaoAmbigua = false,
+    this.valorImplausivel = false,
+    this.cardsSegmentados = const [],
   });
   bool get cardAmbiguo => valoresCandidatos.length > 1;
 }

@@ -52,6 +52,8 @@ class CardPendente {
   // Extração km/tempo sem dono na captura: valor pode casar,
   // mas nasce conferir e nunca dispensa margem.
   final bool extracaoAmbigua;
+  // Valor implausível valor×km/tempo: conferir fora do bruto.
+  final bool valorImplausivel;
   CardPendente({
     required this.app,
     required this.quandoMs,
@@ -80,6 +82,7 @@ class CardPendente {
     this.captureId = '',
     this.exclusivaProvada = false,
     this.extracaoAmbigua = false,
+    this.valorImplausivel = false,
   }) : valoresCandidatos = List.unmodifiable(valoresCandidatos);
   bool get ambiguo => valoresCandidatos.length > 1;
 
@@ -243,6 +246,7 @@ class CardPendente {
     captureId: captureId,
     exclusivaProvada: exclusivaProvada,
     extracaoAmbigua: extracaoAmbigua,
+    valorImplausivel: valorImplausivel,
   );
 
   /// Cópia sem a chave de casamento: nota/selos morrem no
@@ -272,6 +276,7 @@ class CardPendente {
     captureId: captureId,
     exclusivaProvada: exclusivaProvada,
     extracaoAmbigua: extracaoAmbigua,
+    valorImplausivel: valorImplausivel,
   );
 
   factory CardPendente.deLeitura(LeituraTela l, DateTime quando) {
@@ -302,6 +307,7 @@ class CardPendente {
       captureId: l.captureId.isNotEmpty ? l.captureId : novoCaptureId(l.app),
       exclusivaProvada: l.exclusivaProvada,
       extracaoAmbigua: l.extracaoAmbigua,
+      valorImplausivel: l.valorImplausivel,
     );
     // Nasce aqui, uma vez, com alta entropia (128 bits):
     // id derivado de assinatura colidia entre cards
@@ -333,6 +339,7 @@ class CardPendente {
     if (captureId.isNotEmpty) 'captureId': captureId,
     if (exclusivaProvada) 'exclusivaProvada': true,
     if (extracaoAmbigua) 'extracaoAmbigua': true,
+    if (valorImplausivel) 'valorImplausivel': true,
     if (tipoOferta.isNotEmpty) 'tipoOferta': tipoOferta,
     if (agendada) 'agendada': true,
     if (horarioAgendadoMs > 0) 'horarioAgendadoMs': horarioAgendadoMs,
@@ -365,6 +372,7 @@ class CardPendente {
     captureId: j['captureId'] as String? ?? '',
     exclusivaProvada: j['exclusivaProvada'] == true,
     extracaoAmbigua: j['extracaoAmbigua'] == true,
+    valorImplausivel: j['valorImplausivel'] == true,
   );
 }
 
@@ -590,10 +598,10 @@ class FilaOfertas {
   int? _maisAntigoImediatoMs;
   int? _proximaExpiracaoTombstoneMs;
 
-  /// Teto de tombstones retidos. O teto antigo (200) derrubava
-  /// decisão ainda viva em turno movimentado e ressuscitava
-  /// retrato consumido; 5000 cobre o turno com folga e a poda
-  /// só remove expirado antes de remover o mais antigo.
+  /// Limiar de poda de tombstones EXPIRADOS. Tombstone vivo
+  /// NUNCA é removido pelo teto (reauditoria 2 item 11):
+  /// rajada acima do limiar mantém todas as decisões vivas
+  /// até expirarem; só expirado sai.
   static const tetoTombstones = 5000;
 
   static String _chaveAppValor(String app, double valor) =>
@@ -680,14 +688,13 @@ class FilaOfertas {
     if (duplicado) return;
     _tombstones.add(t);
     _indexarTombstone(t);
-    if (_tombstones.length > tetoTombstones) {
-      // Poda em lote (amortizada): expirado primeiro; só sem
-      // expirado suficiente cai o mais antigo.
+    if (_tombstones.length > tetoTombstones &&
+        _proximaExpiracaoTombstoneMs != null &&
+        _proximaExpiracaoTombstoneMs! <= t.quandoMs) {
+      // Poda só de expirado; vivo fica mesmo acima do limiar.
+      final antes = _tombstones.length;
       _tombstones.removeWhere((e) => !e.vivoEm(t.quandoMs));
-      if (_tombstones.length > tetoTombstones) {
-        _tombstones.removeRange(0, _tombstones.length - tetoTombstones + 1000);
-      }
-      _reconstruirIndiceTombstones();
+      if (_tombstones.length != antes) _reconstruirIndiceTombstones();
     }
   }
 
@@ -1258,17 +1265,21 @@ DecisaoRetroativo decidirCorridaParaCardAtrasado({
     // ou valor iguais), candidato único também é recusado —
     // era o card de outra corrida entrando pelo relógio.
     var pontos = 0.0;
-    var temIdentidade = false;
+    // Identidade forte: captura, ou >=2 evidências
+    // independentes (destino/embarque/km/valor). Categoria
+    // sozinha NÃO aprova (reauditoria 2 item 1): corridas
+    // sucessivas da mesma categoria são o caso comum.
+    var evidencias = 0;
+    var capturaIgual = false;
     if (leitura.captureId.isNotEmpty &&
         corrida.captureId.isNotEmpty &&
         leitura.captureId == corrida.captureId) {
       pontos += 100;
-      temIdentidade = true;
+      capturaIgual = true;
     }
     if (leitura.categoria.isNotEmpty && corrida.categoria.isNotEmpty) {
       if (leitura.categoria.toLowerCase() == corrida.categoria.toLowerCase()) {
-        pontos += 70;
-        temIdentidade = true;
+        pontos += 30;
       } else {
         // Conflito de categoria no retroativo é evidência
         // forte contra: só destino/km comparáveis vencem.
@@ -1285,14 +1296,14 @@ DecisaoRetroativo decidirCorridaParaCardAtrasado({
         a.trim().toLowerCase() != b.trim().toLowerCase();
     if (mesmoLocal(leitura.bairroDestino, corrida.bairroDestino)) {
       pontos += 50;
-      temIdentidade = true;
+      evidencias++;
     }
     if (localConflita(leitura.bairroDestino, corrida.bairroDestino)) {
       pontos -= 50;
     }
     if (mesmoLocal(leitura.bairroEmbarque, corrida.bairroEmbarque)) {
       pontos += 35;
-      temIdentidade = true;
+      evidencias++;
     }
     if (localConflita(leitura.bairroEmbarque, corrida.bairroEmbarque)) {
       pontos -= 35;
@@ -1303,7 +1314,7 @@ DecisaoRetroativo decidirCorridaParaCardAtrasado({
       pontos -= (kmCard - kmCorrida).abs() * 2;
       if ((kmCard - kmCorrida).abs() < 0.2) {
         pontos += 35;
-        temIdentidade = true;
+        evidencias++;
       }
     }
     if (corrida.valor > 0 && leitura.valor > 0) {
@@ -1311,9 +1322,10 @@ DecisaoRetroativo decidirCorridaParaCardAtrasado({
       pontos -= d;
       if (d < 0.01) {
         pontos += 70;
-        temIdentidade = true;
+        evidencias++;
       }
     }
+    final temIdentidade = capturaIgual || evidencias >= 2;
     if (!temIdentidade) {
       temporaisSemIdentidade++;
       continue;
@@ -1357,7 +1369,7 @@ DecisaoRetroativo decidirCorridaParaCardAtrasado({
 /// identidade, pontos não nascem do relógio nem da posição
 /// na fila — agendada também passa pelo motor único, nunca
 /// "primeiro que couber na janela".
-({double pontos, bool identidade}) _pontuarAgendada({
+({double pontos, bool identidade, bool forte}) _pontuarAgendada({
   required LeituraTela leitura,
   required int horarioMs,
   required double valor,
@@ -1368,15 +1380,21 @@ DecisaoRetroativo decidirCorridaParaCardAtrasado({
 }) {
   var pontos = 0.0;
   var identidade = false;
+  // Forte: captura, horário exato, destino, embarque ou
+  // valor exato. Categoria sozinha e horário perto pontuam,
+  // mas não são identidade (reauditoria 2 itens 1/9).
+  var forte = false;
   if (leitura.captureId.isNotEmpty && leitura.captureId == captureId) {
     pontos += 100;
     identidade = true;
+    forte = true;
   }
   if (leitura.horarioAgendadoMs > 0 && horarioMs > 0) {
     final diffMin = (leitura.horarioAgendadoMs - horarioMs).abs() / 60000;
     if (diffMin == 0) {
       pontos += 70;
       identidade = true;
+      forte = true;
     } else if (diffMin <= 15) {
       pontos += 50;
       identidade = true;
@@ -1394,6 +1412,7 @@ DecisaoRetroativo decidirCorridaParaCardAtrasado({
     if ((valor - valorLeitura).abs() < 0.01) {
       pontos += 50;
       identidade = true;
+      forte = true;
     } else {
       pontos -= (valor - valorLeitura).abs() > 50
           ? 50
@@ -1417,16 +1436,18 @@ DecisaoRetroativo decidirCorridaParaCardAtrasado({
       b.isNotEmpty &&
       a.trim().toLowerCase() != b.trim().toLowerCase();
   if (mesmo(bairroDestino, leitura.bairroDestino)) {
-    pontos += 30;
+    pontos += 60;
     identidade = true;
+    forte = true;
   }
-  if (conflita(bairroDestino, leitura.bairroDestino)) pontos -= 30;
+  if (conflita(bairroDestino, leitura.bairroDestino)) pontos -= 60;
   if (mesmo(bairroEmbarque, leitura.bairroEmbarque)) {
-    pontos += 20;
+    pontos += 40;
     identidade = true;
+    forte = true;
   }
-  if (conflita(bairroEmbarque, leitura.bairroEmbarque)) pontos -= 20;
-  return (pontos: pontos, identidade: identidade);
+  if (conflita(bairroEmbarque, leitura.bairroEmbarque)) pontos -= 40;
+  return (pontos: pontos, identidade: identidade, forte: forte);
 }
 
 /// Compatibilidade: mesma decisão, só a corrida (null se
@@ -1750,6 +1771,12 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
 
   var valoresDoCard = 0;
   var valoresLidosDaTela = 0;
+  // Continuidade de sessão no lote: andamento logo após
+  // aceita/andamento do mesmo app, sem oferta interveniente,
+  // é a mesma sessão (identidade de sequência). Andamento
+  // isolado (lote novo) sem identidade forte não associa.
+  final ultimaFasePorApp = <String, FaseCorrida>{};
+  FaseCorrida? faseAnteriorEvento;
   for (final evento in ordenarEventosLeitura(eventos)) {
     captureAtual = evento.captureId.isNotEmpty
         ? evento.captureId
@@ -1851,6 +1878,8 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
       continue;
     }
 
+    faseAnteriorEvento = ultimaFasePorApp[leitura.app];
+    ultimaFasePorApp[leitura.app] = leitura.fase;
     etapasPendentes.add((
       EtapaCiclo.interpretado,
       leitura.valor > 0 ? ResultadoCiclo.ok : ResultadoCiclo.semValor,
@@ -2000,6 +2029,7 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
                 : leitura.categoria,
             reajusteAConfirmar:
                 retro.reajusteAConfirmar ||
+                leitura.valorImplausivel ||
                 leitura.cardAmbiguo ||
                 leitura.extracaoAmbigua,
             valorAmbiguo:
@@ -2010,7 +2040,9 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
                 ? leitura.captureId
                 : retro.captureId,
             valorAnunciadoCard: leitura.valor,
-            reajusteMotivo: leitura.extracaoAmbigua
+            reajusteMotivo: leitura.valorImplausivel
+                ? 'valor-implausivel'
+                : leitura.extracaoAmbigua
                 ? 'extracao-ambigua'
                 : leitura.cardAmbiguo
                 ? 'card-ambiguo'
@@ -2095,6 +2127,36 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
           evento.quando,
           evento.textos.join('|'),
         );
+      }
+      // Item 8: tela com vários cards delimitados registra
+      // UM retrato por segmento, cada um com identidade
+      // estrutural própria; aceite casa por identidade ou
+      // recusa por margem — nunca o primeiro por posição.
+      if (leitura.cardsSegmentados.length >= 2) {
+        var registrouAlgum = false;
+        for (final seg in leitura.cardsSegmentados) {
+          final retratoSeg = RetratoOferta.deLeitura(seg, evento.quando);
+          if (filaOfertas.registrar(retratoSeg)) {
+            registrouAlgum = true;
+            flushCiclo(retratoSeg.cycleIdEfetivo);
+            emitirCiclo(
+              retratoSeg.cycleIdEfetivo,
+              evento.quando,
+              EtapaCiclo.oferta,
+              ResultadoCiclo.ok,
+              'retrato-segmentado-registrado',
+            );
+          }
+        }
+        if (registrouAlgum) {
+          avisos.add(
+            'cards segmentados capturados (${leitura.app}): '
+            '${leitura.cardsSegmentados.length} cards, '
+            'valores ${leitura.cardsSegmentados.map((c) => _brl(c.valor)).join(' / ')} '
+            '— aceite decide por identidade',
+          );
+        }
+        continue;
       }
       final retrato = RetratoOferta.deLeitura(leitura, evento.quando);
       final registrouRetrato = filaOfertas.registrar(retrato);
@@ -2211,7 +2273,7 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
             item: e,
             pontos: p.pontos,
             quandoMs: c.quandoMs,
-            temValor: p.identidade,
+            temValor: p.forte,
           ),
         );
       }
@@ -2267,7 +2329,7 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
             item: c,
             pontos: p.pontos,
             quandoMs: c.inicioMs,
-            temValor: p.identidade,
+            temValor: p.forte,
           ),
         );
       }
@@ -2546,13 +2608,21 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
         if (leitura.fase != FaseCorrida.andamento) break;
       }
     }
-    if (alvosCandidatos.length == 1) {
+    final continuidadeSessao =
+        leitura.fase == FaseCorrida.andamento &&
+        (leitura.fraca ||
+            faseAnteriorEvento == FaseCorrida.aceita ||
+            faseAnteriorEvento == FaseCorrida.andamento);
+    if (alvosCandidatos.length == 1 &&
+        (leitura.fase != FaseCorrida.andamento || continuidadeSessao)) {
       alvo = alvosCandidatos.single;
-    } else if (alvosCandidatos.length > 1) {
-      // Andamento com vários abertos: alvo só por identidade
-      // comparável (captura/categoria/destino/valor/km),
-      // pelo motor único. Sem identidade/margem, andamento
-      // não toca corrida nenhuma — mais recente não é prova.
+    } else if (alvosCandidatos.isNotEmpty &&
+        leitura.fase == FaseCorrida.andamento) {
+      // Andamento: alvo só por identidade forte, MESMO com um
+      // único rascunho aberto (reauditoria 2 item 4). Único
+      // aberto não é prova de que o andamento é dele;
+      // categoria sozinha também não. Sem identidade/margem,
+      // andamento não toca corrida nenhuma.
       final pontuadosAlvo = <PontuadoCasamento<Corrida>>[];
       for (final c in alvosCandidatos) {
         var pontos = 0.0;
@@ -2561,10 +2631,10 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
           pontos += 100;
           identidade = true;
         }
+        var evidenciasAlvo = 0;
         if (leitura.categoria.isNotEmpty && c.categoria.isNotEmpty) {
           if (leitura.categoria.toLowerCase() == c.categoria.toLowerCase()) {
             pontos += 30;
-            identidade = true;
           } else {
             pontos -= 40;
           }
@@ -2579,18 +2649,18 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
             a.trim().toLowerCase() != b.trim().toLowerCase();
         if (mesmo(leitura.bairroDestino, c.bairroDestino)) {
           pontos += 30;
-          identidade = true;
+          evidenciasAlvo++;
         }
         if (conflita(leitura.bairroDestino, c.bairroDestino)) pontos -= 30;
         if (mesmo(leitura.bairroEmbarque, c.bairroEmbarque)) {
           pontos += 20;
-          identidade = true;
+          evidenciasAlvo++;
         }
         if (conflita(leitura.bairroEmbarque, c.bairroEmbarque)) pontos -= 20;
         if (leitura.valor > 0 && c.valor > 0) {
           if ((leitura.valor - c.valor).abs() < 0.01) {
             pontos += 50;
-            identidade = true;
+            evidenciasAlvo++;
           } else {
             pontos -= 20;
           }
@@ -2599,8 +2669,11 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
             c.kmDestino > 0 &&
             (leitura.kmDestino - c.kmDestino).abs() < 0.2) {
           pontos += 20;
-          identidade = true;
+          evidenciasAlvo++;
         }
+        // Forte: captura igual, ou destino + outra evidência,
+        // ou >=2 evidências independentes.
+        if (evidenciasAlvo >= 2) identidade = true;
         pontuadosAlvo.add(
           PontuadoCasamento(
             item: c,
@@ -2717,8 +2790,11 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
             diff > const Duration(hours: 3).inMilliseconds) {
           continue;
         }
+        // Tempo NÃO é identidade (reauditoria 2 item 9):
+        // janela só filtra; pontos nascem da identidade da
+        // tela, distância temporal só penaliza.
         final diffMin = diff.abs() / 60000;
-        var pontos = 100.0 - (diffMin > 75 ? 75 : diffMin);
+        var pontos = -(diffMin > 75 ? 75.0 : diffMin);
         final identidade = _pontuarAgendada(
           leitura: LeituraTela(
             app: leitura.app,
@@ -2742,13 +2818,13 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
             item: c,
             pontos: pontos,
             quandoMs: c.inicioMs,
-            temValor: true,
+            temValor: identidade.forte,
           ),
         );
       }
       final decisaoPromocao = decidirCasamentoPontuado(pontuadasPromocao);
       Corrida? candidata = decisaoPromocao.escolhido;
-      if (candidata == null && pontuadasPromocao.length > 1) {
+      if (candidata == null && pontuadasPromocao.isNotEmpty) {
         emitirFalha(
           SiglaFalha.cas,
           leitura.app,
@@ -3149,6 +3225,25 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
         ambiguo ? 'aceite-ambiguo' : 'aceite-sem-retrato',
       );
     }
+    // Andamento sem identidade havendo rascunho aberto do
+    // app: não associa ao único aberto nem cria segundo
+    // registro (duplicação Harley). Card pendente fica;
+    // aceite/embarque/final com identidade decidem.
+    if (leitura.fase == FaseCorrida.andamento &&
+        !leitura.fraca &&
+        alvo == null &&
+        alvosCandidatos.isNotEmpty &&
+        !promovendoAgendada) {
+      emitirFalha(
+        SiglaFalha.cas,
+        leitura.app,
+        leitura.lidoDaTela,
+        'andamento-sem-identidade',
+        evento.quando,
+        evento.textos.join('|'),
+      );
+      continue;
+    }
     // v27: sinal fraco (km/h, gravação) sem corrida aberta na
     // sessão não cria registro — só atualiza quem já existe
     // (ou confirma card pendente, v40, acima).
@@ -3380,6 +3475,8 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
     var reajuste =
         base.agendada ||
         base.reajusteAConfirmar ||
+        (cardConfirmado?.valorImplausivel ?? false) ||
+        leitura.valorImplausivel ||
         (cardConfirmado?.ambiguo ?? false) ||
         // Extração ambígua respeitada: km/tempo sem dono na
         // captura não confirma valor sozinho.
@@ -3391,7 +3488,11 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
             (cardConfirmado?.valor ?? 0) > 0);
     // Motivo fechado rastreável do conferir (sem texto livre).
     var reajusteMotivo = base.reajusteMotivo;
-    if (cardConfirmado?.extracaoAmbigua == true || leitura.extracaoAmbigua) {
+    if ((cardConfirmado?.valorImplausivel ?? false) ||
+        leitura.valorImplausivel) {
+      reajusteMotivo = 'valor-implausivel';
+    } else if (cardConfirmado?.extracaoAmbigua == true ||
+        leitura.extracaoAmbigua) {
       reajusteMotivo = 'extracao-ambigua';
     } else if (cardConfirmado?.ambiguo == true) {
       reajusteMotivo = 'card-ambiguo';
@@ -3511,6 +3612,8 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
             diffDiv <= referenciaDiv * 0.05;
         reajuste =
             !finalAplicado ||
+            leitura.valorImplausivel ||
+            (cardConfirmado?.valorImplausivel ?? false) ||
             leitura.extracaoAmbigua ||
             (!cardEraOcr &&
                 !excedeuTempo &&
@@ -4313,6 +4416,9 @@ bool corridaFrescaParaAviso(Corrida c, DateTime agora) {
 bool deveAvisarAnotada({
   required Corrida? antes,
   required Corrida depois,
+  // Decisão do motor Dart (item 12): sem aceite provado
+  // (inicioMs>0) e identidade do ciclo, não avisa.
+  bool exigirIdentidadeAceite = true,
   DateTime? agora,
   // false só pra lista "anotadas" do processamento (SnackBar ao
   // abrir o app): heads-up exige frescor, registro não some.
@@ -4320,6 +4426,13 @@ bool deveAvisarAnotada({
 }) {
   // Agendamento não é corrida anotada; promoção avisa.
   if (depois.agendada || depois.cancelada || depois.agendadaVencida) {
+    return false;
+  }
+  if (exigirIdentidadeAceite &&
+      (depois.inicioMs <= 0 ||
+          depois.cycleId.isEmpty ||
+          depois.captureId.isEmpty ||
+          depois.cycleId == depois.captureId)) {
     return false;
   }
   if (exigirFrescor &&
@@ -4339,15 +4452,16 @@ bool deveAvisarAnotada({
   return false;
 }
 
-/// Reauditoria v90 item 12: espelho puro da projeção nativa.
-/// Notificação só projeta snapshot aprovado COM identidade
-/// (captureId do card exclusiva provada); sem identidade
-/// aprovada não avisa — tempo/categoria não decidem.
+/// Reauditoria 2 item 12: decisão do motor Dart. Notificação
+/// só projeta snapshot aprovado COM identidade e aceiteMs>0;
+/// nativo não decide sozinho — consome esta decisão.
 enum DecisaoAvisoAnotada { avisar, suprimir, silenciosa }
 
 DecisaoAvisoAnotada decidirAvisoAnotada({
   required String fase,
   required int quandoMs,
+  // Aceite provado da captura (ms); 0 = sem aceite, nunca avisa.
+  int aceiteMs = 0,
   int? snapshotCardQuandoMs,
   bool snapshotCategoriaCompativel = true,
   bool snapshotAprovadoComIdentidade = false,
@@ -4372,7 +4486,7 @@ DecisaoAvisoAnotada decidirAvisoAnotada({
   final cardNovo =
       cardCompativel &&
       (aceiteAnteriorMs == null || snapshotCardQuandoMs > aceiteAnteriorMs);
-  if (!snapshotAprovadoComIdentidade || !cardCompativel) {
+  if (aceiteMs <= 0 || !snapshotAprovadoComIdentidade || !cardCompativel) {
     return DecisaoAvisoAnotada.silenciosa;
   }
   if (aberta && !cardNovo) return DecisaoAvisoAnotada.suprimir;

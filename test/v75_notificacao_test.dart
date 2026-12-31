@@ -53,16 +53,18 @@ void main() {
         decidirAvisoAnotada(
           fase: 'aceita',
           quandoMs: ms(base),
+          snapshotAprovadoComIdentidade: true,
           snapshotCardQuandoMs: ms(base.subtract(const Duration(seconds: 20))),
         ),
         DecisaoAvisoAnotada.avisar,
       );
     });
 
-    test('sem card: avisa uma vez (texto declara ausência)', () {
+    test('sem snapshot aprovado com identidade: não projeta '
+        '(reauditoria item 12, supersede v75)', () {
       expect(
         decidirAvisoAnotada(fase: 'aceita', quandoMs: ms(base)),
-        DecisaoAvisoAnotada.avisar,
+        DecisaoAvisoAnotada.silenciosa,
       );
     });
 
@@ -73,7 +75,7 @@ void main() {
           quandoMs: ms(base.add(const Duration(minutes: 40))),
           aceiteAnteriorMs: ms(base),
         ),
-        DecisaoAvisoAnotada.suprimir,
+        DecisaoAvisoAnotada.silenciosa,
       );
     });
 
@@ -82,6 +84,7 @@ void main() {
         decidirAvisoAnotada(
           fase: 'aceita',
           quandoMs: ms(base.add(const Duration(minutes: 12))),
+          snapshotAprovadoComIdentidade: true,
           snapshotCardQuandoMs: ms(base.add(const Duration(minutes: 11))),
           aceiteAnteriorMs: ms(base),
         ),
@@ -89,18 +92,18 @@ void main() {
       );
     });
 
-    test('encadeada sem card novo e sem encerrada: suprime', () {
+    test('encadeada sem snapshot aprovado: silenciosa (item 12)', () {
       expect(
         decidirAvisoAnotada(
           fase: 'aceita',
           quandoMs: ms(base.add(const Duration(minutes: 12))),
           aceiteAnteriorMs: ms(base),
         ),
-        DecisaoAvisoAnotada.suprimir,
+        DecisaoAvisoAnotada.silenciosa,
       );
     });
 
-    test('após encerrada, aceite sem card avisa de novo', () {
+    test('após encerrada, aceite sem snapshot aprovado: silenciosa (item 12)', () {
       expect(
         decidirAvisoAnotada(
           fase: 'aceita',
@@ -108,7 +111,7 @@ void main() {
           aceiteAnteriorMs: ms(base),
           faseAnteriorEncerrada: true,
         ),
-        DecisaoAvisoAnotada.avisar,
+        DecisaoAvisoAnotada.silenciosa,
       );
     });
 
@@ -127,20 +130,22 @@ void main() {
         decidirAvisoAnotada(
           fase: 'aceita',
           quandoMs: ms(base.add(const Duration(minutes: 30))),
+          snapshotAprovadoComIdentidade: true,
           snapshotCardQuandoMs: ms(base.add(const Duration(minutes: 11))),
           aceiteAnteriorMs: ms(base),
         ),
-        DecisaoAvisoAnotada.suprimir,
+        DecisaoAvisoAnotada.silenciosa,
       );
       expect(
         decidirAvisoAnotada(
           fase: 'aceita',
           quandoMs: ms(base.add(const Duration(minutes: 12))),
+          snapshotAprovadoComIdentidade: true,
           snapshotCardQuandoMs: ms(base.add(const Duration(minutes: 11))),
           snapshotCategoriaCompativel: false,
           aceiteAnteriorMs: ms(base),
         ),
-        DecisaoAvisoAnotada.suprimir,
+        DecisaoAvisoAnotada.silenciosa,
       );
     });
   });

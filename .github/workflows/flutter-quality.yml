@@ -81,6 +81,10 @@ jobs:
           retention-days: 14
 
       # Compila os dois flavors sem depender de keystore de distribuição.
+      - name: Native unit tests
+        working-directory: android
+        run: ./gradlew :app:testDiretaDebugUnitTest
+
       - name: Build direta debug
         run: flutter build apk --debug --flavor direta
 

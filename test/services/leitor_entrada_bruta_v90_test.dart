@@ -745,6 +745,7 @@ void main() {
         decidirAvisoAnotada(
           fase: 'aceita',
           quandoMs: 100000,
+          snapshotAprovadoComIdentidade: true,
           snapshotCardQuandoMs: 90000,
         ),
         DecisaoAvisoAnotada.avisar,
@@ -754,6 +755,7 @@ void main() {
         decidirAvisoAnotada(
           fase: 'aceita',
           quandoMs: 200000,
+          snapshotAprovadoComIdentidade: true,
           snapshotCardQuandoMs: 90000,
           aceiteAnteriorMs: 150000,
         ),
@@ -764,6 +766,7 @@ void main() {
         decidirAvisoAnotada(
           fase: 'aceita',
           quandoMs: 200000,
+          snapshotAprovadoComIdentidade: true,
           snapshotCardQuandoMs: 190000,
           aceiteAnteriorMs: 150000,
         ),

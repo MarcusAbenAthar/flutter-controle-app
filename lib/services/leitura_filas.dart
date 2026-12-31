@@ -4339,11 +4339,10 @@ bool deveAvisarAnotada({
   return false;
 }
 
-/// v75 espelho puro da decisão do aviso nativo
-/// (CorridaAccessibilityService.avisarSeCorrida), testável sem
-/// aparelho: identidade app+quandoMs do card (ou do aceite),
-/// dedupe por corrida aberta, encadeada com card novo avisa,
-/// embarque tardio e encerrada não renotificam.
+/// Reauditoria v90 item 12: espelho puro da projeção nativa.
+/// Notificação só projeta snapshot aprovado COM identidade
+/// (captureId do card exclusiva provada); sem identidade
+/// aprovada não avisa — tempo/categoria não decidem.
 enum DecisaoAvisoAnotada { avisar, suprimir, silenciosa }
 
 DecisaoAvisoAnotada decidirAvisoAnotada({
@@ -4351,6 +4350,7 @@ DecisaoAvisoAnotada decidirAvisoAnotada({
   required int quandoMs,
   int? snapshotCardQuandoMs,
   bool snapshotCategoriaCompativel = true,
+  bool snapshotAprovadoComIdentidade = false,
   int? aceiteAnteriorMs,
   bool faseAnteriorEncerrada = false,
 }) {
@@ -4372,6 +4372,9 @@ DecisaoAvisoAnotada decidirAvisoAnotada({
   final cardNovo =
       cardCompativel &&
       (aceiteAnteriorMs == null || snapshotCardQuandoMs > aceiteAnteriorMs);
+  if (!snapshotAprovadoComIdentidade || !cardCompativel) {
+    return DecisaoAvisoAnotada.silenciosa;
+  }
   if (aberta && !cardNovo) return DecisaoAvisoAnotada.suprimir;
   return DecisaoAvisoAnotada.avisar;
 }

@@ -1342,6 +1342,19 @@ class ServicoLeituraCorrida {
         // ordem antiga salvava card e podia perder a corrida).
         for (final c in tocadas) {
           await repo.registrarCorridaAutomatica(c);
+          // Reauditoria item 13: propaga cycleId REAL do ciclo
+          // pra imagem de feedback da mesma captura; Java só
+          // vincula captureId idêntico e cycleId != captureId.
+          if (c.captureId.isNotEmpty &&
+              c.cycleId.isNotEmpty &&
+              c.cycleId != c.captureId) {
+            try {
+              await _channel.invokeMethod('vincularCycleIdImagem', {
+                'captureId': c.captureId,
+                'cycleId': c.cycleId,
+              });
+            } catch (_) {}
+          }
         }
         await _salvarCardsPendentes(resultado.cardsPendentes);
         await _salvarTombstones(resultado.tombstones);

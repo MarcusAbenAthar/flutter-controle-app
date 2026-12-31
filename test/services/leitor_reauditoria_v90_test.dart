@@ -559,7 +559,15 @@ void main() {
     test('aceite revisto após 21 min não divide a mesma corrida', () {
       const capCard = 'cap-card-21min-abcdef0123456789';
       final inicial = rodar([
-        ev(uber, 0, cardUber(), captureId: capCard),
+        ev(uber, 0, const [
+          'UberX',
+          'R\$ 18,50',
+          '25 min (1,2 km)',
+          '40 min (6,0 km)',
+          'Centro, Campinas - SP',
+          'Cambuí, Campinas - SP',
+          'Aceitar',
+        ], captureId: capCard),
         ev(uber, 20, aceite(), captureId: 'cap-aceite-21min-abcdef012345'),
       ]);
       final idOriginal = inicial.tocadas.single.id;

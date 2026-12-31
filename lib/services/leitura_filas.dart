@@ -2434,6 +2434,32 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
       );
       continue;
     }
+    // Consulta ao histórico/ganhos não é desfecho da corrida
+    // que está acontecendo agora. Com corrida aberta do mesmo
+    // app, não deixar uma tela antiga fechá-la ou aplicar taxa.
+    if (leitura.encerradaConsulta) {
+      final appConsulta = leitura.app;
+      var temCorridaAberta = false;
+      for (final c in trabalho) {
+        if (c.automatica &&
+            c.origem == appConsulta &&
+            (c.rascunho || c.emAndamento)) {
+          temCorridaAberta = true;
+          break;
+        }
+      }
+      if (temCorridaAberta) {
+        emitirFalha(
+          SiglaFalha.fch,
+          appConsulta,
+          leitura.lidoDaTela,
+          'historico-nao-fecha-corrida-aberta',
+          evento.quando,
+          evento.textos.join('|'),
+        );
+        continue;
+      }
+    }
     // v70: não é oferta = evento do ciclo. Entra na fila do
     // ciclo e drena na ordem global (separação de relógio e
     // armazenamento, nunca reordenação).

@@ -40,6 +40,8 @@ const motivosFechados = <SiglaFalha, Set<String>>{
     'taxa-deslocamento',
     'total-do-dia',
     'ocr-sem-discriminador',
+    'ocr-conferir-sem-discriminador',
+    'fase-oferta-sem-sinal-card',
     'reparo-valor-abaixo-de-2',
     'reparo-historico-contaminado',
     'card-estrutural-expirado-sem-aceite',
@@ -57,6 +59,8 @@ const motivosFechados = <SiglaFalha, Set<String>>{
     'captura-indisponivel',
     'ocr-sem-valor-reconhecido',
     'mesma-aparicao',
+    'tela-virou-aceite-antes-foto',
+    'recaptura-agendada',
     'outro-ent',
   },
   SiglaFalha.cas: {

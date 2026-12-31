@@ -71,7 +71,7 @@ public class LeituraCorridaChannel {
                                     .monitoramentoLigado(activity));
                     estado.put("depuradorLigado", prefs.getBoolean(
                             CorridaAccessibilityService.KEY_DIAG_LIGADO,
-                            false));
+                            true));
                     estado.put("ultimoEventoMs", prefs.getLong(
                             CorridaAccessibilityService
                                     .KEY_ULTIMO_EVENTO_MS, 0));
@@ -424,6 +424,19 @@ public class LeituraCorridaChannel {
                     result.success(prefs.getString(
                             CorridaAccessibilityService.KEY_LOG, ""));
                     break;
+                case "logLimpar":
+                    // Zeramento pos-feedback (motor novo
+                    // 31/12): apaga o log mascarado local.
+                    // commit sincrono - o Dart chama 10 s apos
+                    // enviar o pacote e nao pode falhar em
+                    // silencio nem ressuscitar no restart.
+                    prefs.edit().remove(
+                            CorridaAccessibilityService.KEY_LOG)
+                            .remove(CorridaAccessibilityService
+                                    .KEY_CAPTURAS_RESUMO)
+                            .commit();
+                    result.success(null);
+                    break;
                 case "contarValorCard": {
                     // v40: parser Dart confirmou registro com
                     // valor do primeiro card.
@@ -441,13 +454,15 @@ public class LeituraCorridaChannel {
                     break;
                 }
                 case "lerTelaDefinir": {
-                    // v44: desligada = nenhuma captura; vale no
-                    // proximo card, sem revogar acessibilidade.
-                    Boolean ligadoTela = call.argument("ligado");
+                    // Motor novo 31/12: coleta de telas
+                    // obrigatoria sempre ativa desde a
+                    // instalacao, sem toggle; so o portao geral
+                    // de monitoramento desliga. Setter legado
+                    // (UI em remocao noutra frente) nao desliga.
                     prefs.edit().putBoolean(
                             CorridaAccessibilityService
                                     .KEY_LER_TELA_LIGADO,
-                            ligadoTela == null || ligadoTela).commit();
+                            true).commit();
                     result.success(null);
                     break;
                 }
@@ -629,20 +644,19 @@ public class LeituraCorridaChannel {
                     Map<String, Object> status = new HashMap<>();
                     status.put("ligado", prefs.getBoolean(
                             CorridaAccessibilityService.KEY_DIAG_LIGADO,
-                            false));
+                            true));
                     status.put("quantidade", podarLogDepurador());
                     status.put("erroLeitura", ultimoErroLeituraLog);
                     result.success(status);
                     break;
                 }
                 case "diagDefinir": {
-                    Boolean ligado = call.argument("ligado");
-                    boolean valor = ligado == null || ligado;
+                    // Coleta de telas sempre ativa (motor novo
+                    // 31/12): setter legado nao desliga; apagar
+                    // o log existente segue diagLimpar/logLimpar.
                     prefs.edit().putBoolean(
                             CorridaAccessibilityService.KEY_DIAG_LIGADO,
-                            valor).apply();
-                    // Desligar impede novos registros; apagar o
-                    // log existente e escolha dele (diagLimpar).
+                            true).apply();
                     result.success(null);
                     break;
                 }

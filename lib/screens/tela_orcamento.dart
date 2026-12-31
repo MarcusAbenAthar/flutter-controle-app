@@ -42,6 +42,15 @@ class _TelaOrcamentoState extends State<TelaOrcamento> {
   SugestaoEndereco? destinoSel;
   List<SugestaoEndereco> sugestoesOrigem = [];
   List<SugestaoEndereco> sugestoesDestino = [];
+
+  /// Favoritos e recentes do motorista (locais, por conta):
+  /// entram na busca de início e destino antes do mapa e
+  /// selecionar não faz chamada de rede.
+  final _lugaresStore = const LugaresOrcamentoStore();
+  List<LugarOrcamento> _favoritos = [];
+  List<LugarOrcamento> _recentes = [];
+  List<({LugarOrcamento lugar, bool favorito})> _locaisOrigem = [];
+  List<({LugarOrcamento lugar, bool favorito})> _locaisDestino = [];
   Timer? _timerOrigem;
   Timer? _timerDestino;
   int _seqOrigem = 0;
@@ -135,6 +144,13 @@ class _TelaOrcamentoState extends State<TelaOrcamento> {
       valorMinuto.text = fmtCampo(c.valorMinuto);
       setState(() {});
     });
+    _lugaresStore.carregar().then((lugares) {
+      if (!mounted) return;
+      setState(() {
+        _favoritos = lugares.favoritos;
+        _recentes = lugares.recentes;
+      });
+    });
     ServicoLocalizacao().temPermissao().then((tem) async {
       if (!mounted || !tem) return;
       final pos = await ServicoLocalizacao().ultima();
@@ -195,6 +211,48 @@ class _TelaOrcamentoState extends State<TelaOrcamento> {
         sugestao: ehOrigem ? origemSel : destinoSel,
       );
 
+  /// Texto que a rota geocodifica quando não há coordenada:
+  /// empresa/favorito usa só o endereço salvo, sem o nome na
+  /// frente ("Henkel Jundiaí — Rua..." não geocodifica; a rua
+  /// geocodifica). O nome continua no campo e no texto do
+  /// cliente, via [_enderecoCompleto].
+  String _enderecoParaRota(bool ehOrigem) {
+    final sel = ehOrigem ? origemSel : destinoSel;
+    if (sel != null && sel.ehEmpresa && sel.endereco.isNotEmpty) {
+      return enderecoComNumero(
+        sel.endereco,
+        (ehOrigem ? numeroOrigem : numeroDestino).text,
+        sugestao: sel,
+      );
+    }
+    return _enderecoCompleto(ehOrigem);
+  }
+
+  void _persistirLugares() {
+    _lugaresStore.salvar(_favoritos, _recentes);
+  }
+
+  /// Último lugar usado vai pro topo dos recentes, sem
+  /// duplicar. Só o que foi digitado/selecionado aqui.
+  void _registrarRecenteLugar(LugarOrcamento lugar) {
+    if (lugar.endereco.trim().isEmpty) return;
+    _recentes = registrarRecente(_recentes, lugar);
+    _persistirLugares();
+  }
+
+  /// Lugar de um lado como está na tela (seleção ou digitado),
+  /// pra recente/favorito. Null se o campo está vazio.
+  LugarOrcamento? _lugarDoLado(bool ehOrigem) {
+    final sel = ehOrigem ? origemSel : destinoSel;
+    final numero = (ehOrigem ? numeroOrigem : numeroDestino).text;
+    if (sel != null) {
+      return LugarOrcamento.deSugestao(sel, numeroDigitado: numero);
+    }
+    final texto = (ehOrigem ? origem : destino).text.trim();
+    if (texto.isEmpty) return null;
+    return LugarOrcamento(endereco: texto, numero: numero.trim());
+  }
+
   void _invalidarLado(bool ehOrigem) {
     if (ehOrigem) {
       origemSel = null;
@@ -232,9 +290,26 @@ class _TelaOrcamentoState extends State<TelaOrcamento> {
 
   void _agendarBusca(bool ehOrigem) {
     final texto = _enderecoCompleto(ehOrigem);
+    final digitado = (ehOrigem ? origem : destino).text.trim();
     final seq = ehOrigem ? ++_seqOrigem : ++_seqDestino;
     (ehOrigem ? _timerOrigem : _timerDestino)?.cancel();
-    if ((ehOrigem ? origem : destino).text.trim().length < 3) {
+    // Favorito/recente casa na hora, sem rede: aparece mesmo
+    // se o mapa demorar ou falhar (ex. buscar "Henkel").
+    final locais = digitado.length >= 2
+        ? buscarLugaresLocais(
+            favoritos: _favoritos,
+            recentes: _recentes,
+            consulta: digitado,
+          )
+        : <({LugarOrcamento lugar, bool favorito})>[];
+    setState(() {
+      if (ehOrigem) {
+        _locaisOrigem = locais;
+      } else {
+        _locaisDestino = locais;
+      }
+    });
+    if (digitado.length < 3) {
       setState(() {
         if (ehOrigem) {
           sugestoesOrigem = [];
@@ -277,7 +352,12 @@ class _TelaOrcamentoState extends State<TelaOrcamento> {
         if (!mounted) return;
         if (ehOrigem && seq != _seqOrigem) return;
         if (!ehOrigem && seq != _seqDestino) return;
+        // Favorito/recente encontrado já resolveu pelo nome:
+        // nada de aviso "não achei esse local" por cima dele.
+        final temLocal =
+            (ehOrigem ? _locaisOrigem : _locaisDestino).isNotEmpty;
         final semCorrespondencia =
+            !temLocal &&
             sugestoes.isNotEmpty &&
             !buscaTemCorrespondenciaForte(sugestoes, texto.trim());
         setState(() {
@@ -296,7 +376,7 @@ class _TelaOrcamentoState extends State<TelaOrcamento> {
                       'o bairro mais próximo, ou digite o endereço completo.'
                 : '';
           }
-          if (sugestoes.isEmpty) {
+          if (sugestoes.isEmpty && !temLocal) {
             msgRota =
                 'Nada encontrado para essa busca. Tente o nome da empresa com a cidade, ou o endereço com rua, bairro e cidade.';
           }
@@ -305,10 +385,14 @@ class _TelaOrcamentoState extends State<TelaOrcamento> {
         if (!mounted) return;
         if (ehOrigem && seq != _seqOrigem) return;
         if (!ehOrigem && seq != _seqDestino) return;
-        setState(
-          () => msgRota =
-              'Não consegui buscar sugestões agora. Confira a conexão ou complete o endereço com bairro e cidade.',
-        );
+        // Sem rede, favorito/recente continua selecionável:
+        // só avisa quando não há nada local pra usar.
+        if ((ehOrigem ? _locaisOrigem : _locaisDestino).isEmpty) {
+          setState(
+            () => msgRota =
+                'Não consegui buscar sugestões agora. Confira a conexão ou complete o endereço com bairro e cidade.',
+          );
+        }
       }
     });
     if (ehOrigem) {
@@ -343,13 +427,18 @@ class _TelaOrcamentoState extends State<TelaOrcamento> {
         origemSel = s;
         _origemAproximada = aproximada;
         sugestoesOrigem = [];
+        _locaisOrigem = [];
       } else {
         destinoSel = s;
         _destinoAproximada = aproximada;
         sugestoesDestino = [];
+        _locaisDestino = [];
       }
       _limparRotaAutomatica();
     });
+    _registrarRecenteLugar(
+      LugarOrcamento.deSugestao(s, numeroDigitado: numeroController.text),
+    );
     if (origemSel != null && destinoSel != null) {
       _buscarRota();
     } else {
@@ -363,8 +452,8 @@ class _TelaOrcamentoState extends State<TelaOrcamento> {
   Future<void> _buscarRota() async {
     // Com o número: sem seleção, é esse texto completo que a
     // geocodificação (Nominatim) recebe.
-    final ini = _enderecoCompleto(true);
-    final des = _enderecoCompleto(false);
+    final ini = _enderecoParaRota(true);
+    final des = _enderecoParaRota(false);
     final selIni = origemSel;
     final selDes = destinoSel;
     if (ini.isEmpty || des.isEmpty) {
@@ -420,8 +509,8 @@ class _TelaOrcamentoState extends State<TelaOrcamento> {
       }
       if (!mounted) return;
       // Endereços mudaram durante a busca: não sobrescreve a tela.
-      if (_enderecoCompleto(true) != ini ||
-          _enderecoCompleto(false) != des ||
+      if (_enderecoParaRota(true) != ini ||
+          _enderecoParaRota(false) != des ||
           !identical(origemSel, selIni) ||
           !identical(destinoSel, selDes)) {
         return;
@@ -431,6 +520,13 @@ class _TelaOrcamentoState extends State<TelaOrcamento> {
         _pedagiosVoltaRota = volta;
         _aplicarAlternativa(0);
       });
+      // Usou no orçamento: entra nos recentes (destino por
+      // último, pra ficar no topo). Cobre também endereço
+      // digitado sem selecionar sugestão.
+      final lugarOrigem = _lugarDoLado(true);
+      final lugarDestino = _lugarDoLado(false);
+      if (lugarOrigem != null) _registrarRecenteLugar(lugarOrigem);
+      if (lugarDestino != null) _registrarRecenteLugar(lugarDestino);
     } catch (e) {
       if (!mounted) return;
       final mensagem = e.toString().replaceFirst('Exception: ', '');
@@ -672,8 +768,11 @@ class _TelaOrcamentoState extends State<TelaOrcamento> {
 
   Widget _listaSugestoes(bool ehOrigem) {
     final sugestoes = ehOrigem ? sugestoesOrigem : sugestoesDestino;
+    final locais = ehOrigem ? _locaisOrigem : _locaisDestino;
     final aviso = ehOrigem ? _avisoOrigem : _avisoDestino;
-    if (sugestoes.isEmpty) return const SizedBox.shrink();
+    if (sugestoes.isEmpty && locais.isEmpty) {
+      return const SizedBox.shrink();
+    }
     final rotuloDistancia = ehOrigem ? 'do destino' : 'da partida';
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -684,6 +783,25 @@ class _TelaOrcamentoState extends State<TelaOrcamento> {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
               child: Text(aviso, style: Theme.of(context).textTheme.bodySmall),
+            ),
+          for (final local in locais)
+            ListTile(
+              dense: true,
+              leading: Icon(
+                local.favorito ? Icons.star : Icons.history,
+                size: 20,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+              title: Text(local.lugar.titulo),
+              subtitle: Text(
+                [
+                  local.favorito ? 'Favorito' : 'Usado antes',
+                  if (local.lugar.enderecoCompleto.isNotEmpty &&
+                      local.lugar.enderecoCompleto != local.lugar.titulo)
+                    local.lugar.enderecoCompleto,
+                ].join(' • '),
+              ),
+              onTap: () => _selecionar(ehOrigem, local.lugar.paraSugestao()),
             ),
           for (final s in sugestoes)
             ListTile(
@@ -703,6 +821,235 @@ class _TelaOrcamentoState extends State<TelaOrcamento> {
               onTap: () => _selecionar(ehOrigem, s),
             ),
         ],
+      ),
+    );
+  }
+
+  /// Salvar favorito: nome + endereço, já preenchido com o
+  /// destino (ou início) da tela. Coordenada da seleção só é
+  /// guardada se o endereço não for alterado no diálogo.
+  Future<void> _salvarFavorito() async {
+    final ehOrigem =
+        destino.text.trim().isEmpty && origem.text.trim().isNotEmpty;
+    final base = _lugarDoLado(ehOrigem);
+    final nomeController = TextEditingController(text: base?.nome ?? '');
+    final enderecoController =
+        TextEditingController(text: base?.endereco ?? '');
+    final numeroController = TextEditingController(text: base?.numero ?? '');
+    var erro = '';
+    final salvou = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Salvar favorito'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Dê um nome ao lugar. Depois é só buscar pelo '
+                  'nome no início ou no destino.',
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: nomeController,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(
+                    labelText: 'Nome do lugar',
+                    hintText: 'Ex.: Henkel Jundiaí',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: enderecoController,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(
+                    labelText: 'Endereço',
+                    hintText: 'Rua, bairro, cidade - UF',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: numeroController,
+                  keyboardType: TextInputType.text,
+                  decoration: const InputDecoration(labelText: 'Número'),
+                ),
+                if (erro.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(
+                      erro,
+                      style: TextStyle(
+                        color: Theme.of(ctx).colorScheme.error,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (nomeController.text.trim().isEmpty ||
+                    enderecoController.text.trim().isEmpty) {
+                  setDialogState(
+                    () => erro = 'Preencha o nome e o endereço do lugar.',
+                  );
+                  return;
+                }
+                Navigator.pop(ctx, true);
+              },
+              child: const Text('Salvar favorito'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (salvou != true || !mounted) {
+      nomeController.dispose();
+      enderecoController.dispose();
+      numeroController.dispose();
+      return;
+    }
+    final enderecoIgual =
+        enderecoController.text.trim() == (base?.endereco ?? '') &&
+            numeroController.text.trim() == (base?.numero ?? '');
+    final favorito = LugarOrcamento(
+      nome: nomeController.text.trim(),
+      endereco: enderecoController.text.trim(),
+      numero: numeroController.text.trim(),
+      lat: enderecoIgual ? base?.lat : null,
+      lon: enderecoIgual ? base?.lon : null,
+    );
+    nomeController.dispose();
+    enderecoController.dispose();
+    numeroController.dispose();
+    setState(() => _favoritos = adicionarFavorito(_favoritos, favorito));
+    _persistirLugares();
+    _aviso(
+      context,
+      'Favorito salvo: ${favorito.nome}. Busque pelo nome no '
+      'início ou no destino.',
+    );
+  }
+
+  /// Acesso direto aos favoritos e recentes: tocar em Início
+  /// ou Destino preenche aquele campo. Lixeira apaga o item.
+  Future<void> _abrirFavoritosRecentes() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          Widget item(LugarOrcamento lugar, {required bool favorito}) {
+            return ListTile(
+              leading: Icon(
+                favorito ? Icons.star : Icons.history,
+                color: Theme.of(ctx).colorScheme.primary,
+              ),
+              title: Text(lugar.titulo),
+              subtitle: lugar.enderecoCompleto == lugar.titulo
+                  ? null
+                  : Text(lugar.enderecoCompleto),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextButton(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _selecionar(true, lugar.paraSugestao());
+                    },
+                    child: const Text('Início'),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _selecionar(false, lugar.paraSugestao());
+                    },
+                    child: const Text('Destino'),
+                  ),
+                  IconButton(
+                    tooltip: favorito
+                        ? 'Apagar favorito'
+                        : 'Apagar dos recentes',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () {
+                      setState(() {
+                        if (favorito) {
+                          _favoritos = removerLugar(_favoritos, lugar);
+                        } else {
+                          _recentes = removerLugar(_recentes, lugar);
+                        }
+                      });
+                      _persistirLugares();
+                      setSheetState(() {});
+                    },
+                  ),
+                ],
+              ),
+            );
+          }
+
+          return SafeArea(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(ctx).size.height * 0.85,
+              ),
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+                children: [
+                  Text(
+                    'Favoritos e recentes',
+                    style: Theme.of(ctx).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Toque em Início ou Destino para usar o lugar '
+                    'neste orçamento.',
+                    style: Theme.of(ctx).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Favoritos',
+                    style: Theme.of(ctx).textTheme.titleSmall,
+                  ),
+                  if (_favoritos.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        'Nenhum favorito ainda. Toque em "Salvar '
+                        'favorito" e dê um nome ao lugar, ex.: '
+                        'Henkel Jundiaí.',
+                      ),
+                    )
+                  else
+                    for (final f in _favoritos) item(f, favorito: true),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Usados antes',
+                    style: Theme.of(ctx).textTheme.titleSmall,
+                  ),
+                  if (_recentes.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        'Nenhum lugar usado ainda. Os últimos '
+                        'endereços do orçamento aparecem aqui.',
+                      ),
+                    )
+                  else
+                    for (final r in _recentes) item(r, favorito: false),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -828,7 +1175,8 @@ class _TelaOrcamentoState extends State<TelaOrcamento> {
             'Digite empresa ou endereço, o número ao lado, e selecione '
             'nas sugestões: KM, tempo e pedágios são buscados e '
             'continuam editáveis. Busca e rota gratuitas do '
-            'OpenStreetMap (Photon/OSRM).',
+            'OpenStreetMap (Photon/OSRM). Lugar que você usa '
+            'sempre: salve como favorito e busque pelo nome.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ),
@@ -864,6 +1212,28 @@ class _TelaOrcamentoState extends State<TelaOrcamento> {
               style: TextStyle(fontSize: 12),
             ),
           ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _abrirFavoritosRecentes,
+                  icon: const Icon(Icons.star_outline),
+                  label: const Text('Favoritos e recentes'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _salvarFavorito,
+                  icon: const Icon(Icons.bookmark_add_outlined),
+                  label: const Text('Salvar favorito'),
+                ),
+              ),
+            ],
+          ),
+        ),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

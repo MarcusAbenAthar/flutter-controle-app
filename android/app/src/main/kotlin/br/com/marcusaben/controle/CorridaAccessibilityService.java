@@ -356,16 +356,19 @@ public class CorridaAccessibilityService extends AccessibilityService {
             s.contOfertaArvore = 0; s.contOfertaOcr = 0;
             s.contOfertaOcrValor = 0; s.contOfertaSemCaptura = 0;
             s.contOfertaExclusiva = 0; s.contOfertaRadar = 0;
-            s.contOfertaLista = 0; s.contOfertaAgendada = 0; s.ultimoTipoOferta = "";
+            s.contOfertaLista = 0; s.contOfertaAgendada = 0;
             s.ultimoSinalForte = ""; s.ultimoSinalForteMs = 0;
         }
     }
 
-    /** v44 chave da captura + OCR do card. Padrao ligada
-     *  (aprovado pelo Marcus); desligada = nenhuma captura. */
+    /** Motor novo 31/12 (decisao Marcus): coleta de telas
+     *  obrigatoria e sempre ativa, local no aparelho, sem
+     *  toggle/opt-in no nativo; nada sai sem o toque de
+     *  feedback. A flag antiga nao desliga mais a captura -
+     *  quem remove a UI e outra frente. O portao que resta
+     *  e o monitoramento (escolha do motorista). */
     static boolean lerTelaLigado(Context ctx) {
-        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .getBoolean(KEY_LER_TELA_LIGADO, true);
+        return true;
     }
 
     /** Portao interno do monitoramento (v23). Padrao ligado:
@@ -452,11 +455,14 @@ public class CorridaAccessibilityService extends AccessibilityService {
             editor.putBoolean(KEY_MONITORAMENTO_LIGADO, true);
             mudou = true;
         }
-        if (!prefs.contains(KEY_DIAG_LIGADO)) {
-            editor.putBoolean(KEY_DIAG_LIGADO, false);
+        // Motor novo 31/12: coleta de telas obrigatoria -
+        // materializa ligada mesmo se uma versao anterior
+        // gravou desligada; nao depende de toggle/opt-in.
+        if (!prefs.getBoolean(KEY_DIAG_LIGADO, false)) {
+            editor.putBoolean(KEY_DIAG_LIGADO, true);
             mudou = true;
         }
-        if (!prefs.contains(KEY_LER_TELA_LIGADO)) {
+        if (!prefs.getBoolean(KEY_LER_TELA_LIGADO, false)) {
             editor.putBoolean(KEY_LER_TELA_LIGADO, true);
             mudou = true;
         }
@@ -812,6 +818,14 @@ public class CorridaAccessibilityService extends AccessibilityService {
             "leitura_imagem_feedback_pacote";
     static final String KEY_IMAGEM_TIPO_OFERTA =
             "leitura_imagem_feedback_tipo_oferta";
+    // Marcador tecnico do candidato OCR conferir (sem
+    // discriminador): atravessa a mascara de saida como
+    // proveniencia, sem dado pessoal. Contrato com o Dart:
+    // candidato fora do bruto ate prova de aceite/casamento.
+    static final String MARCADOR_OCR_CONFERIR =
+            "OCR sem discriminador - conferir";
+    static final String KEY_CAPTURAS_RESUMO =
+            "leitura_capturas_resumo_v1";
     private long contDiagRepetidas = 0;
     // v71 capacidade triplicada (Marcus 22:05): depurador
     // 300 -> 900 snapshots, retencao 48h -> 144h,
@@ -952,6 +966,12 @@ public class CorridaAccessibilityService extends AccessibilityService {
     // v24: dump/fila fora da thread principal.
     private final java.util.concurrent.ExecutorService executor =
             java.util.concurrent.Executors.newSingleThreadExecutor();
+    // Motor novo 31/12 (A6): foto/OCR em executor proprio -
+    // fila/dump nao atrasam a foto a ponto de ela sair na
+    // tela do aceite, nem o OCR segura a fila do ciclo.
+    private final java.util.concurrent.ExecutorService
+            executorOcr = java.util.concurrent.Executors
+                    .newSingleThreadExecutor();
     private long ultimaPersistenteMs = 0;
     private long contEventos = -1;
     private long contUber = 0;
@@ -976,7 +996,6 @@ public class CorridaAccessibilityService extends AccessibilityService {
     private long contOfertaRadar = 0;
     private long contOfertaLista = 0;
     private long contOfertaAgendada = 0;
-    private String ultimoTipoOferta = "";
     private String ultimoSinalForte = "";
     private long ultimoSinalForteMs = 0;
     private long ultimoFlushContadoresMs = 0;
@@ -1336,7 +1355,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
             // uma oferta seguinte nao pode herdar o cooldown da
             // captura anterior enquanto o executor ainda processa
             // o aceite/andamento.
-            faseForteDesdeCaptura = true;
+            marcarFaseForteDesdeCaptura(pacote);
             ultimoSinalForte = fase + " (" + pacote + ")";
             ultimoSinalForteMs = quando;
         }
@@ -1671,9 +1690,9 @@ public class CorridaAccessibilityService extends AccessibilityService {
             // avaliada e enfileirada SEPARADA: oferta numa
             // janela nao contamina a principal e vice-versa.
             // Pacote continua exigido em toda raiz (trava v20).
-            boolean diagLigado = getSharedPreferences(PREFS,
-                    Context.MODE_PRIVATE)
-                    .getBoolean(KEY_DIAG_LIGADO, false);
+            // Coleta de telas obrigatoria sempre ativa
+            // (motor novo 31/12): sem depender de flag.
+            boolean diagLigado = true;
             long agora = System.currentTimeMillis();
             List<Object[]> janelas = new ArrayList<>();
             // {raiz, descricao}
@@ -1876,9 +1895,6 @@ public class CorridaAccessibilityService extends AccessibilityService {
                 if (event != null) agendarRechecagem(pacote);
                 return;
             }
-            if (!diagLigado) {
-                registrarDescarte("depurador-desligado", pacote);
-            }
             // v44: arvore primeiro — captura + OCR so quando o
             // card/lista aparece e a arvore vem sem valor.
             // v56: rede de seguranca — "Aceitar" sem valor na
@@ -1902,40 +1918,70 @@ public class CorridaAccessibilityService extends AccessibilityService {
                         && Boolean.TRUE.equals(item[10]);
                 String assinaturaItem = assinaturaCard(
                         pacoteOferta, linhasC, (Rect) item[5]);
-                boolean oferta = "oferta".equals(item[4])
-                        && ofertaTratada.add(pacoteOferta + "|"
-                                + assinaturaItem);
-                // v62 arquitetura: foto/OCR SO onde a arvore
-                // vem vazia de dados do card (lista/exclusiva
-                // 99 desenhadas, Radar desenhado) — oferta
-                // reconhecida sem valor exposto. Arvore com
-                // valor nunca fotografa; escrever a arvore e
-                // o caminho leve padrao.
+                String faseItem = (String) item[4];
                 DetectorOferta.Farejo farejo =
                         DetectorOferta.farejar(linhasC);
+                // Motor novo 31/12 (A2/A3): card na tela =
+                // coleta obrigatoria. Botao Aceitar/Selecionar/
+                // Escolher (fonte unica) + sinal de card promove
+                // a janela a oferta mesmo se a fase nao fechou
+                // (layout novo), e o farejo NUNCA bloqueia foto/
+                // OCR de janela ja classificada oferta - sniff
+                // nao e portao. Telas de ciclo/ignorada nao
+                // promovem: aceite/andamento nao vira oferta.
+                boolean botaoOferta =
+                        DetectorOferta.temBotaoOferta(linhasC);
+                boolean sinalCard = botaoOferta
+                        || alternativaItem
+                        || (sinalDeCard(linhasC)
+                                && discriminadorCard(linhasC));
+                boolean fasePromovivel = "sem-fase".equals(faseItem)
+                        || "andamento-fraco".equals(faseItem);
+                if (!"oferta".equals(faseItem) && fasePromovivel
+                        && botaoOferta && sinalDeCard(linhasC)) {
+                    faseItem = "oferta";
+                    item[4] = "oferta";
+                    registrarPortaoOferta(pacoteOferta, linhasC,
+                            (Rect) item[5],
+                            "promovida-botao-aceitar-sem-fase");
+                }
+                boolean oferta = "oferta".equals(faseItem)
+                        && ofertaTratada.add(pacoteOferta + "|"
+                                + assinaturaItem);
                 if (!oferta) {
-                    // v82 diagnostico: farejo de oferta sem
-                    // fase oferta era invisivel (nenhum motivo
-                    // registrado) — proxima corrida sem valor
-                    // prova em qual portao parou.
-                    if (farejo == DetectorOferta.Farejo
-                            .OFERTA_PROVAVEL) {
+                    // Descarte sempre com motivo nomeado: farejo
+                    // de oferta fora de fase de ciclo prova em
+                    // qual portao parou; mesma assinatura na
+                    // mesma varredura e a mesma aparicao em
+                    // outra janela (a primeira ja coleta, A4).
+                    if ("oferta".equals(faseItem)) {
+                        registrarPortaoOferta(pacoteOferta,
+                                linhasC, (Rect) item[5],
+                                "janela-duplicada-mesma-aparicao");
+                    } else if (farejo == DetectorOferta.Farejo
+                                    .OFERTA_PROVAVEL
+                            && fasePromovivel) {
                         registrarPortaoOferta(pacoteOferta,
                                 linhasC, (Rect) item[5],
                                 "farejo-oferta-sem-fase-oferta:"
-                                        + item[4]);
+                                        + faseItem);
                     }
                     continue;
                 }
-                // v70: foto+OCR (leitura pesada) so com farejo
-                // de oferta provavel do detector barato — ou
-                // pela conjuncao estrita da captura alternativa.
-                if (farejo != DetectorOferta.Farejo
-                                .OFERTA_PROVAVEL
-                        && !alternativaItem) {
+                if (!sinalCard
+                        && farejo != DetectorOferta.Farejo
+                                .OFERTA_PROVAVEL) {
+                    // Fase oferta sem nenhum sinal de card nem
+                    // farejo: descarte nomeado e contado, nunca
+                    // retorno silencioso.
+                    TaxonomiaFalha.registrar(this, "ENT",
+                            pacoteOferta, false,
+                            "fase-oferta-sem-sinal-card",
+                            assinaturaItem);
                     registrarPortaoOferta(pacoteOferta, linhasC,
                             (Rect) item[5],
-                            "fase-oferta-sem-farejo:" + farejo);
+                            "fase-oferta-sem-sinal-card:"
+                                    + farejo);
                     continue;
                 }
                 // v67: gap ANTES de registrar a vista — registrar
@@ -2856,7 +2902,8 @@ public class CorridaAccessibilityService extends AccessibilityService {
             if ("Valor lido da tela".equals(l)) continue;
             // Marcadores estruturais tecnicos atravessam a
             // mascara (sem dado pessoal, sao a proveniencia).
-            if ("Lista de corridas sem texto exposto".equals(l)
+            if (MARCADOR_OCR_CONFERIR.equals(l)
+                    || "Lista de corridas sem texto exposto".equals(l)
                     || "Card Uber sem texto exposto".equals(l)
                     || "Card desenhado sem texto exposto"
                             .equals(l)) {
@@ -3169,23 +3216,11 @@ public class CorridaAccessibilityService extends AccessibilityService {
             + "|\\d+(?:[.,]\\d+)?\\s*km\\b.*\\d+\\s*min\\b)");
 
     static boolean temAceitar(List<String> linhas) {
-        // v60 (dump 26/12 06:47): "Aceitar dinheiro" e
-        // interruptor da tela de preferencias/filtros da Uber,
-        // nao botao de aceite — virava oferta exclusiva e o
-        // OCR pescava valor que nao era card. Botao e
-        // "Aceitar" seco ou aceitar viagem/corrida/solicitacao.
-        for (String l : linhas) {
-            String n = norm(l);
-            if (n.equals("aceitar")
-                    || n.startsWith("aceitar viagem")
-                    || n.startsWith("aceitar corrida")
-                    || n.startsWith("aceitar solicitacao")
-                    // v61: botao da reserva "Aceitar • R$ X".
-                    || n.matches("^aceitar\\s*[•|\\-]\\s*r\\$.*")) {
-                return true;
-            }
-        }
-        return false;
+        // Fonte unica do vocabulario (DetectorOferta, A3):
+        // "Aceitar Comfort"/"Aceitar - R$" e botao de oferta
+        // aqui, na fase e no farejo; "Aceitar dinheiro"
+        // (preferencias) nao e em nenhum dos tres.
+        return DetectorOferta.temBotaoAceitar(linhas);
     }
 
     /** v56: sinal de card alem do botao — valor, "N min (M km)",
@@ -3292,11 +3327,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
             while (m.find()) {
                 String depois = l.substring(m.end())
                         .trim().toLowerCase();
-                if (depois.startsWith("/km")
-                        || depois.startsWith("por km")
-                        || depois.startsWith("/min")
-                        || depois.startsWith("por min")
-                        || depois.startsWith("/hora")) continue;
+                if (LeitorDecisoes.ehSufixoTaxa(depois)) continue;
                 double v = parseValor(m.group(1));
                 if (v > 0 && v <= 2000) return v;
             }
@@ -3409,18 +3440,22 @@ public class CorridaAccessibilityService extends AccessibilityService {
         for (String l : linhas) n.add(norm(l));
         boolean aceitar = false, recusar = false, selecionar = false;
         for (String l : n) {
-            if (l.equals("aceitar")
-                    || l.startsWith("aceitar viagem")
-                    || l.startsWith("aceitar corrida")
-                    || l.startsWith("aceitar solicitacao")
-                    || l.matches("^aceitar\\s*[•|\\-]\\s*r\\$.*")) {
-                aceitar = true;
-            }
+            // Fonte unica (DetectorOferta, A3): o mesmo
+            // vocabulario do farejo e de temAceitar.
+            if (DetectorOferta.ehBotaoAceitar(l)) aceitar = true;
             if (l.equals("recusar") || l.startsWith("recusar ")) recusar = true;
             // Radar de Viagens ("Selecionar") e lista 99
             // ("Escolher"): primeiro card, nao aceite.
-            if (l.equals("selecionar") || l.equals("escolher")
-                    || l.startsWith("escolher ")) selecionar = true;
+            if (DetectorOferta.ehBotaoSelecionar(l)) {
+                selecionar = true;
+            }
+        }
+        // Motor novo 31/12: OCR com valor plausivel + km/tempo
+        // sem discriminador pousa como candidato conferir
+        // (marcador tecnico nosso, pos-OCR); fase oferta para
+        // nao cair na amostra sem-fase da fila nem sumir.
+        if (linhas.contains(MARCADOR_OCR_CONFERIR)) {
+            return "oferta";
         }
         // v28: retorno a espera (menu 99 real) fecha corrida aberta
         // no parser Dart; aqui so entra na fila, sem aviso visual.
@@ -3566,7 +3601,8 @@ public class CorridaAccessibilityService extends AccessibilityService {
         double maior = 0;
         for (String l : linhas) {
             String n = norm(l);
-            if (n.contains("taxa") || n.contains("desconto")
+            if (n.contains("taxa") || n.contains("espera")
+                    || n.contains("desconto")
                     || n.contains("pedagio") || n.contains("saldo")
                     || n.contains("meta") || n.contains("semana")
                     || n.contains("bonus") || n.contains("tendencia")
@@ -3631,11 +3667,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
                 String depois = norm(l.substring(m.end())).trim();
                 // v67: taxa R$/min (Ganhos de R$0,69/min) nao
                 // e valor de corrida.
-                if (depois.startsWith("/km")
-                        || depois.startsWith("por km")
-                        || depois.startsWith("/min")
-                        || depois.startsWith("por min")
-                        || depois.startsWith("/hora")) {
+                if (LeitorDecisoes.ehSufixoTaxa(depois)) {
                     continue;
                 }
                 double v = parseValor(m.group(1));
@@ -3759,7 +3791,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
         if ("aceita".equals(faseAtual) || "andamento".equals(faseAtual)
                 || "encerrada".equals(faseAtual)
                 || "espera".equals(faseAtual)) {
-            faseForteDesdeCaptura = true;
+            marcarFaseForteDesdeCaptura(pacote);
         }
         // v75 (Marcus 28/12): snapshot do card ao enfileirar a
         // oferta — o aviso de aceite usa valor/km DO CARD, sem
@@ -3775,6 +3807,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
         // Desconhecida/estrutural/lista/radar nunca alimentam
         // o snapshot do aviso.
         if ("oferta".equals(faseAtual)
+                && !linhas.contains(MARCADOR_OCR_CONFERIR)
                 && "exclusiva".equals(tipoOferta(linhas))
                 && captureId != null && !captureId.isEmpty()
                 && motivoDescarteCaptura(captureId, pacote)
@@ -3787,7 +3820,9 @@ public class CorridaAccessibilityService extends AccessibilityService {
         // mesma aparicao (mesmo pacote/tipo em 10 s) nao
         // conta duas vezes; valor diferente conta de novo.
         if ("oferta".equals(faseAtual)) {
-            String tipoContado = tipoOferta(linhas);
+            String tipoContado = linhas.contains(
+                    MARCADOR_OCR_CONFERIR)
+                    ? "desconhecida" : tipoOferta(linhas);
             double valorContado = maiorValor(linhas);
             String assinaturaContada = assinaturaCard(pacote, linhas);
             boolean mesmaAparicao =
@@ -4433,21 +4468,49 @@ public class CorridaAccessibilityService extends AccessibilityService {
     // nao recaptura em 30 s).
     static final long ESPERA_CAPTURA_MS = 180;
     static final long INTERVALO_CAPTURA_MS = 3500;
-    private long ultimaCapturaMs = 0;
-    private long ultimaOfertaVistaMs = 0;
-    private String ultimaAssinaturaCaptura = "";
+    // Motor novo 31/12 (B2): estado da captura POR PACOTE -
+    // Uber nao contamina 99 nem o contrario (gap, mesma
+    // aparicao, fase forte e assinatura eram globais).
+    private final java.util.Map<String, Long>
+            ultimaCapturaMsPorPacote = new java.util.HashMap<>();
+    private final java.util.Map<String, Long>
+            ultimaOfertaVistaMsPorPacote =
+            new java.util.HashMap<>();
+    private final java.util.Map<String, String>
+            ultimaAssinaturaCapturaPorPacote =
+            new java.util.HashMap<>();
     // v72 (item B): mesma-aparicao so pula se a foto anterior
     // rendeu valor e nao houve fase forte (aceite/embarque/
-    // encerrada/espera) entre as capturas.
-    private volatile String ultimaAssinaturaCapturaComValor = "";
-    private volatile boolean faseForteDesdeCaptura = false;
-    private String ultimaAssinaturaVista = "";
+    // encerrada/espera) entre as capturas - por pacote.
+    private final java.util.Map<String, String>
+            ultimaAssinaturaCapturaComValorPorPacote =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Map<String, Boolean>
+            faseForteDesdeCapturaPorPacote =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Map<String, String>
+            ultimaAssinaturaVistaPorPacote =
+            new java.util.HashMap<>();
+    private final java.util.Map<String, String>
+            ultimoTipoOfertaPorPacote = new java.util.HashMap<>();
+
+    private boolean faseForteDesdeCaptura(String pacote) {
+        return Boolean.TRUE.equals(
+                faseForteDesdeCapturaPorPacote.get(pacote));
+    }
+
+    private void marcarFaseForteDesdeCaptura(String pacote) {
+        if (pacote != null) {
+            faseForteDesdeCapturaPorPacote.put(pacote, true);
+        }
+    }
     private String ultimaAssinaturaContada = "";
     private String ultimoTipoContado = "";
     private String ultimoPacoteContado = "";
     private double ultimoValorContado = 0;
     private long ultimaContagemOfertaMs = 0;
-    private String ultimaChaveMotivo = "";
+    private final java.util.Map<String, String>
+            ultimaChaveMotivoPorPacote = new java.util.HashMap<>();
     private long ultimoLogSemCapturaMs = 0;
     private TextRecognizer reconhecedor;
 
@@ -4477,6 +4540,14 @@ public class CorridaAccessibilityService extends AccessibilityService {
         volatile String motivoFechamento = "";
         volatile long aceiteMs = 0;
         volatile String chaveAlternativa = "";
+        // Motor novo 31/12 (B1): contadores por captureId -
+        // disparo x foto x OCR x pouso distinguiveis no
+        // pacote de diagnostico, sem nome/endereco. Sem isso
+        // "ocr=0 repetido" era invisivel (feedback 13).
+        volatile int disparos = 0;
+        volatile int fotos = 0;
+        volatile int ocrs = 0;
+        volatile String pouso = "";
 
         Captura(String id, String pacote, String assinatura,
                 long quandoMs, String tipoOferta,
@@ -4517,24 +4588,25 @@ public class CorridaAccessibilityService extends AccessibilityService {
     }
 
     /** Abre (ou reusa, mesma aparicao) a captura do card.
-     *  Captura nova diferente no mesmo pacote ENCERRA a
-     *  anterior: OCR atrasado dela nao pousa no ciclo novo. */
+     *  Motor novo 31/12 (A4): captura e por APARICAO/janela
+     *  (assinatura inclui bounds), nao por pacote - a
+     *  segunda janela NAO mata a primeira; cada uma pousa
+     *  ou descarta com o proprio captureId e motivo. A
+     *  "ativa" do pacote e so a mais recente (aceite/
+     *  snapshot); as outras expiram pela validade ou pelo
+     *  fechamento do ciclo, nunca por substituicao. */
     private Captura abrirCaptura(String pacote,
             String assinatura, long quando, String tipoOferta,
             boolean alternativa) {
         synchronized (travaCapturas) {
-            String ativaId = capturaAtivaPorPacote.get(pacote);
-            Captura ativa = ativaId == null ? null
-                    : capturas.get(ativaId);
-            if (ativa != null && ativa.aberta
-                    && ativa.assinatura.equals(assinatura)
-                    && quando - ativa.quandoMs
-                            < SILENCIO_NOVA_APARICAO_MS) {
-                return ativa;
-            }
-            if (ativa != null && ativa.aberta) {
-                fecharCapturaInterno(ativa,
-                        "captura-substituida");
+            for (Captura c : capturas.values()) {
+                if (c.aberta && c.pacote.equals(pacote)
+                        && c.assinatura.equals(assinatura)
+                        && quando - c.quandoMs
+                                < SILENCIO_NOVA_APARICAO_MS) {
+                    capturaAtivaPorPacote.put(pacote, c.id);
+                    return c;
+                }
             }
             Captura nova = new Captura(novoCaptureId(), pacote,
                     assinatura, quando,
@@ -4547,6 +4619,50 @@ public class CorridaAccessibilityService extends AccessibilityService {
                     && quando - c.quandoMs
                             > VALIDADE_CAPTURA_MS * 4);
             return nova;
+        }
+    }
+
+    /** Resumo por captureId no log mascarado + prefs (ultimas
+     *  20 linhas): disparo x foto x OCR x pouso, so app/hora/
+     *  contadores/motivo - sem nome, endereco ou texto. E o
+     *  que o pacote de diagnostico carrega para reconstruir
+     *  a captura (feedback 13 nao permitia). Chamado FORA de
+     *  travaCapturas (log usa TRAVA_FILA). */
+    private void registrarResumoCaptura(Captura c) {
+        if (c == null) return;
+        synchronized (TRAVA_FILA) {
+        try {
+            String linha = "captura capture="
+                    + c.id.substring(0, 8)
+                    + " pkg=" + appCurto(c.pacote)
+                    + " quando=" + c.quandoMs
+                    + " tipo=" + c.tipoOferta
+                    + " disparos=" + c.disparos
+                    + " fotos=" + c.fotos
+                    + " ocr=" + c.ocrs
+                    + " pouso=" + (c.pouso.isEmpty()
+                            ? (c.aberta ? "aberta"
+                                    : c.motivoFechamento)
+                            : c.pouso);
+            registrarLogMascarado(linha);
+            SharedPreferences prefs = getSharedPreferences(
+                    PREFS, Context.MODE_PRIVATE);
+            String anterior = prefs.getString(
+                    KEY_CAPTURAS_RESUMO, "");
+            java.util.List<String> linhas =
+                    new java.util.ArrayList<>();
+            if (!anterior.isEmpty()) {
+                linhas.addAll(java.util.Arrays.asList(
+                        anterior.split("\n")));
+            }
+            linhas.removeIf(l -> l.contains(
+                    "capture=" + c.id.substring(0, 8)));
+            linhas.add(linha);
+            while (linhas.size() > 20) linhas.remove(0);
+            prefs.edit().putString(KEY_CAPTURAS_RESUMO,
+                    String.join("\n", linhas)).apply();
+        } catch (Throwable ignored) {
+        }
         }
     }
 
@@ -4572,6 +4688,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
      *  aviso sem valor), depois disso descarta. */
     private void aoVerFaseForte(String pacote, String fase,
             long quando) {
+        java.util.List<Captura> fechadas = new ArrayList<>();
         synchronized (travaCapturas) {
             for (Captura c : capturas.values()) {
                 if (!c.aberta || !c.pacote.equals(pacote)) {
@@ -4580,6 +4697,10 @@ public class CorridaAccessibilityService extends AccessibilityService {
                 if ("encerrada".equals(fase)
                         || "espera".equals(fase)) {
                     fecharCapturaInterno(c, "ciclo-encerrado");
+                    if (c.pouso.isEmpty()) {
+                        c.pouso = "descartado:ciclo-encerrado";
+                    }
+                    fechadas.add(c);
                 } else if (("aceita".equals(fase)
                         || "embarque".equals(fase))
                         && c.aceiteMs == 0
@@ -4592,6 +4713,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
                 }
             }
         }
+        for (Captura c : fechadas) registrarResumoCaptura(c);
     }
 
     private void fecharTodasCapturas(String motivo) {
@@ -4622,12 +4744,18 @@ public class CorridaAccessibilityService extends AccessibilityService {
                         ? "ocr-captura-substituida"
                         : "ocr-captura-encerrada";
             }
-            if (agora - c.quandoMs > VALIDADE_CAPTURA_MS) {
+            // Validade nao trunca a graca pos-aceite (B3):
+            // aceite aos 25 s ainda tem os 15 s de graca.
+            if (agora - c.quandoMs > VALIDADE_CAPTURA_MS
+                    && (c.aceiteMs == 0 || agora - c.aceiteMs
+                            > GRACA_OCR_POS_ACEITE_MS)) {
                 fecharCapturaInterno(c, "captura-expirada");
                 return "ocr-captura-expirada";
             }
             if (c.aceiteMs > 0 && agora - c.aceiteMs
-                    > GRACA_OCR_POS_ACEITE_MS) {
+                    > GRACA_OCR_POS_ACEITE_MS
+                    && agora - c.quandoMs
+                            > VALIDADE_CAPTURA_MS) {
                 fecharCapturaInterno(c, "graca-pos-aceite");
                 return "ocr-captura-encerrada";
             }
@@ -4649,6 +4777,11 @@ public class CorridaAccessibilityService extends AccessibilityService {
                 + " capture=" + (captureId == null
                         || captureId.length() < 8 ? "?"
                         : captureId.substring(0, 8)));
+        Captura c = capturaPorId(captureId);
+        if (c != null && c.pouso.isEmpty()) {
+            c.pouso = "descartado:" + motivo;
+            registrarResumoCaptura(c);
+        }
         return true;
     }
 
@@ -4661,11 +4794,17 @@ public class CorridaAccessibilityService extends AccessibilityService {
             falhaCapturaPorAssinatura.put(
                     c.pacote + "|" + c.assinatura,
                     System.currentTimeMillis());
-            if (c.assinatura.equals(ultimaAssinaturaCaptura)) {
-                ultimaAssinaturaCaptura = "";
+            if (c.assinatura.equals(
+                    ultimaAssinaturaCapturaPorPacote
+                            .get(c.pacote))) {
+                ultimaAssinaturaCapturaPorPacote.remove(c.pacote);
             }
         }
         fecharCaptura(captureId, motivo);
+        if (c != null && c.pouso.isEmpty()) {
+            c.pouso = "descartado:" + motivo;
+        }
+        registrarResumoCaptura(c);
     }
 
     private Captura capturaPorId(String captureId) {
@@ -4726,18 +4865,23 @@ public class CorridaAccessibilityService extends AccessibilityService {
     private long registrarOfertaVista(String pacote,
             List<String> linhas, Rect bounds, long agora) {
         carregarContadores();
-        long gapAnterior = ultimaOfertaVistaMs == 0
-                ? Long.MAX_VALUE : agora - ultimaOfertaVistaMs;
+        long ultimaVista = ultimaOfertaVistaMsPorPacote
+                .getOrDefault(pacote, 0L);
+        long gapAnterior = ultimaVista == 0
+                ? Long.MAX_VALUE : agora - ultimaVista;
         String assinatura = assinaturaCard(pacote, linhas, bounds);
-        boolean nova = !assinatura.equals(ultimaAssinaturaVista)
-                || agora - ultimaOfertaVistaMs
+        boolean nova = !assinatura.equals(
+                ultimaAssinaturaVistaPorPacote.get(pacote))
+                || agora - ultimaVista
                         >= SILENCIO_NOVA_APARICAO_MS;
         if (nova) {
             // v64: contador conta no enfileirar (fonte unica,
             // mesmo ponto do log); aqui so dedupe/tipo/motivo.
-            ultimoTipoOferta = tipoOferta(linhas);
-            ultimaAssinaturaVista = assinatura;
-            ultimaOfertaVistaMs = agora;
+            ultimoTipoOfertaPorPacote.put(pacote,
+                    tipoOferta(linhas));
+            ultimaAssinaturaVistaPorPacote.put(pacote,
+                    assinatura);
+            ultimaOfertaVistaMsPorPacote.put(pacote, agora);
         }
         return gapAnterior;
     }
@@ -4760,50 +4904,64 @@ public class CorridaAccessibilityService extends AccessibilityService {
             case "captura-vazia-valor-pendente":
                 TaxonomiaFalha.registrar(this, "ENT", pacote,
                         true, "captura-vazia",
-                        ultimaAssinaturaVista);
+                        assinaturaVista(pacote));
                 break;
             case "captura-preta-valor-pendente":
                 TaxonomiaFalha.registrar(this, "ENT", pacote,
                         true, "captura-preta",
-                        ultimaAssinaturaVista);
+                        assinaturaVista(pacote));
                 break;
             case "captura-indisponivel-valor-pendente":
                 TaxonomiaFalha.registrar(this, "ENT", pacote,
                         true, "captura-indisponivel",
-                        ultimaAssinaturaVista);
+                        assinaturaVista(pacote));
                 break;
             case "ocr-sem-valor-reconhecido":
                 TaxonomiaFalha.registrar(this, "ENT", pacote,
                         true, "ocr-sem-valor-reconhecido",
-                        ultimaAssinaturaVista);
+                        assinaturaVista(pacote));
                 break;
             case "mesma-aparicao-ja-capturada":
                 // v72 (item B): pulo por mesma aparicao aparece
                 // no placar (ENT), nao so como motivo interno.
                 TaxonomiaFalha.registrar(this, "ENT", pacote,
                         true, "mesma-aparicao",
-                        ultimaAssinaturaVista);
+                        assinaturaVista(pacote));
                 break;
             case "ocr-sem-discriminador-descartado":
                 TaxonomiaFalha.registrar(this, "CLS", pacote,
                         true, "ocr-sem-discriminador",
-                        ultimaAssinaturaVista);
+                        assinaturaVista(pacote));
+                break;
+            case "ocr-conferir-sem-discriminador":
+                TaxonomiaFalha.registrar(this, "CLS", pacote,
+                        true, "ocr-conferir-sem-discriminador",
+                        assinaturaVista(pacote));
                 break;
             default:
                 break;
         }
         String chave = pacote + "|" + motivo + "|"
-                + ultimaAssinaturaVista;
-        if (!chave.equals(ultimaChaveMotivo)) {
-            ultimaChaveMotivo = chave;
+                + assinaturaVista(pacote);
+        if (!chave.equals(ultimaChaveMotivoPorPacote
+                .get(pacote))) {
+            ultimaChaveMotivoPorPacote.put(pacote, chave);
+            String tipoVista = ultimoTipoOfertaPorPacote
+                    .getOrDefault(pacote, "");
             registrarLogMascarado("oferta "
-                    + (ultimoTipoOferta.isEmpty()
-                            ? "" : ultimoTipoOferta + " ")
+                    + (tipoVista.isEmpty() ? "" : tipoVista + " ")
                     + "(" + appCurto(pacote) + "): " + motivo);
         }
     }
 
-    private String ultimaChavePortaoOferta = "";
+    private String assinaturaVista(String pacote) {
+        return ultimaAssinaturaVistaPorPacote
+                .getOrDefault(pacote, "");
+    }
+
+    private final java.util.Map<String, String>
+            ultimaChavePortaoOfertaPorPacote =
+            new java.util.HashMap<>();
 
     /** v82: log mascarado 1x por aparicao/portao, sem PII
      *  (so app, fase/farejo e hash da assinatura). */
@@ -4811,8 +4969,9 @@ public class CorridaAccessibilityService extends AccessibilityService {
             List<String> linhas, Rect bounds, String portao) {
         String chave = pacote + "|" + portao + "|"
                 + assinaturaCard(pacote, linhas, bounds);
-        if (chave.equals(ultimaChavePortaoOferta)) return;
-        ultimaChavePortaoOferta = chave;
+        if (chave.equals(ultimaChavePortaoOfertaPorPacote
+                .get(pacote))) return;
+        ultimaChavePortaoOfertaPorPacote.put(pacote, chave);
         registrarLogMascarado("oferta (" + appCurto(pacote)
                 + "): portao " + portao);
     }
@@ -4844,18 +5003,33 @@ public class CorridaAccessibilityService extends AccessibilityService {
         return null;
     }
 
+    /** Gate de foto que nao dispara agora REAGENDA a
+     *  recoleta do pacote para quando o gate vencer (A5/B1):
+     *  card parado na tela recaptura; nunca retorno
+     *  silencioso sem recaptura. A recoleta reabre/reusa a
+     *  captura da mesma aparicao e tenta de novo; se o card
+     *  sumiu, nada acontece. */
+    private void agendarRecaptura(String pacote, long atrasoMs) {
+        TaxonomiaFalha.registrar(this, "ENT", pacote, true,
+                "recaptura-agendada", pacote);
+        heartbeatHandler.postDelayed(() -> {
+            try {
+                if (!monitoramentoLigado(this)) return;
+                coletarEProcessarJanelas(pacote, null);
+            } catch (Throwable e) {
+                registrarErro(e);
+            }
+        }, Math.max(200, atrasoMs));
+    }
+
     private void tentarCapturarCard(String pacote,
             List<String> linhas, Rect bounds, long agora,
             long gapOferta, Rect limitesJanela, int tipoJanela,
             Captura captura) {
         try {
-            ultimaOfertaVistaMs = agora;
-            if (!lerTelaLigado(this)) {
-                registrarMotivoOferta(pacote,
-                        "leitura-pela-tela-desligada", agora, true);
-                fecharCaptura(captura.id, "leitura-tela-desligada");
-                return;
-            }
+            ultimaOfertaVistaMsPorPacote.put(pacote, agora);
+            // Coleta obrigatoria sempre ativa (motor novo
+            // 31/12): nenhum flag de tela desliga a foto/OCR.
             if (Build.VERSION.SDK_INT < 30) {
                 // Android <11 sem takeScreenshot: degrada pro
                 // valor pendente editavel, sem crash.
@@ -4865,29 +5039,40 @@ public class CorridaAccessibilityService extends AccessibilityService {
                             "android-antigo-sem-captura", agora,
                             true);
                 }
+                captura.pouso = "descartado:sem-captura-android";
                 fecharCaptura(captura.id, "sem-captura-android");
+                registrarResumoCaptura(captura);
                 return;
             }
             String assinatura = assinaturaCard(pacote, linhas, bounds);
+            boolean faseForte = faseForteDesdeCaptura(pacote);
             Long falhaRecente = falhaCapturaPorAssinatura
                     .get(pacote + "|" + assinatura);
             if (falhaRecente != null
                     && agora - falhaRecente
                             < INTERVALO_CAPTURA_MS
-                    && !faseForteDesdeCaptura) {
+                    && !faseForte) {
                 registrarMotivoOferta(pacote,
                         "intervalo-minimo-entre-capturas", agora,
                         true);
+                agendarRecaptura(pacote, INTERVALO_CAPTURA_MS
+                        - (agora - falhaRecente) + 150);
                 return;
             }
             boolean mesmaAparicao = DetectorOferta
                     .devePularMesmaAparicao(
-                            assinatura.equals(ultimaAssinaturaCaptura),
+                            assinatura.equals(
+                                    ultimaAssinaturaCapturaPorPacote
+                                            .get(pacote)),
                             gapOferta,
                             assinatura.equals(
-                                    ultimaAssinaturaCapturaComValor),
-                            faseForteDesdeCaptura);
+                                    ultimaAssinaturaCapturaComValorPorPacote
+                                            .get(pacote)),
+                            faseForte);
             if (mesmaAparicao) {
+                // Gate terminal contado: a foto desta mesma
+                // aparicao ja rendeu valor e pousou; recapturar
+                // nao acrescenta. Motivo nomeado no placar.
                 registrarMotivoOferta(pacote,
                         "mesma-aparicao-ja-capturada", agora,
                         false);
@@ -4897,19 +5082,26 @@ public class CorridaAccessibilityService extends AccessibilityService {
             // nao uma oferta diferente nem outro app. Lista 99 e
             // overlays Uber podem trocar de card antes de 3,5 s;
             // bloquear globalmente fazia a oferta nova desaparecer.
-            boolean mesmaAssinatura =
-                    assinatura.equals(ultimaAssinaturaCaptura);
+            boolean mesmaAssinatura = assinatura.equals(
+                    ultimaAssinaturaCapturaPorPacote.get(pacote));
+            long ultimaCaptura = ultimaCapturaMsPorPacote
+                    .getOrDefault(pacote, 0L);
             if (mesmaAssinatura
-                    && !faseForteDesdeCaptura
-                    && agora - ultimaCapturaMs < INTERVALO_CAPTURA_MS) {
+                    && !faseForte
+                    && agora - ultimaCaptura
+                            < INTERVALO_CAPTURA_MS) {
                 registrarMotivoOferta(pacote,
                         "intervalo-minimo-entre-capturas", agora,
                         true);
+                agendarRecaptura(pacote, INTERVALO_CAPTURA_MS
+                        - (agora - ultimaCaptura) + 150);
                 return;
             }
-            ultimaCapturaMs = agora;
-            ultimaAssinaturaCaptura = assinatura;
-            faseForteDesdeCaptura = false;
+            ultimaCapturaMsPorPacote.put(pacote, agora);
+            ultimaAssinaturaCapturaPorPacote.put(pacote,
+                    assinatura);
+            faseForteDesdeCapturaPorPacote.put(pacote, false);
+            captura.disparos++;
             carregarContadores();
             contOfertaOcr++;
             flushContadores(false);
@@ -4959,6 +5151,45 @@ public class CorridaAccessibilityService extends AccessibilityService {
         return 0.32;
     }
 
+    /** Fase atual das janelas do pacote, relida no instante
+     *  da foto (A6). "oferta" se qualquer janela do pacote
+     *  ainda e card; senao a fase de ciclo encontrada;
+     *  "sem-fase" se nada fecha (card desenhado sem texto da
+     *  99 nao prova nem refuta - fotografa e o OCR decide). */
+    private String faseAtualPacote(String pacote) {
+        String ciclo = null;
+        try {
+            for (AccessibilityWindowInfo janela : getWindows()) {
+                AccessibilityNodeInfo raiz = janela.getRoot();
+                if (raiz == null) continue;
+                CharSequence pj = raiz.getPackageName();
+                if (pj == null || !pacote.equals(pj.toString())) {
+                    raiz.recycle();
+                    continue;
+                }
+                List<String> linhas = new ArrayList<>();
+                coletar(raiz, linhas, new int[]{0}, 0, null,
+                        new ArrayList<>(), new Rect[1], false,
+                        new long[5]);
+                raiz.recycle();
+                String fase = faseDaTela(linhas);
+                if ("oferta".equals(fase)) return "oferta";
+                if (ciclo == null
+                        && ("aceita".equals(fase)
+                                || "embarque".equals(fase)
+                                || "andamento".equals(fase)
+                                || "encerrada".equals(fase)
+                                || "espera".equals(fase))) {
+                    ciclo = fase;
+                }
+            }
+        } catch (Throwable e) {
+            registrarErro(e);
+            return "sem-fase";
+        }
+        return ciclo == null ? "sem-fase" : ciclo;
+    }
+
     private void capturarCard(String pacote, Rect recorte,
             long quando, int tentativa, Rect limitesJanela,
             int tipoJanela, double fracaoTopo,
@@ -4991,7 +5222,25 @@ public class CorridaAccessibilityService extends AccessibilityService {
                 falharCaptura(captureId, "segundo-plano");
                 return;
             }
-            takeScreenshot(Display.DEFAULT_DISPLAY, executor,
+            // A6: revalida que a tela ainda e card no instante
+            // da foto. Se virou aceite/embarque/andamento/fim,
+            // a foto nao sai e nada enfileira como oferta com
+            // a identidade do card - descarte nomeado/contado.
+            String faseAgora = faseAtualPacote(pacote);
+            if (!"oferta".equals(faseAgora)
+                    && !"sem-fase".equals(faseAgora)) {
+                TaxonomiaFalha.registrar(this, "ENT", pacote,
+                        true, "tela-virou-aceite-antes-foto",
+                        captureId);
+                registrarMotivoOferta(pacote,
+                        "tela-virou-" + faseAgora
+                                + "-antes-da-foto",
+                        System.currentTimeMillis(), true);
+                falharCaptura(captureId,
+                        "tela-virou-aceite-antes-foto");
+                return;
+            }
+            takeScreenshot(Display.DEFAULT_DISPLAY, executorOcr,
                     new TakeScreenshotCallback() {
                 @Override
                 public void onSuccess(ScreenshotResult resultado) {
@@ -5029,6 +5278,11 @@ public class CorridaAccessibilityService extends AccessibilityService {
                                     "captura-vazia");
                         }
                         return;
+                    }
+                    Captura capFotoPronta =
+                            capturaPorId(captureId);
+                    if (capFotoPronta != null) {
+                        capFotoPronta.fotos++;
                     }
                     if (descartarSeCapturaEncerrada(captureId,
                             pacote, "foto-pronta")) {
@@ -5285,7 +5539,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
         lerVariante(pacote, bitmap, quando, recorte, tentativa,
                 recorteDesc, bitmap, "original",
                 new ArrayList<>(), fracaoTopo, fracaoBase,
-                limitesJanela, tipoJanela, captureId);
+                limitesJanela, tipoJanela, captureId, null);
     }
 
     /** v62 mapa de cards: variantes em sequencia ate achar
@@ -5300,7 +5554,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
             String nomeVariante, List<String> perdedoras,
             double fracaoTopo, double fracaoBase,
             Rect limitesJanela, int tipoJanela,
-            String captureId) {
+            String captureId, ResultadoOcr anterior) {
         try {
             if (reconhecedor == null) {
                 reconhecedor = TextRecognition.getClient(
@@ -5308,7 +5562,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
             }
             InputImage imagem = InputImage.fromBitmap(variante, 0);
             reconhecedor.process(imagem)
-                    .addOnSuccessListener(executor, texto -> {
+                    .addOnSuccessListener(executorOcr, texto -> {
                         try {
                             // OCR atrasado de captura encerrada
                             // nao extrai nem pousa.
@@ -5322,7 +5576,22 @@ public class CorridaAccessibilityService extends AccessibilityService {
                                 return;
                             }
                             ResultadoOcr r = extrairOcr(texto);
-                            if (r.valor <= 0
+                            Captura capOcr =
+                                    capturaPorId(captureId);
+                            if (capOcr != null) capOcr.ocrs++;
+                            // A7: primeiro valor>0 nao encerra a
+                            // busca se a foto original nao prova
+                            // card (sem km/tempo, discriminador
+                            // nem Aceitar) - pode ser total do
+                            // dia; a faixa ancorada decide, e o
+                            // resultado anterior fica de reserva.
+                            boolean valorSemProva =
+                                    "original".equals(nomeVariante)
+                                    && r.valor > 0
+                                    && !temMinKm(r.linhas)
+                                    && !discriminadorCard(r.linhas)
+                                    && !temAceitar(r.linhas);
+                            if ((r.valor <= 0 || valorSemProva)
                                     && !"invertida-ampliada"
                                             .equals(nomeVariante)) {
                                 boolean inverter =
@@ -5354,7 +5623,9 @@ public class CorridaAccessibilityService extends AccessibilityService {
                                             perd, fracaoTopo,
                                             fracaoBase, limitesJanela,
                                             tipoJanela,
-                                            captureId);
+                                            captureId,
+                                            r.valor > 0 ? r
+                                                    : anterior);
                                     return;
                                 }
                             }
@@ -5362,10 +5633,19 @@ public class CorridaAccessibilityService extends AccessibilityService {
                                     && !variante.isRecycled()) {
                                 variante.recycle();
                             }
+                            // Faixa sem valor nao apaga o valor
+                            // da foto original guardado.
+                            ResultadoOcr escolhido =
+                                    r.valor > 0 || anterior == null
+                                            ? r : anterior;
                             concluirOcr(pacote, original, quando,
                                     recorte, tentativa,
-                                    recorteDesc, nomeVariante,
-                                    perdedoras, r, limitesJanela,
+                                    recorteDesc,
+                                    escolhido == anterior
+                                            ? "original"
+                                            : nomeVariante,
+                                    perdedoras, escolhido,
+                                    limitesJanela,
                                     tipoJanela, fracaoTopo,
                                     captureId);
                         } catch (Throwable e) {
@@ -5377,7 +5657,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
                             falharCaptura(captureId, "ocr-erro");
                         }
                     })
-                    .addOnFailureListener(executor, e -> {
+                    .addOnFailureListener(executorOcr, e -> {
                         registrarErro(e);
                         if (variante != original) variante.recycle();
                         original.recycle();
@@ -5451,21 +5731,34 @@ public class CorridaAccessibilityService extends AccessibilityService {
             String n = norm((String) lp[0]);
             Rect b = (Rect) lp[1];
             if (b == null) continue;
-            if (n.equals("aceitar")
-                    || n.startsWith("aceitar ")) {
+            if (DetectorOferta.ehBotaoAceitar(n)) {
                 fundoCard = b.bottom;
                 break;
             }
         }
-        if (fundoCard != Integer.MAX_VALUE) {
-            for (Object[] lp : linhasPos) {
-                Rect b = (Rect) lp[1];
-                if (b == null || b.bottom > fundoCard) continue;
-                if (RE_VALOR.matcher((String) lp[0]).find()) {
-                    topoCard = Math.max(0,
-                            b.top - alturaMax * 12 / 100);
-                    break;
-                }
+        // A7: fronteira superior ancorada sempre - primeira
+        // linha de valor nao excluida (total do dia, taxa de
+        // espera, R$/km e campanha nao ancoram) ou linha de
+        // categoria/selo logo acima do valor. Sem Aceitar
+        // (99) o topo tambem fecha: o que esta acima do card
+        // nao vira valor nem linha do retrato.
+        for (Object[] lp : linhasPos) {
+            String textoLinha = (String) lp[0];
+            String n = norm(textoLinha);
+            Rect b = (Rect) lp[1];
+            if (b == null || b.bottom > fundoCard) continue;
+            boolean ancoraValor = RE_VALOR.matcher(textoLinha).find()
+                    && !LeitorDecisoes.linhaValorExcluida(n);
+            boolean ancoraCategoria = n.equals("exclusivo")
+                    || n.startsWith("exclusivo ")
+                    || !categoriaDaTela(
+                            java.util.Collections
+                                    .singletonList(textoLinha))
+                            .isEmpty();
+            if (ancoraValor || ancoraCategoria) {
+                topoCard = Math.max(0,
+                        b.top - alturaMax * 12 / 100);
+                break;
             }
         }
         for (Object[] lp : linhasPos) {
@@ -5487,9 +5780,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
         List<Double> candidatos = new ArrayList<>();
         for (String l : r.linhas) {
             String n = norm(l);
-            if (n.contains("taxa") || n.contains("garantid")
-                    || n.contains("campanha")
-                    || n.contains("promocao")) {
+            if (LeitorDecisoes.linhaValorExcluida(n)) {
                 continue;
             }
             Matcher mc = RE_VALOR.matcher(l);
@@ -5502,11 +5793,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
                         .trim();
                 // v67: taxa R$/min (Ganhos de R$0,69/min) nao
                 // e valor de corrida.
-                if (depois.startsWith("/km")
-                        || depois.startsWith("por km")
-                        || depois.startsWith("/min")
-                        || depois.startsWith("por min")
-                        || depois.startsWith("/hora")) {
+                if (LeitorDecisoes.ehSufixoTaxa(depois)) {
                     continue;
                 }
                 double v = parseValor(mc.group(1));
@@ -5519,17 +5806,33 @@ public class CorridaAccessibilityService extends AccessibilityService {
             }
         }
         r.candidatos = candidatos.size();
-        r.valor = maiorValor(r.linhas);
+        // A7: maior valor so dentro da fronteira do card e
+        // plausivel (candidatos ja filtram taxa/espera/R$/km
+        // e teto 600). Sem candidato, maiorValor da arvore de
+        // linhas do card so vale ate o mesmo teto - total do
+        // dia acima do card nao entra nem pelo fallback.
+        if (!candidatos.isEmpty()) {
+            r.valor = candidatos.get(0);
+        } else {
+            double maior = maiorValor(r.linhas);
+            r.valor = maior <= 600 ? maior : 0;
+        }
         // Reconstrucao: elementos vizinhos colados ("R$" +
         // "18,50", "18" + ",50", "RS" + "18.50").
         StringBuilder colado = new StringBuilder();
         for (Object[] e : elementos) {
+            Rect b = (Rect) e[1];
+            if (b != null && (b.top < topoCard
+                    || b.bottom > fundoCard)) {
+                continue;
+            }
             colado.append(' ').append((String) e[0]);
         }
         double vColado = maiorValor(
                 java.util.Collections.singletonList(
                         colado.toString()));
-        if (vColado > r.valor && candidatos.size() <= 1) {
+        if (vColado > r.valor && vColado <= 600
+                && candidatos.size() <= 1) {
             r.valor = vColado;
         }
         // Contexto monetario: parcial ("R$" solto/degradado)
@@ -5571,6 +5874,10 @@ public class CorridaAccessibilityService extends AccessibilityService {
                 r.maiorNumAlturaPct = alturaPct;
                 r.maiorNumYPct = b == null ? -1
                         : b.top * 100 / Math.max(1, alturaMax);
+            }
+            if (b != null && (b.top < topoCard
+                    || b.bottom > fundoCard)) {
+                continue;
             }
             boolean gigante = mediana > 0 && b != null
                     && b.height() >= mediana * 18 / 10;
@@ -5704,16 +6011,9 @@ public class CorridaAccessibilityService extends AccessibilityService {
                 && !"estrutural".equals(captura.tipoOferta)) {
             tipoDerivado = captura.tipoOferta;
         }
-        // Imagem vinculada ao captureId (cycleId real pendente
-        // ate o Dart vincular) e cifrada em repouso; captura
-        // encerrada nao persiste imagem orfa.
-        if (motivoDescarteCaptura(captureId, pacote) == null) {
-            guardarImagemFeedback(original, captureId, pacote,
-                    tipoDerivado);
-        }
-        original.recycle();
         if (descartarSeCapturaEncerrada(captureId, pacote,
                 "conclusao-ocr")) {
+            original.recycle();
             return;
         }
         String forma = formaOcr(r) + " recorte=" + recorteDesc
@@ -5724,9 +6024,14 @@ public class CorridaAccessibilityService extends AccessibilityService {
                 + (perdedoras.isEmpty() ? "nenhuma"
                         : String.join(",", perdedoras));
         if (r.valor <= 0 && tentativa == 1) {
+            // Imagem NAO guarda antes do retry (B8): a do
+            // pacote e a da foto que pousou, amarrada ao
+            // captureId dela - nunca imagem solta de outra
+            // corrida/tentativa (pacote feedback 13).
+            original.recycle();
             registrarLogMascarado("ocr sem valor (" + appCurto(pacote)
                     + ") tentativa=1 forma: " + forma
-                    + " — segunda foto");
+                    + " - segunda foto");
             heartbeatHandler.postDelayed(
                     () -> capturarCard(pacote, recorte, quando, 2,
                             limitesJanela == null ? null
@@ -5747,77 +6052,106 @@ public class CorridaAccessibilityService extends AccessibilityService {
                 + (r.valor > 0 ? "com valor" : "sem valor")
                 + " (" + appCurto(pacote) + ") tentativa="
                 + tentativa + " forma: " + forma);
-        // v64: discriminador minimo pos-OCR — R$ solto de
-        // outro app/overlay nao vira card exclusiva.
-        boolean discriminador = false;
+        // Discriminador minimo pos-OCR (fonte unica de botao).
+        boolean discriminador = temAceitar(r.linhas);
+        boolean temKm = false;
+        boolean temTempo = false;
         for (String l : r.linhas) {
             String n = norm(l);
             if (n.contains("por km") || n.contains("/km")
                     || RE_MIN_KM.matcher(l).find()
-                    || n.equals("aceitar")
-                    || n.equals("selecionar")
-                    || n.equals("escolher")
+                    || DetectorOferta.ehBotaoSelecionar(n)
                     || !categoriaDaTela(
                             java.util.Collections.singletonList(l))
                             .isEmpty()) {
                 discriminador = true;
-                break;
             }
+            if (RE_KM.matcher(l).find()) temKm = true;
+            if (RE_MIN.matcher(l).find()) temTempo = true;
         }
-        // v84: o OCR so chega aqui depois de a arvore nativa
-        // classificar a janela como fase "oferta" E o farejo
-        // barato confirmar sinal de card. No Uber, a extracao
-        // geometrica pode recortar a categoria/botao embora
-        // reconheca o preco. Nessa rota ja existe discriminador
-        // estrutural anterior; exigir que o OCR repita o mesmo
-        // discriminador descartava preco real. Escopo Uber apenas:
-        // 99 continua exigindo discriminador textual no OCR.
+        // Uber pre-validado pela arvore (fase oferta + sinal
+        // de card): o recorte geometrico pode cortar categoria/
+        // botao embora reconheca o preco.
         boolean ofertaUberPreValidada = pacote != null
                 && pacote.toLowerCase(Locale.ROOT).contains("uber")
                 && (captura == null || !captura.alternativa);
-        // Captura alternativa (sem broad_order_container):
-        // discriminador FORTE pos-OCR ou descarta — valor
-        // solto de tela desenhada qualquer nao vira card, e a
-        // assinatura estrutural fica conhecida sem card.
-        // Forte = valor + tempo/km + (R$/km, marcador de
-        // lista/radar ou selo Exclusivo), conjuncao pura em
-        // LeitorDecisoes. Botao Aceitar sozinho NAO e
-        // discriminador forte nem prova exclusiva.
         boolean discriminadorForte = LeitorDecisoes
                 .ocrAlternativaAprovada(r.linhas, r.valor);
-        if (captura != null && captura.alternativa
-                && !discriminadorForte) {
-            TaxonomiaFalha.registrar(this, "ENT", pacote, true,
-                    "captura-alternativa-sem-discriminador",
-                    captureId);
+        // Motor novo 31/12: OCR com valor plausivel + km/tempo
+        // sem discriminador NAO descarta - vira candidato
+        // conferir com motivo nomeado (marcador tecnico na
+        // fila, tipo desconhecida sem prova, fora do bruto
+        // ate o Dart provar aceite/casamento). Descarte so
+        // sem valor plausivel ou sem km/tempo, sempre nomeado
+        // e contado.
+        boolean conferir = LeitorDecisoes.ocrCandidatoConferir(
+                r.valor, temKm, temTempo);
+        boolean alternativaSemForte = captura != null
+                && captura.alternativa && !discriminadorForte;
+        boolean comumSemDiscriminador = r.valor > 0
+                && !discriminador && !ofertaUberPreValidada
+                && !alternativaSemForte;
+        if ((alternativaSemForte || comumSemDiscriminador)
+                && !conferir) {
+            original.recycle();
+            if (alternativaSemForte) {
+                TaxonomiaFalha.registrar(this, "ENT", pacote,
+                        true,
+                        "captura-alternativa-sem-discriminador",
+                        captureId);
+                alternativaSemCardAteMs.put(
+                        captura.chaveAlternativa,
+                        System.currentTimeMillis() + 60000);
+            }
             registrarMotivoOferta(pacote,
                     "ocr-sem-discriminador-descartado",
                     System.currentTimeMillis(), true);
-            alternativaSemCardAteMs.put(
-                    captura.chaveAlternativa,
-                    System.currentTimeMillis() + 60000);
-            falharCaptura(captureId,
-                    "alternativa-sem-discriminador");
+            falharCaptura(captureId, alternativaSemForte
+                    ? "alternativa-sem-discriminador"
+                    : "ocr-sem-discriminador");
             return;
         }
-        if (r.valor > 0 && !discriminador && !ofertaUberPreValidada) {
+        boolean pousoConferir = conferir
+                && (alternativaSemForte
+                        || comumSemDiscriminador);
+        if (pousoConferir) {
+            if (!r.linhas.contains(MARCADOR_OCR_CONFERIR)) {
+                r.linhas.add(MARCADOR_OCR_CONFERIR);
+            }
+            // Sem prova de tipo: desconhecida, nunca exclusiva
+            // por ausencia.
+            tipoDerivado = "desconhecida";
             registrarMotivoOferta(pacote,
-                    "ocr-sem-discriminador-descartado",
-                    System.currentTimeMillis(), true);
-            falharCaptura(captureId, "ocr-sem-discriminador");
-            return;
+                    "ocr-conferir-sem-discriminador",
+                    System.currentTimeMillis(), false);
         }
         if (r.valor > 0 && captura != null) {
-            ultimaAssinaturaCapturaComValor =
-                    captura.assinatura;
+            ultimaAssinaturaCapturaComValorPorPacote.put(
+                    pacote, captura.assinatura);
         }
+        // Imagem guardada amarrada ao captureId que a gerou,
+        // so no pouso final e com a captura ainda valida; o
+        // feedback usa esta imagem COM seu id/hora (prefs),
+        // nunca imagem solta de outra corrida.
+        if (motivoDescarteCaptura(captureId, pacote) == null) {
+            guardarImagemFeedback(original, captureId, pacote,
+                    tipoDerivado);
+        }
+        original.recycle();
         enfileirar(pacote, r.linhas, quando, captureId,
                 tipoDerivado,
                 captura != null && captura.alternativa
                         ? "ocr-alternativa" : "ocr");
+        if (captura != null) {
+            captura.pouso = pousoConferir
+                    ? "conferir-sem-discriminador"
+                    : (r.valor > 0 ? "enfileirado-com-valor"
+                            : "enfileirado-sem-valor");
+        }
         // Consumida: segundo OCR com o mesmo captureId nao
         // pousa de novo.
         fecharCaptura(captureId, "consumida-ocr");
+        registrarResumoCaptura(captura);
     }
 
     /** Forma mascarada do OCR: so contagens e posicao relativa,

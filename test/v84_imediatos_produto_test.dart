@@ -4,7 +4,7 @@ import 'package:controle/screens/tela_conta.dart'
     show
         avisoSemaforoSemLeitura,
         rotuloCustoSemaforo,
-        textoDepuradorPrivacidade,
+        textoColetaTelasPrivacidade,
         textoSemaforoConta;
 import 'package:controle/services/leitura_corrida.dart'
     show EstadoLeitor, leituraHomeDe;
@@ -13,37 +13,31 @@ import 'package:flutter_test/flutter_test.dart';
 /// v84 (auditoria, Imediatos de produto): texto da Conta
 /// alinhado ao código, sem promessa falsa.
 void main() {
-  group('depurador: retenção real e interruptor invisível', () {
-    test('texto diz 900 telas / 144h, nunca 100 / 48h', () {
-      for (final visivel in [true, false]) {
-        final t = textoDepuradorPrivacidade(interruptorVisivel: visivel);
-        expect(t, contains('900'));
-        expect(t, contains('144 horas'));
-        expect(t, isNot(contains('48')));
-        expect(t, isNot(contains('será desligado')));
-      }
-    });
-
-    test('nível <3 não recebe promessa de desligar na Conta', () {
-      final t = textoDepuradorPrivacidade(interruptorVisivel: false);
-      expect(t, isNot(contains('logo abaixo')));
+  group('coleta de telas: sempre ativa, sem interruptor (31/12)', () {
+    test('texto diz 900 telas / 144h, coleta local e zeramento', () {
+      final t = textoColetaTelasPrivacidade();
+      expect(t, contains('900'));
+      expect(t, contains('144 horas'));
+      expect(t, contains('sempre ativa'));
+      expect(t, contains('só neste aparelho'));
+      expect(t, contains('Enviar feedback'));
+      expect(t, contains('Dez segundos'));
+      expect(t, contains('zerados'));
+      expect(t, isNot(contains('nasce desligado')));
       expect(t, isNot(contains('Você pode desligar')));
-      // O caminho real de quem não vê o interruptor.
-      expect(t, contains('monitoramento desligado'));
     });
 
-    test('nível 3 vê onde desliga e apaga', () {
-      final t = textoDepuradorPrivacidade(interruptorVisivel: true);
-      expect(t, contains('desligar e apagar'));
-      expect(t, contains('Depurador de tela'));
-    });
-
-    test('Conta não promete mais 100/48h em nenhum texto', () {
+    test('Conta sem toggle nem botões de log; estado + feedback', () {
       final conta = File('lib/screens/tela_conta.dart').readAsStringSync();
       expect(conta, isNot(contains('máx. 100')));
       expect(conta, isNot(contains('48h')));
       expect(conta, isNot(contains('48 horas')));
-      expect(conta, contains('máx. 900'));
+      expect(conta, contains('900 telas'));
+      expect(conta, isNot(contains('Depurador de tela (temporário)')));
+      expect(conta, isNot(contains('Compartilhar log')));
+      expect(conta, isNot(contains('Salvar log em Downloads')));
+      expect(conta, isNot(contains('Apagar log agora')));
+      expect(conta, contains('Enviar feedback'));
     });
   });
 

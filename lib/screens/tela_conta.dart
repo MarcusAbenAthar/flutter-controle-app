@@ -366,32 +366,26 @@ String textoMonitoramentoMotorista({
       'um aviso — o estado de verdade é este aqui.';
 }
 
-/// v84 (auditoria, Imediato): texto do depurador alinhado ao
-/// código nativo (máx. 900 telas, retenção de 144h) e sem
-/// promessa falsa. O interruptor do depurador só aparece para
-/// nível 3 (podeVerDebug); para quem não o vê, o texto não
-/// manda desligar na Conta — diz a verdade: com o
-/// monitoramento desligado, nenhum dump novo é registrado.
-String textoDepuradorPrivacidade({required bool interruptorVisivel}) {
-  final base =
-      'Depurador de tela (nasce desligado; só grava se for '
-      'ligado na subseção dele): para o app aprender as telas reais '
-      'sem você precisar printar, ele grava o dump completo da '
-      'tela da Uber/99 — hierarquia, posição e textos como '
-      'estão, sem máscara — só num arquivo de log neste '
-      'aparelho: nunca em banco, nunca na nuvem, nunca no '
-      'backup. Guarda no máximo 900 telas e apaga sozinho '
-      'depois de 144 horas (6 dias). Compartilhar esse log '
-      'manda o dump como está, inclusive nome/endereço que '
-      'estiverem na tela.';
-  if (interruptorVisivel) {
-    return '$base Você pode desligar e apagar o log na '
-        'subseção "Depurador de tela", logo abaixo.';
-  }
-  return '$base Com o monitoramento desligado (interruptor '
-      'no cabeçalho desta seção), nenhum dump novo é '
-      'registrado.';
-}
+/// Marcus 31/12 (motor novo): coleta de telas obrigatória e
+/// sempre ativa enquanto o monitoramento estiver ligado, só
+/// neste aparelho; sem interruptor do depurador e sem
+/// compartilhar/salvar/apagar log na mão. O texto diz a
+/// verdade em linguagem de motorista (padrão Paulo): coleta
+/// local, nada sai sem o toque, as telas vão junto no
+/// feedback como estavam, e 10 s depois do envio os logs
+/// locais são zerados e a coleta recomeça.
+String textoColetaTelasPrivacidade() =>
+    'Coleta de telas: sempre ativa enquanto o monitoramento '
+    'estiver ligado, só neste aparelho (no máximo 900 telas, '
+    'apagadas sozinhas depois de 144 horas — 6 dias). Ela '
+    'guarda as telas da Uber/99 como estavam, sem máscara, '
+    'para o app aprender a ler as corridas; por isso uma '
+    'tela guardada pode mostrar nome ou endereço que '
+    'estivesse nela. Nada disso sai daqui sozinho: só vai '
+    'junto se você tocar em "Enviar feedback". Dez segundos '
+    'depois do envio, os logs locais são zerados e a coleta '
+    'recomeça. Desligar o monitoramento (interruptor no '
+    'cabeçalho desta seção) para a leitura e a coleta.';
 
 /// v84 (auditoria, Imediato): a Conta diz onde o sinal do
 /// semáforo aparece, que ele só avalia oferta exclusiva e
@@ -534,9 +528,7 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
   bool _notificacaoPermitida = true;
   bool _monitoramentoLigado = true;
   bool _lerTelaLigado = true;
-  String _sinalVida = '';
   EstadoLeitor _estadoLeitor = const EstadoLeitor();
-  String _diagErroLeitura = '';
   String _versaoApp = '';
   int _versaoCodigo = 0;
   EstadoAtualizacaoAutomatica _atualizacaoAutomatica =
@@ -546,9 +538,8 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
   EstadoBotaoAtualizacao _estadoManual = EstadoBotaoAtualizacao.inicial;
   AtualizacaoDisponivel? _novaManual;
   int _percentualManual = -1;
-  bool _diagLigado = true;
+  bool _enviandoFeedback = false;
   int _nivel = 1; // v81: 1 comum, 2 testador, 3 Marcus/debug
-  int _diagQuantidade = 0;
   List<Corrida> _corridasAutomaticas = [];
   String _horasCorridaResumo = '';
   TimeOfDay _lembreteHora = const TimeOfDay(hour: 21, minute: 0);
@@ -610,11 +601,13 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
     final prefs = Preferencias();
     // v56 desempenho: 8 leituras independentes em paralelo
     // (antes em fila, segurando a abertura da Conta).
-    // v23: sincroniza padrões nativos e lê o estado completo
-    // (acessibilidade, monitoramento, depurador, sinal de vida).
+    // Marcus 31/12: coleta de telas sempre ativa — abrir a
+    // Conta religa a coleta se algum estado antigo a deixou
+    // desligada. Nenhum caminho da tela desliga a coleta;
+    // só o monitoramento (portão geral) pausa leitura+coleta.
+    await ServicoLeituraCorrida().definirDiagnosticoDetalhado(true);
     final (
       estadoLeitor,
-      diag,
       versao,
       atualizacaoAutomatica,
       todas,
@@ -624,7 +617,6 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
       notificacaoPermitida,
     ) = await (
       ServicoLeituraCorrida().estadoLeitor(),
-      ServicoLeituraCorrida().diagnosticoDetalhadoStatus(),
       ServicoAtualizacao().versaoApp(),
       ServicoAtualizacao().estadoAutomatica(),
       widget.repo.listarTodasCorridas(),
@@ -668,11 +660,7 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
       _notificacaoPermitida = notificacaoPermitida;
       _monitoramentoLigado = estadoLeitor.monitoramentoLigado;
       _lerTelaLigado = estadoLeitor.lerTelaLigado;
-      _sinalVida = textoSinalVida(estadoLeitor, DateTime.now());
       _estadoLeitor = estadoLeitor;
-      _diagLigado = diag.ligado;
-      _diagQuantidade = diag.quantidade;
-      _diagErroLeitura = diag.erroLeitura;
       _versaoApp = versao.nome.isEmpty
           ? ''
           : 'Versão ${versao.nome} (${versao.codigo})';
@@ -930,13 +918,8 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
       return;
     }
     if (unico == EstadoBotaoAtualizacao.pronta) {
-      if (_atualizacaoAutomatica.corridaAberta) {
-        _avisar(
-          'Você está em corrida: instale quando ela '
-          'fechar, para não interromper nada.',
-        );
-        return;
-      }
+      // Feedback 15: toque manual nunca bloqueado por
+      // estado em-corrida (pode estar preso/falso).
       final status = await servico.instalarPronta();
       if (!mounted) return;
       await _recarregar();
@@ -952,13 +935,8 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
     }
     if (_estadoManual == EstadoBotaoAtualizacao.disponivel &&
         _novaManual != null) {
-      if (_atualizacaoAutomatica.corridaAberta) {
-        _avisar(
-          'Você está em corrida: baixe e instale quando '
-          'ela fechar, para não interromper nada.',
-        );
-        return;
-      }
+      // Feedback 15: toque manual nunca bloqueado por
+      // estado em-corrida (pode estar preso/falso).
       final nova = _novaManual!;
       // Já baixada pela automática? Instala a pronta, sem
       // baixar de novo.
@@ -1259,79 +1237,16 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
     );
   }
 
-  /// v63: compartilhamento do Android (WhatsApp/Drive), com a
-  /// última imagem do OCR. Continua como caminho alternativo.
-  Future<void> _compartilharFeedback() async {
-    final pacote = await _montarPacote();
-    final r = await ServicoLeituraCorrida().compartilharFeedback(pacote);
-    if (!mounted) return;
-    if (!r.ok) {
-      _avisar('Não consegui montar o feedback: ${r.detalhe}');
-    }
-  }
-
-  /// v78: feedback multiusuário para a caixa central no
-  /// Supabase, carimbado com a conta (nome/e-mail, sem foto),
-  /// versão, aparelho e Android. Relato opcional. Nada sai
-  /// sem este toque; sem login ou sem a caixa configurada,
-  /// diz o que falta em vez de fingir envio.
+  /// Marcus 31/12 (motor novo): um toque e pronto. Monta UM
+  /// pacote automático (diagnóstico + telas coletadas +
+  /// contadores + imagem OCR recente), envia para a caixa
+  /// central carimbado com a conta e, 10 s depois do envio
+  /// com sucesso, zera os logs locais e a coleta recomeça.
+  /// Sem diálogo, sem compartilhar/salvar/apagar log na mão.
+  /// Falha de envio não zera nada. Sem login confirmado, diz
+  /// o que falta em vez de fingir envio.
   Future<void> _enviarFeedback() async {
-    final relatoCtrl = TextEditingController();
-    final escolha = await showDialog<({bool compartilhar, String relato})>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Enviar feedback'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Um toque manda tudo para a caixa central: seu '
-              'nome, e-mail, versão e aparelho, diagnóstico, '
-              'últimas corridas, o log do depurador de tela '
-              'se ele estiver ligado e a última imagem '
-              'coletada se for recente. O registro das '
-              'corridas nunca guarda nome de passageiro nem '
-              'endereço completo; depurador e imagem são a '
-              'exceção deste envio, só neste toque.',
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: relatoCtrl,
-              maxLines: 3,
-              decoration: const InputDecoration(
-                labelText: 'O que aconteceu? (opcional)',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancelar'),
-          ),
-          TextButton(
-            onPressed: () =>
-                Navigator.pop(ctx, (compartilhar: true, relato: '')),
-            child: const Text('Compartilhar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, (
-              compartilhar: false,
-              relato: relatoCtrl.text,
-            )),
-            child: const Text('Enviar'),
-          ),
-        ],
-      ),
-    );
-    if (escolha == null || !mounted) return;
-    if (escolha.compartilhar) {
-      // Botão Compartilhar: caminho antigo, com imagem do OCR.
-      await _compartilharFeedback();
-      return;
-    }
-    final relato = escolha.relato;
+    if (_enviandoFeedback) return;
     final estado = _conta.estado();
     if (!estado.logado ||
         estado.anonimo ||
@@ -1340,101 +1255,62 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
       _avisar(
         'Entre com sua conta Google (Conta, no topo) para o '
         'feedback sair carimbado com seu nome e e-mail '
-        'confirmados.',
+        'confirmados. Nada foi enviado nem zerado.',
       );
       return;
     }
-    // Botão único (Marcus 30/12): diagnóstico + depurador
-    // ligado + imagem OCR recente, tudo neste envio.
-    final servico = ServicoLeituraCorrida();
-    final statusDepurador = await servico.diagnosticoDetalhadoStatus();
-    final imagemBase64 = await servico.imagemFeedbackBase64();
-    final pacote = montarPacoteFeedbackCompleto(
-      pacoteBase: await _montarPacote(),
-      depuradorLigado: statusDepurador.ligado,
-      logDepurador: statusDepurador.ligado
-          ? await servico.textoDiagnosticoDetalhado()
-          : '',
-      imagemBase64: imagemBase64,
-    );
-    final aparelho = await servico.infoAparelho();
+    setState(() => _enviandoFeedback = true);
     try {
-      await ServicoFeedbackCentral().enviar(
-        montarLinhaFeedback(
-          contaNome: estado.nome,
-          contaEmail: estado.email,
-          contaUid: estado.uid,
-          versaoApp: _versaoApp,
-          versaoCodigo: _versaoCodigo,
-          aparelhoModelo: aparelho.modelo,
-          android: aparelho.android,
-          relato: relato,
-          pacote: pacote,
-        ),
+      final servico = ServicoLeituraCorrida();
+      // Coleta sempre ativa: garante ligada antes de ler as
+      // telas, mesmo vindo de estado antigo desligado.
+      await servico.definirDiagnosticoDetalhado(true);
+      final pacote = montarPacoteFeedbackCompleto(
+        pacoteBase: await _montarPacote(),
+        depuradorLigado: true,
+        logDepurador: await servico.textoDiagnosticoDetalhado(),
+        imagemBase64: await servico.imagemFeedbackBase64(),
       );
-      // Imagem só apaga depois do envio confirmado E se ela
-      // realmente foi no pacote (auditoria 30/12: declarada
-      // fora por limite não pode ser apagada sem enviar).
-      if (imagemBase64.isNotEmpty && pacote.contains(imagemBase64)) {
-        await servico.apagarImagemFeedback();
-      }
-      if (mounted) _avisar('Feedback enviado. Obrigado!');
-    } on FeedbackCentralException catch (e) {
-      if (mounted) _avisar(e.mensagem);
-    }
-  }
-
-  Future<void> _compartilharLogLeitura() async {
-    if (!podeVerDebug(_nivel)) return;
-    final log = await ServicoLeituraCorrida().logDiagnostico();
-    final texto = log.trim().isEmpty
-        ? 'Controle Diário — diagnóstico da leitura de corrida\n'
-              'Nenhum evento registrado ainda. Ative a leitura, faça '
-              'uma corrida e volte aqui.'
-        : 'Controle Diário — diagnóstico da leitura de corrida '
-              '(textos mascarados, sem nome nem endereço)\n$log';
-    await ServicoLeituraCorrida().compartilharLog(texto);
-  }
-
-  Future<void> _compartilharDiagnosticoDetalhado() async {
-    if (!podeVerDebug(_nivel)) return;
-    // v27: anexo zip via FileProvider (o dump como texto no
-    // intent estourava o limite do Android e nada acontecia).
-    final r = await ServicoLeituraCorrida().compartilharLogDepurador();
-    if (!mounted) return;
-    _avisar(
-      r.ok
-          ? 'Compartilhando ${r.detalhe} — escolha o app de destino.'
-          : 'Não consegui compartilhar o log: ${r.detalhe}. '
-                'Use "Salvar log em Downloads" e anexe o arquivo.',
-    );
-  }
-
-  Future<void> _salvarLogDownloads() async {
-    final r = await ServicoLeituraCorrida().salvarLogDownloads();
-    if (!mounted) return;
-    if (!r.ok) {
-      _avisar('Não consegui salvar o log: ${r.detalhe}');
-      return;
-    }
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Log salvo'),
-        content: Text(
-          'Arquivo: ${r.detalhe}\n\n'
-          'Para enviar: abra o WhatsApp, toque no clipe de '
-          'anexo > Documento e escolha esse arquivo na pasta '
-          'Downloads.',
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Entendi'),
+      final aparelho = await servico.infoAparelho();
+      await enviarFeedbackEZerarLogs(
+        enviar: () => ServicoFeedbackCentral().enviar(
+          montarLinhaFeedback(
+            contaNome: estado.nome,
+            contaEmail: estado.email,
+            contaUid: estado.uid,
+            versaoApp: _versaoApp,
+            versaoCodigo: _versaoCodigo,
+            aparelhoModelo: aparelho.modelo,
+            android: aparelho.android,
+            relato: '',
+            pacote: pacote,
           ),
-        ],
-      ),
-    );
+        ),
+        zerarLogs: servico.zerarLogsLocaisFeedback,
+        aoEnviar: () {
+          if (mounted) {
+            _avisar(
+              'Feedback enviado. Obrigado! Em 10 segundos os '
+              'logs locais são zerados e a coleta recomeça.',
+            );
+          }
+        },
+      );
+      if (mounted) await _recarregar();
+    } on FeedbackCentralException catch (e) {
+      if (mounted) {
+        _avisar('${e.mensagem} Nada foi zerado.');
+      }
+    } catch (_) {
+      if (mounted) {
+        _avisar(
+          'Não consegui enviar o feedback. Confira a internet '
+          'e tente de novo — nada foi zerado.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _enviandoFeedback = false);
+    }
   }
 
   /// Horas em corrida hoje e no ciclo 6+1 (só aceite→fim
@@ -1592,8 +1468,8 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
     );
   }
 
-  /// v57: subseção recolhida dentro da Leitura (diagnóstico,
-  /// depurador, corridas): fechada por padrão.
+  /// v57: subseção recolhida dentro da Leitura (privacidade,
+  /// corridas): fechada por padrão.
   Widget _subsecao({
     required String id,
     required String titulo,
@@ -2163,20 +2039,21 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
                   ),
                 ],
                 const SizedBox(height: 12),
+                // Marcus 31/12: estado em uma linha (acima) +
+                // este botão. Um toque monta e envia o pacote
+                // único; sem diálogo nem log na mão.
                 FilledButton.icon(
                   icon: const Icon(Icons.send_outlined),
-                  label: const Text('Enviar feedback'),
-                  onPressed: _enviarFeedback,
+                  label: Text(
+                    _enviandoFeedback
+                        ? 'Enviando feedback…'
+                        : 'Enviar feedback',
+                  ),
+                  onPressed: _enviandoFeedback ? null : _enviarFeedback,
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Um toque: vai para a caixa central carimbado '
-                  'com sua conta (nome e e-mail), versão e '
-                  'aparelho, com diagnóstico sem nome de '
-                  'passageiro nem endereço completo. Nada vai '
-                  'pra nuvem sem esse toque. Compartilhar '
-                  '(WhatsApp/Drive, com a última imagem do OCR) '
-                  'continua disponível no diálogo.',
+                  textoColetaFeedback(),
                   style: tema.textTheme.bodySmall,
                 ),
                 // v44: leitura do card pela tela (captura + OCR)
@@ -2237,164 +2114,35 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Icon(
-                      _estadoLeitor.monitorando
-                          ? Icons.check_circle_outline
-                          : Icons.pause_circle_outline,
-                      color: _estadoLeitor.monitorando
-                          ? tema.colorScheme.primary
-                          : tema.colorScheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        !_monitoramentoLigado
-                            ? 'Desligado aqui no app: nenhuma tela '
-                                  'é lida e nenhuma notificação '
-                                  'aparece. Religue no interruptor '
-                                  'acima — a acessibilidade do '
-                                  'Android continua concedida.'
-                            : !_leituraAtiva
-                            ? 'Leitura desligada. Ative nas configurações '
-                                  'de acessibilidade do Android.'
-                            : _estadoLeitor.habilitadoSemConexao
-                            ? 'Acessibilidade habilitada, mas o '
-                                  'serviço não está conectado — '
-                                  'nenhuma tela está sendo lida. '
-                                  'Desligue e ligue de novo nas '
-                                  'configurações de acessibilidade '
-                                  '(botão abaixo): Configurações > '
-                                  'Acessibilidade > Apps instalados > '
-                                  'Controle Diário — registro de '
-                                  'corrida.'
-                            : 'Leitura ligada neste aparelho. A '
-                                  'notificação "Leitor de corridas '
-                                  'ativo" fica visível enquanto '
-                                  'estiver ligada, e cada corrida '
-                                  'anotada gera um aviso na tela.',
-                        style: tema.textTheme.bodyMedium,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                _subsecao(
-                  id: 'leitura-diagnostico',
-                  visivel: podeVerDebug(_nivel),
-                  titulo: 'Diagnóstico',
-                  resumo: _sinalVida.isEmpty
-                      ? '○ Sem sinal de vida ainda'
-                      : '● $_sinalVida',
-                  icone: Icons.monitor_heart_outlined,
-                  filhos: [
-                    if (_sinalVida.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.monitor_heart_outlined,
-                            size: 20,
-                            color: tema.colorScheme.onSurfaceVariant,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              _sinalVida,
-                              style: tema.textTheme.bodyMedium,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                    const SizedBox(height: 8),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          Icons.analytics_outlined,
-                          size: 20,
-                          color: tema.colorScheme.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            textoContadores(_estadoLeitor, DateTime.now()) +
-                                (_diagErroLeitura.isEmpty
-                                    ? ''
-                                    : '\nErro ao ler o log do depurador: '
-                                          '$_diagErroLeitura'),
-                            style: tema.textTheme.bodyMedium,
-                          ),
-                        ),
-                      ],
-                    ),
-                    // v26 sobrevivencia no HyperOS/MIUI: sem sinal ou
-                    // bateria restrita = orientacao curta + botoes que
-                    // abrem as telas certas, sem religar no escuro.
-                    if (_leituraAtiva &&
-                        (_estadoLeitor.habilitadoSemSinal(DateTime.now()) ||
-                            !_estadoLeitor.bateriaSemRestricoes)) ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        _estadoLeitor.bateriaSemRestricoes
-                            ? 'Bateria do Controle já está sem restrições. '
-                                  'Se o sinal parar de novo: ligue o início '
-                                  'automático do app (Configurações > Apps > '
-                                  'Controle > Início automático) e trave o '
-                                  'Controle nos recentes (segurar o cartão > '
-                                  'cadeado).'
-                            : 'Para o leitor não ser morto em segundo plano '
-                                  'no Redmi/HyperOS: 1) libere a bateria do '
-                                  'Controle no botão abaixo ("Sem '
-                                  'restrições"); 2) ligue o início automático '
-                                  '(Configurações > Apps > Controle > Início '
-                                  'automático); 3) trave o Controle nos '
-                                  'recentes (segurar o cartão > cadeado).',
-                        style: tema.textTheme.bodyMedium,
-                      ),
-                      const SizedBox(height: 8),
-                      if (!_estadoLeitor.bateriaSemRestricoes)
-                        OutlinedButton.icon(
-                          icon: const Icon(
-                            Icons.battery_charging_full_outlined,
-                          ),
-                          label: const Text('Liberar bateria do Controle'),
-                          onPressed: () async {
-                            await ServicoLeituraCorrida()
-                                .abrirLiberacaoBateria();
-                          },
-                        ),
-                      if (!_estadoLeitor.bateriaSemRestricoes)
-                        const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                        icon: const Icon(Icons.settings_applications_outlined),
-                        label: const Text('Abrir configurações do app'),
-                        onPressed: () async {
-                          await ServicoLeituraCorrida().abrirConfiguracoesApp();
-                        },
-                      ),
-                    ],
+                // Sem sinal ou bateria restrita (HyperOS mata o
+                // leitor): uma linha de ação, sem diagnóstico
+                // verboso nem contadores na tela.
+                if (_leituraAtiva &&
+                    (_estadoLeitor.habilitadoSemSinal(DateTime.now()) ||
+                        !_estadoLeitor.bateriaSemRestricoes)) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    '⚠ O Android pode estar matando a leitura em '
+                    'segundo plano. Libere a bateria do Controle '
+                    '("Sem restrições"), ligue o início automático '
+                    '(Configurações > Apps > Controle) e trave o '
+                    'Controle nos recentes.',
+                    style: tema.textTheme.bodyMedium,
+                  ),
+                  if (!_estadoLeitor.bateriaSemRestricoes) ...[
                     const SizedBox(height: 8),
                     OutlinedButton.icon(
-                      icon: const Icon(Icons.restart_alt_outlined),
-                      label: const Text('Zerar contadores de diagnóstico'),
+                      icon: const Icon(
+                        Icons.battery_charging_full_outlined,
+                      ),
+                      label: const Text('Liberar bateria do Controle'),
                       onPressed: () async {
-                        await ServicoLeituraCorrida().zerarContadores();
-                        await _recarregar();
-                        if (mounted) _avisar('Contadores zerados.');
+                        await ServicoLeituraCorrida()
+                            .abrirLiberacaoBateria();
                       },
                     ),
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.bug_report_outlined),
-                      label: const Text('Compartilhar log de diagnóstico'),
-                      onPressed: _compartilharLogLeitura,
-                    ),
                   ],
-                ),
+                ],
                 const SizedBox(height: 12),
                 _subsecao(
                   id: 'leitura-como-funciona',
@@ -2413,15 +2161,12 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
                       'extrai só o útil dela — valor, km, '
                       'tempo, categoria, paradas e bairro/cidade/'
                       'estado de embarque e destino.\n'
-                      'O que é descartado logo após o uso: nome do '
-                      'passageiro e endereço completo (rua/número). '
-                      'Eles nunca são gravados — nem no registro da '
-                      'corrida, nem no log compartilhado, nem no '
-                      'banco, nem na nuvem. A máscara vale para o '
-                      'que fica guardado e para o que sai do app.\n'
+                      'O registro da corrida nunca guarda nome do '
+                      'passageiro nem endereço completo (rua/número), '
+                      'nem no banco, nem na nuvem.\n'
+                      '${textoColetaTelasPrivacidade()}\n'
                       'Os registros de corrida ficam neste aparelho '
                       'e na sua conta sincronizada.\n'
-                      '${textoDepuradorPrivacidade(interruptorVisivel: podeVerDebug(_nivel))}\n'
                       'O valor da corrida vem do card da oferta, '
                       'confirmado no aceite. Se o card não for '
                       'capturado, fica marcada "valor do card não '
@@ -2478,102 +2223,6 @@ class _TelaContaState extends State<TelaConta> with WidgetsBindingObserver {
                                 : 'Notificações estão negadas para o app; o '
                                       'registro continua, mas sem aviso na tela.',
                           );
-                        }
-                      },
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                _subsecao(
-                  id: 'leitura-depurador',
-                  visivel: podeVerDebug(_nivel),
-                  titulo: 'Depurador de tela (temporário)',
-                  resumo: !_monitoramentoLigado
-                      ? '○ Pausado — monitoramento desligado'
-                      : _diagLigado
-                      ? '● Ligado — $_diagQuantidade tela(s) no log local'
-                      : '○ Desligado',
-                  icone: Icons.bug_report_outlined,
-                  filhos: [
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Depurador de tela (temporário)'),
-                      subtitle: Text(
-                        !_monitoramentoLigado
-                            ? 'Pausado enquanto o monitoramento estiver '
-                                  'desligado: nenhum dump é registrado.'
-                            : _diagLigado
-                            ? 'Ligado: o app desenha as telas da Uber/99 '
-                                  'no log local pra aprender os textos '
-                                  'reais. $_diagQuantidade tela(s) '
-                                  'guardada(s) neste aparelho (máx. 900, '
-                                  'apaga em 144h — 6 dias).'
-                            : 'Desligado: nenhum dump novo é registrado.',
-                      ),
-                      value: _diagLigado,
-                      onChanged: (v) async {
-                        await ServicoLeituraCorrida()
-                            .definirDiagnosticoDetalhado(v);
-                        if (!context.mounted) return;
-                        if (!v && _diagQuantidade > 0) {
-                          final apagar = await showDialog<bool>(
-                            context: context,
-                            builder: (ctx) => AlertDialog(
-                              title: const Text('Depurador desligado'),
-                              content: Text(
-                                'Novos dumps não serão registrados. '
-                                'Apagar também o log existente '
-                                '($_diagQuantidade tela(s))?',
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.pop(ctx, false),
-                                  child: const Text('Manter log'),
-                                ),
-                                FilledButton(
-                                  onPressed: () => Navigator.pop(ctx, true),
-                                  child: const Text('Apagar log'),
-                                ),
-                              ],
-                            ),
-                          );
-                          if (apagar == true) {
-                            await ServicoLeituraCorrida()
-                                .limparDiagnosticoDetalhado();
-                          }
-                        }
-                        await _recarregar();
-                        if (mounted) {
-                          _avisar(
-                            v
-                                ? 'Depurador de tela ligado.'
-                                : 'Depurador desligado: nenhum dump novo '
-                                      'será registrado.',
-                          );
-                        }
-                      },
-                    ),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.account_tree_outlined),
-                      label: const Text('Compartilhar log do depurador'),
-                      onPressed: _compartilharDiagnosticoDetalhado,
-                    ),
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.download_outlined),
-                      label: const Text('Salvar log em Downloads'),
-                      onPressed: _salvarLogDownloads,
-                    ),
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.delete_sweep_outlined),
-                      label: const Text('Apagar log agora'),
-                      onPressed: () async {
-                        await ServicoLeituraCorrida()
-                            .limparDiagnosticoDetalhado();
-                        await _recarregar();
-                        if (mounted) {
-                          _avisar('Log do depurador apagado.');
                         }
                       },
                     ),

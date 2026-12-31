@@ -102,28 +102,73 @@ final class DetectorOferta {
         return n;
     }
 
+    /** FONTE UNICA do vocabulario de botao de oferta
+     *  (motor novo 31/12, A3): faseDaTela, temAceitar e o
+     *  farejo leem daqui - "Aceitar Comfort" nao pode farejar
+     *  oferta numa porta e nao ser oferta na outra.
+     *  Entrada ja normalizada por norm(). "Aceitar dinheiro"
+     *  (preferencias) nunca e botao de aceite. */
+    static boolean ehBotaoAceitar(String l) {
+        if (l == null) return false;
+        if (l.equals("aceitar")) return true;
+        if (l.startsWith("aceitar ")
+                && !l.startsWith("aceitar dinheiro")) {
+            return true;
+        }
+        return l.matches("^aceitar\\s*[\u2022|\\-]\\s*r\\$.*");
+    }
+
+    /** Radar ("Selecionar") e lista 99 ("Escolher"): botao de
+     *  oferta, nunca aceite. Mesma fonte unica. */
+    static boolean ehBotaoSelecionar(String l) {
+        if (l == null) return false;
+        return l.equals("selecionar") || l.equals("escolher")
+                || l.startsWith("escolher ");
+    }
+
+    static boolean temBotaoAceitar(List<String> textos) {
+        if (textos == null) return false;
+        for (String t : textos) {
+            if (ehBotaoAceitar(norm(t))) return true;
+        }
+        return false;
+    }
+
+    static boolean temBotaoOferta(List<String> textos) {
+        if (textos == null) return false;
+        for (String t : textos) {
+            String l = norm(t);
+            if (ehBotaoAceitar(l) || ehBotaoSelecionar(l)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     static Farejo farejar(List<String> textos) {
         if (textos == null || textos.isEmpty()) {
             return Farejo.SEM_FAREJO;
         }
+        // Motor novo 31/12 (A2): varre TUDO antes de decidir.
+        // Retornar CICLO_FORTE na primeira frase de ciclo sem
+        // procurar Aceitar bloqueava a foto/OCR de card com
+        // frase de ciclo acima do botao (feedback 13: ocr=0 na
+        // janela do card). Havendo sinal de card, o farejo e
+        // OFERTA_PROVAVEL mesmo com frase de ciclo na tela -
+        // quem separa oferta de ciclo e a fase, nao o farejo;
+        // o farejo nunca pode ser o portao que mata a coleta.
         boolean temValor = false;
         boolean temMin = false;
         boolean temKm = false;
         boolean temCategoria = false;
+        boolean temCiclo = false;
+        boolean temOferta = false;
         int limite = Math.min(textos.size(), MAX_LINHAS);
         for (int i = 0; i < limite; i++) {
             String l = norm(textos.get(i));
             if (l.isEmpty()) continue;
-            // "Aceitar dinheiro" (preferencias) nao e aceite.
-            if (l.equals("aceitar")
-                    // v82 (feedback id2): "Aceitar Comfort"/
-                    // "Aceitar - R$" nao furava o throttle Uber.
-                    || (l.startsWith("aceitar ")
-                            && !l.contains("dinheiro"))
-                    || l.equals("selecionar")
-                    || l.equals("escolher")
-                    || l.startsWith("escolher ")) {
-                return Farejo.OFERTA_PROVAVEL;
+            if (ehBotaoAceitar(l) || ehBotaoSelecionar(l)) {
+                temOferta = true;
             }
             if (l.startsWith("destino de ")
                     || l.equals("finalizar")
@@ -132,13 +177,13 @@ final class DetectorOferta {
                     || l.startsWith("iniciar uber")
                     || l.startsWith("iniciar comfort")
                     || l.startsWith("iniciar 99")) {
-                return Farejo.CICLO_FORTE;
+                temCiclo = true;
             }
             for (String c : CICLO) {
-                if (l.contains(c)) return Farejo.CICLO_FORTE;
+                if (l.contains(c)) { temCiclo = true; break; }
             }
             for (String o : OFERTA) {
-                if (l.contains(o)) return Farejo.OFERTA_PROVAVEL;
+                if (l.contains(o)) { temOferta = true; break; }
             }
             if (!temValor && l.matches(".*r\\$\\s*\\d.*")) {
                 temValor = true;
@@ -160,12 +205,16 @@ final class DetectorOferta {
             }
         }
         boolean temMinKm = temMin || temKm;
-        // v82: valor + categoria = card com valor potencial;
-        // throttle nao segura. Valor solto nao acorda.
-        if ((temValor && temMinKm) || (temCategoria && temMinKm)
+        // Sinal de card vence frase de ciclo: card na tela e
+        // coleta obrigatoria. Valor+categoria tambem e card
+        // com valor potencial; valor solto nao acorda.
+        if (temOferta
+                || (temValor && temMinKm)
+                || (temCategoria && temMinKm)
                 || (temValor && temCategoria)) {
             return Farejo.OFERTA_PROVAVEL;
         }
+        if (temCiclo) return Farejo.CICLO_FORTE;
         if (temMin && temKm) return Farejo.CICLO_FORTE;
         return Farejo.SEM_FAREJO;
     }

@@ -4,15 +4,20 @@ import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 
-/// v78 (Marcus 28/12): feedback multiusuário com caixa central
-/// no Supabase. Outros motoristas (Harley e o irmão dele
-/// primeiro) entram com Google — só nome e e-mail, sem foto —
-/// e enviam de um toque, carimbado com conta, versão do app,
-/// modelo do aparelho, Android e o relato opcional "o que
-/// aconteceu". Nada sai sem o toque de quem manda; o pacote é
-/// o mesmo diagnóstico mascarado de sempre, sem nome de
-/// passageiro nem endereço completo. Dados e cálculo de cada
-/// motorista seguem separados por conta (uid), como já eram.
+/// Feedback multiusuário com caixa central no Supabase.
+/// Decisão Marcus 31/12 (motor novo): diagnóstico e log são
+/// um só, sem tela verbosa. A coleta de telas é obrigatória
+/// e sempre ativa, só neste aparelho; nada sai sem o toque
+/// em "Enviar feedback". Esse toque monta UM pacote
+/// automático (diagnóstico + telas coletadas + contadores +
+/// imagem OCR recente), envia carimbado com conta, versão,
+/// aparelho e Android e, 10 segundos depois do envio com
+/// sucesso, zera os logs locais e a coleta recomeça. Falha
+/// de envio NÃO zera nada. Não há gerar, compartilhar,
+/// salvar ou apagar log na mão, nem interruptor do
+/// depurador. O registro de corrida segue sem nome de
+/// passageiro nem endereço completo; as telas coletadas vão
+/// como estavam na tela, só nesse envio.
 ///
 /// Estrutura pensando em escala global, operação simples para
 /// três pessoas: cada envio é uma linha na tabela `feedbacks`
@@ -30,14 +35,50 @@ import 'package:firebase_core/firebase_core.dart';
 /// 3. Firestore → documento `configuracao/feedback` com os
 ///    campos `supabaseUrl`, `supabaseAnonKey` e `tabela`
 ///    (feedbacks). Sem segredo no código: o app lê a config
-///    da nuvem; sem ela, o envio diz que falta configurar e
-///    oferece o compartilhamento antigo.
+///    da nuvem; sem ela, o envio diz que falta configurar,
+///    nada sai e nenhum log é zerado.
 class FeedbackCentralException implements Exception {
   final String mensagem;
   const FeedbackCentralException(this.mensagem);
   @override
   String toString() => mensagem;
 }
+
+/// Marcus 31/12: depois do envio com sucesso, espera 10 s e
+/// zera os logs locais; a coleta recomeça do zero.
+const Duration esperaZerarLogsAposFeedback = Duration(seconds: 10);
+
+/// Envia o pacote único e, só se o envio confirmar, aguarda
+/// [espera] e zera os logs locais. Se [enviar] lançar, nem a
+/// espera nem o zeramento acontecem: falha não apaga prova.
+/// [aoEnviar] avisa o motorista assim que o envio confirma,
+/// sem prendê-lo esperando o zeramento. [aguardar] existe
+/// para o teste com relógio falso.
+Future<void> _aguardarReal(Duration espera) => Future.delayed(espera);
+
+Future<void> enviarFeedbackEZerarLogs({
+  required Future<void> Function() enviar,
+  required Future<void> Function() zerarLogs,
+  Duration espera = esperaZerarLogsAposFeedback,
+  Future<void> Function(Duration) aguardar = _aguardarReal,
+  void Function()? aoEnviar,
+}) async {
+  await enviar();
+  aoEnviar?.call();
+  await aguardar(espera);
+  await zerarLogs();
+}
+
+/// Texto curto e honesto da Conta (padrão Paulo: entende em
+/// menos de um minuto, sem perguntar).
+String textoColetaFeedback() =>
+    'As telas da Uber/99 são coletadas sempre, só neste '
+    'aparelho, para o app aprender a ler as corridas. Nada '
+    'sai daqui sem você tocar em "Enviar feedback": nesse '
+    'toque vão juntos os logs, as telas coletadas (como '
+    'estavam na tela) e os contadores. Dez segundos depois '
+    'do envio, os logs locais são zerados e a coleta '
+    'recomeça. Se o envio falhar, nada é zerado.';
 
 /// Assinatura estável do relato para agrupar repetidos:
 /// normaliza caixa/espaço/pontuação e resume em FNV-1a.
@@ -147,7 +188,7 @@ class ServicoFeedbackCentral {
     if (config == null) {
       throw const FeedbackCentralException(
         'A caixa central de feedback ainda não foi configurada. '
-        'Use "Compartilhar feedback" por enquanto.',
+        'Nada foi enviado e os logs continuam neste aparelho.',
       );
     }
     final uri = Uri.parse(

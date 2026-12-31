@@ -103,45 +103,44 @@ void main() {
           ],
         );
 
-    test('antes do embarque plausível: anterior cancelada, fora '
-        'do bruto, valor mantido pra reverter', () {
+    // Motor novo 31/12 (F1, desenho aprovado): toast puro
+    // repetido é indistinguível do toast da mesma corrida —
+    // nunca cancela corrida com valor do card nem cria
+    // rascunho. Cancelar exige evidência positiva (card novo
+    // confirmado, coberto em motor_novo_dart_test). A decisão
+    // pura do cronômetro acima segue intacta pra quando há
+    // evidência.
+    test('toast puro antes do embarque: anterior intacta', () {
       final r = aceitarOutra(rascunho(), 6);
-      final anterior = r.tocadas.firstWhere((c) => c.id == 'auto-1-99');
-      expect(anterior.status, 'cancelada');
+      expect(r.tocadas, hasLength(1));
+      final anterior = r.tocadas.single;
+      expect(anterior.id, 'auto-1-99');
+      expect(anterior.status, 'rascunho');
       expect(anterior.valor, 18);
-      expect(anterior.valorConfirmado, 0);
-      expect(anterior.reajusteAConfirmar, isFalse);
-      expect(r.avisos.join('\n'), contains('anterior cancelada'));
-      // A nova nasceu separada.
-      expect(r.tocadas.where((c) => c.status == 'rascunho'), hasLength(1));
     });
 
-    test('encadeada na janela final fecha provisória como hoje', () {
+    test('toast puro na janela final: anterior intacta', () {
       final r = aceitarOutra(
         rascunho(tempoIdaMin: 5, tempoEstimadoMin: 20, atualizadaMin: 16),
         17,
       );
-      final anterior = r.tocadas.firstWhere((c) => c.id == 'auto-1-99');
-      expect(anterior.status, 'fechada');
-      expect(anterior.reajusteAConfirmar, isTrue);
-      expect(anterior.valorConfirmado, 0);
+      expect(r.tocadas, hasLength(1));
+      expect(r.tocadas.single.status, 'rascunho');
     });
 
-    test('zona cinzenta mantém provisório atual', () {
+    test('toast puro zona cinzenta: anterior intacta', () {
       final r = aceitarOutra(
         rascunho(tempoIdaMin: 5, tempoEstimadoMin: 30, atualizadaMin: 3),
         8,
       );
-      final anterior = r.tocadas.firstWhere((c) => c.id == 'auto-1-99');
-      expect(anterior.status, 'fechada');
-      expect(anterior.reajusteAConfirmar, isTrue);
+      expect(r.tocadas, hasLength(1));
+      expect(r.tocadas.single.status, 'rascunho');
     });
 
-    test('sem tempo de ida, relógio sozinho não condena', () {
+    test('toast puro sem tempo de ida: anterior intacta', () {
       final r = aceitarOutra(rascunho(tempoIdaMin: 0), 6);
-      final anterior = r.tocadas.firstWhere((c) => c.id == 'auto-1-99');
-      expect(anterior.status, 'fechada');
-      expect(anterior.reajusteAConfirmar, isTrue);
+      expect(r.tocadas, hasLength(1));
+      expect(r.tocadas.single.status, 'rascunho');
     });
   });
 

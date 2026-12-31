@@ -15,7 +15,7 @@ void main() {
     expect(service, contains('ofertaUberPreValidada'));
     expect(
       service,
-      contains('r.valor > 0 && !discriminador && !ofertaUberPreValidada'),
+      contains('boolean comumSemDiscriminador = r.valor > 0'),
     );
     expect(
       service,
@@ -23,14 +23,16 @@ void main() {
     );
   });
 
-  test('99 continua exigindo discriminador textual no OCR', () {
+  // Motor novo 31/12: sem discriminador nao descarta mais;
+  // vira candidato conferir nomeado (99 inclusive).
+  test('99 sem discriminador vira candidato conferir', () {
     expect(
       service,
-      contains('r.valor > 0 && !discriminador && !ofertaUberPreValidada'),
+      contains('boolean comumSemDiscriminador = r.valor > 0'),
     );
     expect(
       service,
-      contains('99 continua exigindo discriminador textual no OCR'),
+      contains('ocr-conferir-sem-discriminador'),
     );
   });
 

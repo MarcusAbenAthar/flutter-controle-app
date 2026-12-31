@@ -14,6 +14,7 @@ import '../services/repository.dart';
 import '../services/textos.dart';
 import '../services/pedagios.dart';
 import '../services/rota.dart';
+import '../services/lugares_orcamento.dart';
 import '../services/localizacao.dart';
 import '../widgets/mapa_rota.dart';
 import '../widgets/polimento.dart';

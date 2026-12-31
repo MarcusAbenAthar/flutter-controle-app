@@ -564,15 +564,32 @@ void main() {
       ]);
       final idOriginal = inicial.tocadas.single.id;
       final revisao = rodar([
-        ev(uber, 21 * 60 + 20, [
-          'Corrida aceita',
-          'R\$ 18,50',
-          '6,0 km',
-          'Destino: Cambuí, Campinas - SP',
-        ], captureId: 'cap-revisao-21min-abcdef012345'),
+        ev(uber, 21 * 60 + 20, const ['Corrida aceita'],
+            captureId: 'cap-revisao-21min-abcdef012345'),
       ], existentes: inicial.tocadas, tombstones: inicial.tombstones);
       expect(revisao.tocadas.map((c) => c.id).toSet(), {idOriginal});
       expect(revisao.tocadas, hasLength(1));
+    });
+
+
+    test('taxa de cancelamento comum é lida e contabilizada uma vez', () {
+      final inicial = rodar([
+        ev(uber, 0, cardUber()),
+        ev(uber, 20, aceite()),
+      ]);
+      const cancelamento = [
+        'Corrida cancelada',
+        'Taxa de cancelamento R\$ 12,00',
+      ];
+      final resultado = rodar([
+        ev(uber, 120, cancelamento),
+        ev(uber, 150, cancelamento),
+      ], existentes: inicial.tocadas, tombstones: inicial.tombstones);
+      final taxas = resultado.tocadas.values.where(
+        (c) => c.categoria.contains('cancelamento'),
+      ).toList();
+      expect(taxas, hasLength(1));
+      expect(taxas.single.valor, 12.00);
     });
 
     test('taxa de reserva cancelada relida não cria segunda taxa', () {

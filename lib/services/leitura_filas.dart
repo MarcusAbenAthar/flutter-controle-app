@@ -3133,6 +3133,7 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
         alvo != null &&
         leitura.aceiteForte &&
         alvo.inicioMs > 0 &&
+        aceiteTemIdentidadeDistinta &&
         evento.quando.millisecondsSinceEpoch - alvo.inicioMs >=
             const Duration(seconds: 90).inMilliseconds &&
         decidirFechamentoPorAceiteNovo(

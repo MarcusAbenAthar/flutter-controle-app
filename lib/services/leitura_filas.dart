@@ -3085,23 +3085,24 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
     // novo após 20 min sem sinal da corrida aberta = corrida
     // nova; a anterior fecha como valor pendente editável,
     // com fim no último sinal visto.
+    final aceiteTemIdentidadeDistinta =
+        (leitura.valor > 0 &&
+            alvo.valor > 0 &&
+            (leitura.valor - alvo.valor).abs() > 0.01) ||
+        (leitura.kmDestino > 0 &&
+            alvo.kmDestino > 0 &&
+            (leitura.kmDestino - alvo.kmDestino).abs() > 0.1) ||
+        (leitura.bairroDestino.isNotEmpty &&
+            alvo.bairroDestino.isNotEmpty &&
+            leitura.bairroDestino != alvo.bairroDestino);
     if (!promovendoAgendada &&
         alvo != null &&
         leitura.fase == FaseCorrida.aceita &&
         !leitura.fraca &&
-        // Releitura do mesmo aceite pode ocorrer muito depois
-        // (ex.: revisão aos 21 min). Identidade de captura ou
-        // identidade financeira forte impede dividir o ciclo.
-        !(leitura.captureId.isNotEmpty &&
-            leitura.captureId == alvo.captureId) &&
-        !((leitura.valor > 0 &&
-                (leitura.valor - alvo.valor).abs() <= 0.01 &&
-                leitura.kmDestino > 0 &&
-                (leitura.kmDestino - alvo.kmDestino).abs() <= 0.1) ||
-            (leitura.bairroDestino.isNotEmpty &&
-                leitura.bairroDestino == alvo.bairroDestino &&
-                leitura.valor > 0 &&
-                (leitura.valor - alvo.valor).abs() <= 0.01)) &&
+        // 20 min sem sinal não provam, sozinhos, uma corrida nova.
+        // Só separar quando o aceite também traz identidade
+        // positiva conflitante com a corrida que já está aberta.
+        aceiteTemIdentidadeDistinta &&
         alvo.atualizadaMs > 0 &&
         evento.quando.millisecondsSinceEpoch - alvo.atualizadaMs >
             const Duration(minutes: 20).inMilliseconds) {

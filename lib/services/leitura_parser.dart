@@ -460,7 +460,42 @@ LeituraTela? interpretarTela(
   );
   final cancelamento =
       !agendadaCancelada && (fraseCancelada || (noShow && temTaxaCancelamento));
-  final categoriaCard = _categoriaDaTela(linhas);
+  // Delimitação por card: botão Aceitar/Selecionar/Escolher
+  // fecha o segmento do card. Tela com dois segmentos com
+  // valor é dois cards: categoria/km/tempo/bairros/nota só
+  // podem vir do PRIMEIRO segmento (o do valor provisório),
+  // nunca misturados do segundo. Sem segmento claro e com
+  // vários valores, campo sem dono zera mais abaixo.
+  bool ehBotaoCard(String l) =>
+      l == 'aceitar' ||
+      l.startsWith('aceitar viagem') ||
+      l.startsWith('aceitar corrida') ||
+      l.startsWith('aceitar solicitacao') ||
+      RegExp(r'^aceitar\s*[•|\-]\s*r\$').hasMatch(l) ||
+      l == 'selecionar' ||
+      l == 'escolher' ||
+      l.startsWith('escolher ');
+  final segmentosCard = <List<String>>[];
+  var segmentoAtual = <String>[];
+  for (final t in textos) {
+    segmentoAtual.add(t);
+    if (ehBotaoCard(_norm(t))) {
+      segmentosCard.add(segmentoAtual);
+      segmentoAtual = <String>[];
+    }
+  }
+  if (segmentoAtual.isNotEmpty) segmentosCard.add(segmentoAtual);
+  bool segmentoTemValor(List<String> seg) => seg.any(
+    (t) =>
+        RegExp(r'r\$\s*\d').hasMatch(_norm(t)) &&
+        !_norm(t).contains('/km') &&
+        !_norm(t).contains('por km'),
+  );
+  final segmentosComValor = segmentosCard.where(segmentoTemValor).toList();
+  final multiplosCards = segmentosComValor.length >= 2;
+  final textosCard = multiplosCards ? segmentosComValor.first : textos;
+  final linhasCard = textosCard.map(_norm).where((l) => l.isNotEmpty).toList();
+  final categoriaCard = _categoriaDaTela(linhasCard);
   final temValorCard = linhas.any(
     (l) =>
         !l.contains('/km') &&
@@ -596,17 +631,36 @@ LeituraTela? interpretarTela(
             'valor lido da tela',
           ]));
   // Integridade v90: 'exclusiva' só com PROVA positiva —
-  // botão Aceitar ou selo Exclusivo vistos, sem
-  // Selecionar/Escolher na mesma tela. Card detectado só por
-  // valor/min/km/R$/km (OCR da lista que perdeu o Escolher,
-  // por exemplo) é 'desconhecida': ausência de marcador de
-  // lista não prova oferta única e nunca dispensa margem.
-  final exclusivaProvada =
+  // exatamente um botão Aceitar ou selo Exclusivo como linha
+  // própria, sem Selecionar/Escolher, sem marcador de
+  // lista/radar e sem segundo card na tela. "Exclusivo" solto
+  // em banner, Aceitar repetido ou lista que perdeu o
+  // Escolher no OCR não prova oferta única e nunca dispensa
+  // margem. Vários valores candidatos derrubam a prova mais
+  // abaixo, quando os candidatos são conhecidos.
+  final botoesAceitar = linhas.where(ehBotaoCard).length;
+  final seloExclusivo = linhas.any(
+    (l) =>
+        l == 'exclusivo' ||
+        l == 'exclusiva' ||
+        l == 'oferta exclusiva' ||
+        l == 'corrida exclusiva' ||
+        l == 'viagem exclusiva',
+  );
+  final marcadorListaRadar = _contem(linhas, [
+    'opcoes de corridas',
+    'toque para selecionar',
+    'lista de corridas',
+    'radar de viagens',
+  ]);
+  var exclusivaProvada =
       ehCard &&
       !sinalAgendada &&
       !temSelecionar &&
-      (temAceitar || _contem(linhas, ['exclusivo']));
-  final tipoOferta = !ehCard
+      !marcadorListaRadar &&
+      !multiplosCards &&
+      ((temAceitar && botoesAceitar == 1) || seloExclusivo);
+  var tipoOferta = !ehCard
       ? ''
       : sinalAgendada
       ? 'agendada'
@@ -990,8 +1044,8 @@ LeituraTela? interpretarTela(
   // (valor, pareado com tempo/km na mesma linha do card)
   final kmsSemContexto = <(double, bool, int)>[];
   final temposSemContexto = <(int, bool, int)>[];
-  for (var i = 0; i < linhas.length; i++) {
-    final l = linhas[i];
+  for (var i = 0; i < linhasCard.length; i++) {
+    final l = linhasCard[i];
     // Sem 'ida' solto: "corrida" contém "ida" e roubaria o km.
     final ehIda = _contem(
       [l],
@@ -1056,7 +1110,7 @@ LeituraTela? interpretarTela(
   // linha (ida e viagem na oferta/aceite; par unico no
   // fechamento). Fora disso, campo pendente e ambiguo.
   bool adjacente(int a, int b) => (a - b).abs() <= 1;
-  final locaisNaTela = textos.where((x) => _extrairLocal(x) != null).length;
+  final locaisNaTela = textosCard.where((x) => _extrairLocal(x) != null).length;
   final paresAlternados =
       kmsSemContexto.length == 2 &&
       temposSemContexto.length == 2 &&
@@ -1089,9 +1143,11 @@ LeituraTela? interpretarTela(
       fase == FaseCorrida.encerrada;
   final parFechamento = parUnico || kmCompostoUnico || tempoFinalUnico;
   final extracaoAmbigua =
-      (kmsSemContexto.isNotEmpty || temposSemContexto.isNotEmpty) &&
-      !parOferta &&
-      !parFechamento;
+      multiplosCards ||
+      (ehCard && candidatos.length > 1) ||
+      ((kmsSemContexto.isNotEmpty || temposSemContexto.isNotEmpty) &&
+          !parOferta &&
+          !parFechamento);
   if (parOferta) {
     if (kmIda == 0) kmIda = kmsSemContexto.first.$1;
     if (kmDestino == 0) kmDestino = kmsSemContexto[1].$1;
@@ -1175,9 +1231,13 @@ LeituraTela? interpretarTela(
   // (provisorio) ate o candidato casado fornecer os seus.
   if (ehCard && (candidatos.length > 1 || sinalAgendada)) {
     // Agendada sozinha mantem os seus; mistura e que contamina.
-    if (!(sinalAgendada && candidatos.length <= 1)) {
+    // Segmento delimitado mantém km/tempo do primeiro card
+    // (dono provado, marcado ambíguo pelo segundo valor).
+    if (!multiplosCards && !(sinalAgendada && candidatos.length <= 1)) {
       kmIda = 0;
       kmDestino = 0;
+      tempo = 0;
+      tempoIda = 0;
     }
   }
   // Plausibilidade km x tempo: velocidade media absurda
@@ -1250,7 +1310,7 @@ LeituraTela? interpretarTela(
 
   // Paradas: "2 paradas", "parada 1 de 2", "uma parada".
   var paradas = 0;
-  for (final l in linhas) {
+  for (final l in linhasCard) {
     if (l.contains('adicionar parada')) continue;
     final deTotal = RegExp(r'parada\s*\d+\s*de\s*(\d+)').firstMatch(l);
     if (deTotal != null) {
@@ -1272,7 +1332,7 @@ LeituraTela? interpretarTela(
   final locais = <_Local>[];
   final bairrosParadas = <String>[];
   _Local? embarqueRotulado, destinoRotulado;
-  for (final t in textos) {
+  for (final t in textosCard) {
     final local = _extrairLocal(t);
     if (local == null) continue;
     final l = _norm(t);
@@ -1395,7 +1455,7 @@ LeituraTela? interpretarTela(
   // depois (nunca registro/log/banco/nuvem).
   var notaPassageiro = 0.0;
   var viagensPassageiro = 0;
-  for (final t in textos) {
+  for (final t in textosCard) {
     final m = RegExp(
       r'(?:★|nota)\s*(\d[.,]\d{1,2})(?:\s*\((\d+)\))?',
       caseSensitive: false,
@@ -1411,24 +1471,31 @@ LeituraTela? interpretarTela(
       break;
     }
   }
-  final passageiroVerificado = _contem(linhas, ['verificado']);
+  final passageiroVerificado = _contem(linhasCard, ['verificado']);
+  if (ehCard && candidatos.length > 1) {
+    exclusivaProvada = false;
+    if (tipoOferta == 'exclusiva') tipoOferta = 'desconhecida';
+  }
+  // Vários valores num segmento só (lista): categoria,
+  // bairros e nota não têm dono provado — fora da identidade.
+  final semDono = ehCard && candidatos.length > 1 && !multiplosCards;
   return LeituraTela(
     app: app,
     fase: fase,
     fraca: andamentoFraco && !encerrada && !aceita,
-    categoria: categoria,
+    categoria: semDono ? '' : categoria,
     valor: valor,
     kmIda: kmIda,
     kmDestino: kmDestino,
     tempoMin: tempo,
     tempoIdaMin: tempoIda,
     paradas: paradas < bairrosParadas.length ? bairrosParadas.length : paradas,
-    bairroEmbarque: embarque?.bairro ?? '',
-    cidadeEmbarque: embarque?.cidade ?? '',
-    ufEmbarque: embarque?.uf ?? '',
-    bairroDestino: destino?.bairro ?? '',
-    cidadeDestino: destino?.cidade ?? '',
-    ufDestino: destino?.uf ?? '',
+    bairroEmbarque: semDono ? '' : (embarque?.bairro ?? ''),
+    cidadeEmbarque: semDono ? '' : (embarque?.cidade ?? ''),
+    ufEmbarque: semDono ? '' : (embarque?.uf ?? ''),
+    bairroDestino: semDono ? '' : (destino?.bairro ?? ''),
+    cidadeDestino: semDono ? '' : (destino?.cidade ?? ''),
+    ufDestino: semDono ? '' : (destino?.uf ?? ''),
     bairrosParadas: bairrosParadas,
     valoresCandidatos: ehCard ? candidatos : const [],
     embarque: ehEmbarque,
@@ -1462,8 +1529,8 @@ LeituraTela? interpretarTela(
           'voce ganhou',
         ]),
     horarioAgendadoMs: horarioAgendadoMs,
-    notaPassageiro: notaPassageiro,
-    viagensPassageiro: viagensPassageiro,
+    notaPassageiro: semDono ? 0 : notaPassageiro,
+    viagensPassageiro: semDono ? 0 : viagensPassageiro,
     passageiroVerificado: passageiroVerificado,
     valorFinalInequivoco:
         fase == FaseCorrida.encerrada &&

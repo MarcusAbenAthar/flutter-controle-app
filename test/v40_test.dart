@@ -86,15 +86,17 @@ void main() {
       expect(r.tocadas.single.valorDoCard, isFalse);
     });
 
-    test('overlay fraco confirma card (99 só mostra km/h)', () {
+    test('overlay fraco NÃO confirma card sem alvo (reauditoria v90)', () {
+      // Andamento alvo null nunca confirma: overlay fraco pode
+      // ser da corrida anterior e o card, recusado. Card fica
+      // pendente; nenhum valor nasce do sinal fraco.
       final r = processarEventosLeituraDetalhado(existentes: const [], eventos: [
         ev(t0, pacote99, card99()),
         ev(t0.add(const Duration(minutes: 4)), pacote99,
             ['32', 'km/h', 'Gravando']),
       ]);
-      expect(r.tocadas, hasLength(1));
-      expect(r.tocadas.single.valor, closeTo(18.40, 0.001));
-      expect(r.tocadas.single.status, 'rascunho');
+      expect(r.tocadas, isEmpty);
+      expect(r.cardsPendentes.values.single.valor, closeTo(18.40, 0.001));
     });
   });
 

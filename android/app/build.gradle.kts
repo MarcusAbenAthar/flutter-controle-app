@@ -114,6 +114,9 @@ flutter {
 }
 
 dependencies {
+    // Teste nativo JVM das decisoes puras do leitor
+    // (android/app/src/test) — nao entra no APK.
+    testImplementation("junit:junit:4.13.2")
     implementation("androidx.car.app:app:1.4.0")
     // OCR local/offline usado por CorridaAccessibilityService.
     implementation("com.google.mlkit:text-recognition:16.0.1")

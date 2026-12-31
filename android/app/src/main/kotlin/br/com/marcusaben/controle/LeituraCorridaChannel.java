@@ -673,6 +673,19 @@ public class LeituraCorridaChannel {
                     result.success(imagemFeedbackBase64());
                     break;
                 }
+                case "vincularCycleIdImagem": {
+                    // Dart propaga o cycleId REAL do ciclo que
+                    // nasceu do captureId; Java nunca inventa
+                    // cycleId a partir do captureId. Retorna
+                    // true so com vinculo casado (captureId
+                    // identico ao da imagem guardada).
+                    String captureId = call.argument("captureId");
+                    String cycleId = call.argument("cycleId");
+                    result.success(CorridaAccessibilityService
+                            .vincularCycleIdImagem(activity,
+                                    captureId, cycleId));
+                    break;
+                }
                 case "apagarImagemFeedback": {
                     CorridaAccessibilityService
                             .apagarImagemFeedback(activity);
@@ -801,11 +814,15 @@ public class LeituraCorridaChannel {
                             CorridaAccessibilityService
                                     .KEY_IMAGEM_CAPTURE_ID, "")
                     : "";
+            // cycleId so o REAL vinculado pelo Dart; legado
+            // com cycleId == captureId e pendente declarado,
+            // nunca identidade de ciclo inventada.
             String imagemCycleId = comImagem
-                    ? prefsFb.getString(
-                            CorridaAccessibilityService
-                                    .KEY_IMAGEM_CYCLE_ID, "")
+                    ? CorridaAccessibilityService
+                            .cycleIdImagemReal(prefsFb)
                     : "";
+            boolean imagemCyclePendente = comImagem
+                    && imagemCycleId.isEmpty();
             String imagemPacote = comImagem
                     ? prefsFb.getString(
                             CorridaAccessibilityService
@@ -816,11 +833,13 @@ public class LeituraCorridaChannel {
                             CorridaAccessibilityService
                                     .KEY_IMAGEM_TIPO_OFERTA, "")
                     : "";
-            // Sem vinculo capture/cycle a imagem nao entra.
+            // Sem captureId a imagem nao entra; sem cycleId
+            // real ela entra com a pendencia declarada.
             if (comImagem && (imagemCaptureId == null
                     || imagemCaptureId.isEmpty())) {
                 comImagem = false;
                 imagemBytes = null;
+                imagemCyclePendente = false;
             }
             java.io.File zip = new java.io.File(dir,
                     MarcaVersao.nomeArquivo(activity,
@@ -843,6 +862,8 @@ public class LeituraCorridaChannel {
                         ? "imagemCaptureId=" + imagemCaptureId
                                 + "\nimagemCycleId="
                                 + imagemCycleId
+                                + "\nimagemCycleIdPendente="
+                                + imagemCyclePendente
                                 + "\nimagemPacote="
                                 + imagemPacote
                                 + "\nimagemTipoOferta="
@@ -918,6 +939,7 @@ public class LeituraCorridaChannel {
             r.put("comImagem", comImagem);
             r.put("captureId", imagemCaptureId);
             r.put("cycleId", imagemCycleId);
+            r.put("cycleIdPendente", imagemCyclePendente);
             r.put("arquivo", zip.getName());
             r.put("bytes", zip.length());
         } catch (Throwable e) {
@@ -1014,9 +1036,10 @@ public class LeituraCorridaChannel {
                 return r;
             }
             r.put("captureId", captureId);
-            r.put("cycleId", prefsImg.getString(
-                    CorridaAccessibilityService
-                            .KEY_IMAGEM_CYCLE_ID, ""));
+            String cycleIdReal = CorridaAccessibilityService
+                    .cycleIdImagemReal(prefsImg);
+            r.put("cycleId", cycleIdReal);
+            r.put("cycleIdPendente", cycleIdReal.isEmpty());
             r.put("coletadaMs", prefsImg.getLong(
                     CorridaAccessibilityService.KEY_IMAGEM_MS, 0));
             r.put("pacote", prefsImg.getString(

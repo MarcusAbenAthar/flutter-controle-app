@@ -1,0 +1,144 @@
+package br.com.marcusaben.controle;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
+
+/**
+ * Decisoes puras do leitor (reauditoria GPT 30/12), sem
+ * dependencia de Android: a mesma conjuncao que roda no
+ * servico e exercitada em teste nativo JVM
+ * (android/app/src/test). Quem chama nao redecide por conta
+ * propria — tempo, fechamento e discriminador moram aqui e
+ * nos predicados do servico, uma fonte so.
+ */
+final class LeitorDecisoes {
+
+    private LeitorDecisoes() {
+    }
+
+    /** Projecao aprovada da notificacao: captura existe neste
+     *  processo, mesmo pacote, nao substituida nem encerrada
+     *  com o ciclo, aceite dentro da janela do card.
+     *  capturaExiste=false (processo reiniciado, snapshot
+     *  persistido orfao) NUNCA aprova. Falha de foto/OCR nao
+     *  invalida a projecao da arvore exclusiva provada;
+     *  consumida pelo OCR que pousou e o desfecho normal. */
+    static boolean projecaoAprovada(boolean capturaExiste,
+            boolean mesmoPacote, boolean aberta,
+            String motivoFechamento, long capturaMs,
+            long quandoMs, long janelaMs) {
+        if (!capturaExiste || !mesmoPacote) return false;
+        if (quandoMs - capturaMs > janelaMs
+                || capturaMs - quandoMs > 5000) {
+            return false;
+        }
+        if (aberta) return true;
+        String m = motivoFechamento == null
+                ? "" : motivoFechamento;
+        return "consumida-ocr".equals(m)
+                || "graca-pos-aceite".equals(m)
+                || "captura-vazia".equals(m)
+                || "captura-preta".equals(m)
+                || "captura-indisponivel".equals(m)
+                || m.startsWith("ocr-")
+                || "segundo-plano".equals(m)
+                || "overlay-sem-recorte".equals(m);
+    }
+
+    /** cycleId real: presente e diferente do captureId.
+     *  Igual ao captureId e disfarce, nao ciclo. */
+    static boolean cycleIdReal(String cycleId, String captureId) {
+        return cycleId != null && !cycleId.trim().isEmpty()
+                && captureId != null && !captureId.isEmpty()
+                && !cycleId.equals(captureId);
+    }
+
+    /** Prova estrutural da captura alternativa, sem o id
+     *  broad_order_container: superficie desenhada grande sem
+     *  texto, 99 em primeiro plano, janela de aplicacao ativa,
+     *  transicao de espera/oferta/sem-fase, assinatura
+     *  estrutural nova, cooldown e assinatura sem-card
+     *  vencidos. Isto NAO prova que a superficie e um card —
+     *  so autoriza fotografar; quem prova card e o OCR com
+     *  discriminador forte (ocrAlternativaAprovada), e so a
+     *  rua no aparelho prova o layout real. */
+    static boolean alternativaEstruturalAprovada(
+            String fase, long nos, long nosComTexto,
+            long maiorAreaSemTextoPct, boolean pacoteUber,
+            boolean janelaAplicacao, boolean janelaAtiva,
+            boolean mesmoPacote, double valorArvore,
+            String faseAnterior, boolean assinaturaNova,
+            long semCardAteMs, long agoraMs,
+            long ultimaAlternativaMs) {
+        boolean desenhadaSemTexto = nosComTexto <= 2
+                && maiorAreaSemTextoPct >= 35 && nos >= 3;
+        return "sem-fase".equals(fase)
+                && desenhadaSemTexto
+                && !pacoteUber
+                && janelaAplicacao
+                && janelaAtiva
+                && mesmoPacote
+                && valorArvore <= 0
+                && (faseAnterior == null
+                        || "espera".equals(faseAnterior)
+                        || "oferta".equals(faseAnterior)
+                        || "sem-fase".equals(faseAnterior))
+                && assinaturaNova
+                && (semCardAteMs <= 0 || agoraMs >= semCardAteMs)
+                && agoraMs - ultimaAlternativaMs >= 20000;
+    }
+
+    private static final Pattern RE_MIN =
+            Pattern.compile("(?i)\\d+\\s*min\\b");
+    private static final Pattern RE_KM =
+            Pattern.compile("(?i)[\\d]+(?:[.,]\\d+)?\\s*km\\b");
+    private static final Pattern RE_MIN_KM = Pattern.compile(
+            "(?i)(\\d+\\s*min\\b.*\\d+(?:[.,]\\d+)?\\s*km\\b"
+            + "|\\d+(?:[.,]\\d+)?\\s*km\\b.*\\d+\\s*min\\b)");
+
+    private static String norm(String s) {
+        return s.toLowerCase(Locale.ROOT)
+                .replaceAll("[áàâã]", "a").replaceAll("[éê]", "e")
+                .replaceAll("[í]", "i").replaceAll("[óôõ]", "o")
+                .replaceAll("[ú]", "u").replace("ç", "c").trim();
+    }
+
+    /** Discriminador forte pos-OCR da captura alternativa:
+     *  valor + tempo/km + (R$/km, marcador de lista/radar ou
+     *  selo Exclusivo). Valor solto, botao Aceitar sozinho e
+     *  forma de card sem marcador nao aprovam — e aprovar aqui
+     *  prova CARD, nunca exclusiva (o tipo continua o que
+     *  tipoOferta classificar com prova positiva). */
+    static boolean ocrAlternativaAprovada(List<String> linhas,
+            double valor) {
+        if (valor <= 0 || linhas == null) return false;
+        boolean min = false, km = false, reaisKm = false;
+        boolean marcador = false, selo = false;
+        for (String l : linhas) {
+            if (RE_MIN_KM.matcher(l).find()) {
+                min = true;
+                km = true;
+            }
+            if (RE_MIN.matcher(l).find()) min = true;
+            if (RE_KM.matcher(l).find()) km = true;
+            String n = norm(l);
+            if ((n.contains("/km") || n.contains("por km"))
+                    && n.contains("r$")) {
+                reaisKm = true;
+            }
+            if (n.equals("escolher") || n.startsWith("escolher ")
+                    || n.equals("selecionar")
+                    || n.contains("radar de viagens")
+                    || n.contains("opcoes de corridas")
+                    || n.contains("toque para selecionar")) {
+                marcador = true;
+            }
+            if (n.equals("exclusivo")
+                    || n.startsWith("exclusivo ")) {
+                selo = true;
+            }
+        }
+        return min && km && (reaisKm || marcador || selo);
+    }
+}

@@ -824,15 +824,15 @@ void main() {
       expect(leitura.exclusivaProvada, isTrue);
     });
 
-    test('selo Exclusivo isolado como linha também prova oferta única', () {
+    test('selo Exclusivo isolado não prova que o card é único', () {
       final leitura = interpretarTela(
         'com.ubercab.driver',
         const ['Exclusivo', 'R\$ 20,00', '10 min', '5 km', 'UberX'],
       );
 
       expect(leitura, isNotNull);
-      expect(leitura!.tipoOferta, 'exclusiva');
-      expect(leitura.exclusivaProvada, isTrue);
+      expect(leitura!.tipoOferta, 'desconhecida');
+      expect(leitura.exclusivaProvada, isFalse);
     });
 
     test('Selecionar impede prova exclusiva mesmo com Aceitar na tela', () {

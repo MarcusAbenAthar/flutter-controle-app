@@ -5,11 +5,12 @@ part of 'leitura_corrida.dart';
 /// aparece, congela valor, km por pernas, tempo, categoria,
 /// nota/selos (só chave de casamento, descartada depois),
 /// tipo, app, hora e proveniência (árvore/OCR) num pacote só.
-/// Campo de tela posterior nunca altera este retrato; leitura
-/// nova é retrato novo coexistingo na fila de ofertas, e o
-/// casamento escolhe UM retrato inteiro — nunca mistura
-/// campos de telas diferentes. Sem aceite, expira descartável
-/// e nunca vira corrida nem entra em bruto/km/nuvem.
+/// Uma segunda leitura com o MESMO captureId pode preencher
+/// lacunas; conflito não sobrescreve o primeiro dado e marca
+/// extração ambígua. Capturas diferentes continuam sendo
+/// retratos separados, e o casamento escolhe UM retrato inteiro
+/// — nunca mistura telas distintas. Sem aceite, expira
+/// descartável e nunca vira corrida nem entra em bruto/km/nuvem.
 typedef RetratoOferta = CardPendente;
 
 class CardPendente {

@@ -400,6 +400,12 @@ LeituraTela? interpretarTela(
   final temSelecionar = linhas.any(
     (l) => l == 'selecionar' || l == 'escolher' || l.startsWith('escolher '),
   );
+  final marcadorListaRadar = _contem(linhas, [
+    'radar de viagens',
+    'opcoes de corridas',
+    'toque para selecionar',
+    'lista de corridas sem texto',
+  ]);
   final sinalAgendada = _contem(linhas, [
     'solicitacao de agendamento',
     'nova solicitacao de agendamento',
@@ -643,7 +649,7 @@ LeituraTela? interpretarTela(
   // fora do card. Só o CTA Aceitar, contado exatamente uma vez
   // na tela e sem sinais de lista/radar/segundo card, prova que
   // o toque possível era numa oferta única.
-  final exclusivaProvada =
+  var exclusivaProvada =
       ehCard &&
       !sinalAgendada &&
       !temSelecionar &&

@@ -795,7 +795,7 @@ LeituraTela? interpretarTela(
       ? FaseCorrida.andamento
       : FaseCorrida.aceita;
   final reValor = RegExp(
-    r'r\$\s*(\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2}|\d+\.\d{2}|\d+)',
+    r'r\$\s*(\d{1,3}(?:\.\d{3})+(?:,\d{2})?|\d+,\d{2}|\d+\.\d{2}|\d+)',
   );
   double valorRotulado = 0, valorMaior = 0, valorRotuladoCorrida = 0;
   final candidatos = <double>[];
@@ -1180,10 +1180,15 @@ LeituraTela? interpretarTela(
     if (kmDestino > 300) kmDestino = 0;
     if (tempo > 360) tempo = 0;
     final kmTotalOcr = kmIda + kmDestino;
+    // Valor alto sem km não tem base de plausibilidade: mantém
+    // como pendente em vez de transformar total/erro de OCR em ganho.
+    // Com km, aceita faixa maior desde que o R$/km seja plausível.
     bool valorSao(double v) =>
         v >= 3 &&
-        v <= 600 &&
-        (kmTotalOcr <= 0 || (v / kmTotalOcr >= 0.4 && v / kmTotalOcr <= 25));
+        v <= 2000 &&
+        (kmTotalOcr > 0
+            ? (v / kmTotalOcr >= 0.4 && v / kmTotalOcr <= 25)
+            : v <= 300);
     // v60: banner de campanha na mesma tela (lista 99 com
     // "garantidos" no topo) — valor redondo alto sem centavos
     // é a meta da promoção, não card, mesmo quando o rótulo

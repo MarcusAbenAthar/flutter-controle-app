@@ -185,8 +185,12 @@ void main() {
     expect(Lancamento.fromJson(manual.toJson()).kmManual, isTrue);
   });
 
-  test('aceite rápido sem card antes do embarque: anterior '
-      'cancelada, nova separada', () {
+  // Motor novo (31/12, F1): toast puro repetido NUNCA cancela
+  // corrida boa nem cria rascunho; cancelar exige evidência
+  // positiva de corrida nova (card confirmado). Expectativa
+  // antiga codificava o defeito.
+  test('aceite rápido sem card antes do embarque: toast puro '
+      'não cancela anterior nem separa nova', () {
     final r = processarEventosLeituraDetalhado(
       existentes: [rascunho()],
       eventos: [
@@ -197,10 +201,7 @@ void main() {
         ),
       ],
     );
-    final anterior = r.tocadas.firstWhere((c) => c.id == 'auto-1-99');
-    expect(anterior.status, 'cancelada');
-    expect(anterior.valorConfirmado, 0);
-    expect(r.avisos.join('\n'), contains('anterior cancelada'));
+    expect(r.tocadas.where((c) => c.status == 'cancelada'), isEmpty);
     expect(r.tocadas.where((c) => c.status == 'rascunho'), hasLength(1));
   });
 

@@ -361,6 +361,17 @@ const historicoChangelog = <EntradaChangelog>[
       'Valor lido tarde pelo OCR completa a corrida certa pelo captureId, sem sobrescrever valor divergente.',
     ],
   ),
+  EntradaChangelog(
+    codigo: 93,
+    nome: '1.87.0',
+    data: '31/12/2026',
+    itens: [
+      'Motor de leitura novo: Uber e 99 lidos separados, card na tela sempre coletado, aceite repetido não cancela nem duplica, corrida confirmada não volta para confirmação.',
+      'Valor do card ancorado: R\$/km e taxa de espera não viram valor da corrida; total do dia também não.',
+      'Diagnóstico invisível: um botão só de enviar feedback, coleta de telas sempre ativa no aparelho e logs apagados 10 segundos depois do envio.',
+      'Orçamento: favoritos e recentes — salve lugares pelo nome (ex.: Henkel Jundiaí) e ache na busca de início ou destino sem internet.',
+    ],
+  ),
 ];
 
 /// Decide o que mostrar na abertura.

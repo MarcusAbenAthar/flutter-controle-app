@@ -244,6 +244,49 @@ void main() {
     });
   });
 
+  group('OCR tardio vinculado ao aceite', () {
+    test('completa km, tempo e locais no registro pelo captureId exato', () {
+      const captureId = 'cap-uber-complemento-0123456789abcdef';
+      final ofertaInicial = cardUber(
+        ida: '',
+        viagem: '',
+        embarque: '',
+        destino: '',
+      );
+      final lote1 = rodar([
+        ev(uber, 0, ofertaInicial, captureId: captureId),
+        ev(uber, 20, aceite()),
+      ]);
+      final aceita = lote1.tocadas.single;
+      expect(aceita.valor, 18.50);
+      expect(aceita.captureId, captureId);
+      expect(aceita.kmDestino, 0);
+
+      final lote2 = rodar([
+        ev(
+          uber,
+          30,
+          ocr(cardUber()),
+          captureId: captureId,
+        ),
+      ], existentes: lote1.tocadas, tombstones: lote1.tombstones);
+
+      final completada = lote2.tocadas.single;
+      expect(completada.id, aceita.id);
+      expect(completada.cycleId, aceita.cycleId);
+      expect(completada.valor, 18.50);
+      expect(completada.kmIda, 1.2);
+      expect(completada.kmDestino, 6.0);
+      expect(completada.tempoIdaMin, 4);
+      expect(completada.tempoEstimadoMin, 12);
+      expect(completada.bairroEmbarque, 'Centro');
+      expect(completada.bairroDestino, 'Cambuí');
+      expect(completada.captureId, captureId);
+      expect(lote2.cardsPendentes, isEmpty);
+      expect(temFalha(lote2, 'retroativo-tombstone'), isFalse);
+    });
+  });
+
   group('marcador, exclusiva, radar, relido, gêmeo, andamento', () {
     test('T04 ausência de marcador não vira exclusiva nem dispensa '
         'margem', () {

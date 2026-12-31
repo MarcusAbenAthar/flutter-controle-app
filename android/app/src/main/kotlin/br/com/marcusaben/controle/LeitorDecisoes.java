@@ -23,9 +23,10 @@ final class LeitorDecisoes {
      *  campos ja lidos nem autoriza inventar ausencias. */
     static boolean uberPrecisaComplementoOcr(boolean uber,
             boolean valorProvadoNaArvore, boolean temCategoria,
-            boolean temKm, boolean temTempo) {
+            boolean temKm, boolean temTempo, boolean temOrigemEDestino) {
         return uber && valorProvadoNaArvore
-                && (!temCategoria || !temKm || !temTempo);
+                && (!temCategoria || !temKm || !temTempo
+                        || !temOrigemEDestino);
     }
 
     /** Projecao aprovada da notificacao: captura existe neste

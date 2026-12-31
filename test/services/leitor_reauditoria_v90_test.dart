@@ -577,6 +577,8 @@ void main() {
       ], existentes: inicial.tocadas, tombstones: inicial.tombstones);
       expect(revisao.tocadas.map((c) => c.id).toSet(), {idOriginal});
       expect(revisao.tocadas, hasLength(1));
+      expect(revisao.tocadas.single.cancelada, isFalse);
+      expect(revisao.tocadas.single.status, 'rascunho');
     });
 
 

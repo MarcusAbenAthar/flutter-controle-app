@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - release/v93-20261231
       - fix/v90-integridade-casamento-20261230
       - fix/feedback13-fragmento-20261231
       - fix/uber-card-captura-aceite-20261230

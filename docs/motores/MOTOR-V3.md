@@ -76,6 +76,34 @@ substituído pelo transplante, não remendado.
    destino nomeado (aceito/recusado/expirado/descartado+motivo), nunca
    some em silêncio. Âncora no valor principal continua obrigatória.
 
+
+## Entradas novas do feedback 17 (pacote aberto, sem imagem)
+
+1. **Foto sem janela de 30 min.** Pacote id 17 veio sem imagem porque
+   nenhuma captura OCR caiu nos últimos 30 min. V3: a foto do captureId
+   mais recente relevante acompanha o pacote sem janela que a apague;
+   feedback sem prova visual é defeito do diagnóstico, não do motorista.
+2. **Contadores com escopo de versão, nunca negativos.** Global misturando
+   versões com v92 em −1.040 não fecha conta. V3: todo contador nasce
+   zerado por versão/motor, com escopo declarado no pacote, e recorte da
+   versão em uso sempre presente e coerente com o global.
+3. **Transição = corrida, captureId em 100%.** Inversão provada: 9 ids
+   com corrida e 0 transições, 28 ids com 41 transições e sem corrida,
+   33 registros sem captureId. V3: transição e pouso carregam o mesmo
+   captureId; registro sem identidade não entra em lista nenhuma sem
+   destino nomeado.
+4. **Throttle não come card.** Maior falha nomeada: throttle 90 de 290
+   (janela 19, captura-falhou 12, tipo 9, delta 6, descartados 7). V3:
+   card na tela fura throttle ou reagenda recapture garantida com motivo
+   contado — coleta obrigatória não pode ser a primeira vítima do limite.
+5. **Viagem 0 km não fecha cheio.** R$ 10,80 e R$ 10,41 (99) fecharam com
+   viagem 0 km. V3: km de viagem zero/ausente com valor cheio fica
+   "conferir" editável, fora do bruto, até completar.
+6. **Mesmo valor, km diferente = conferir.** R$ 16,21 em 3,5 km e
+   duplicado em 4,5 km; R$ 28,00 sem km ×2 (missão, id 16+17). V3:
+   duplicidade de valor com km divergente ou sem km nasce marcada
+   "conferir", nunca fecha silenciosa.
+
 ## Regras de construção
 
 1. **Prova visual antes do desenho**: abrir pacote/foto de cada feedback que

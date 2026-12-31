@@ -72,6 +72,30 @@ diagnóstico invisível com coleta sempre ativa e pacote único.
   pode ter piorado no olho novo; transplantar a detecção antiga pode fechar
   a 99 (pauta do [MOTOR-V3.md](MOTOR-V3.md)).
 
+
+- **Feedback 17 (31/12/2026 16:43, v93, relato vazio) — pacote aberto,
+  sem imagem** (140.083 caracteres/1.997 linhas; nenhuma imagem OCR
+  ≤30 min). Defeitos provados nos contadores/registros:
+  - **Inversão captureId**: 37 ids, 41 transições, 9 corridas; os 9 com
+    corrida têm 0 transições, 28 sem corrida concentram as 41; 33
+    registros sem captureId (lista 42, só 9 com corrida). Transição e
+    pouso em identidades diferentes.
+  - **Contadores sem escopo de versão**: global mistura versões e as
+    antigas aparecem negativas (v92 −1.040). Recorte v93: eventos 24,
+    ofertas 7, aceites 5, encerradas 5, valor do card 3, cards 20 —
+    contra global eventos 3.272 (Uber 3.115, 99 157), valor do card 1,
+    valor da tela 0, OCR 23/com valor 7, sem captura 18.
+  - **Bônus de missão repetido**: R$ 28,00 sem km ×2 nas fechadas, mesmo
+    padrão do id 16. Mais fechadas divergentes: R$ 10,80 e R$ 10,41
+    (99) com viagem 0 km fechando cheio; R$ 16,21 em 3,5 km (99) e
+    duplicado em 4,5 km; R$ 19,11/9,4 km, R$ 22,08/8,5 km,
+    R$ 12,19/3,2 km.
+  - **Throttle é a maior falha**: 290 falhas (214+76; Uber 262, 99 28),
+    throttle 90, janela 19, captura-falhou 12, tipo 9, delta 6,
+    descartados 7.
+  - **Foto ausente do pacote**: sem imagem ≤30 min, o pacote perde a
+    prova visual justamente no feedback que deveria trazê-la.
+
 ## Limites declarados
 
 - CI/suíte verdes não provam rua nem aparelho; instalação nos testers e

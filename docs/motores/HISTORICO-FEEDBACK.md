@@ -24,7 +24,7 @@ inventado.
 | 13 | 31/12/2026 12:34 | v91 (1.85.0) / V1 | Xiaomi Android 15 | "Card lido errado": corrida aceita sem valor detectado, km de embarque no lugar do total, registro fragmentado | Provado com pacote aberto: OCR não rodava na janela do card (25/26 ciclos `ocr=0`), árvore tinha valor/km não extraídos, fragmento×card sem identidade, imagem guardada era de outra corrida | Correção na v92; causa de fundo virou o desenho do V2 |
 | 14 | 31/12/2026 12:37 | v91 (1.85.0) / V1 | moto g52, Android 13 | Última corrida sempre voltando para confirmação, repetidas vezes | Pacote sem foto e sem evento da volta; 3 fechadas com "reajuste a confirmar" — leitura provável: reajuste pendente pedindo confirmação | Tratado no V2 (confirmada é estado final) |
 | 15 | 31/12/2026 13:43 | v91 (1.85.0) / V1 | moto g52, Android 13 | App interpretando que está em corrida e recusando comando de atualizar | Sequência provada: encerramento forte → evento/OCR → relato; resíduo de estado após encerramento (inferência, sem campo técnico no pacote). Foto mostrou card com valor em ponto decimal (`R$ 8.63`) | Corrigido na v93 (atualizar nunca bloqueado por estado preso) |
-| 16 | 31/12/2026 15:38 | v93 (1.87.0) / **V2** | Xiaomi Android 15 | Relato vazio; motor novo falhou também no primeiro dia | **Análise do pacote em andamento — causa pendente, não inventar** | Aberto; evidência de entrada do V3 |
+| 16 | 31/12/2026 15:38 | v93 (1.87.0) / **V2** | Xiaomi Android 15 | Relato vazio; motor novo falhou também no primeiro dia | Pacote aberto e foto vista: bônus de missão capturado como valor (indício forte), rastreabilidade captureId majoritariamente ausente, card 99 fotografado sem pouso visível | Aberto; evidência de entrada do V3 |
 
 ## Lacunas declaradas
 
@@ -196,10 +196,36 @@ foi aberto. Contadores são os do pacote/diagnóstico da época, sanitizados.
 ## v93 (1.87.0) — Motor V2
 
 ### id 16 — 31/12/2026 15:38, relato vazio, motor novo falhou
-- Prova visual: pacote em abertura/análise pelo Piloto no momento deste
-  registro. **Causa pendente — não inventar.**
+- Prova visual: **pacote aberto e foto vista pelo Piloto** (imagem não
+  reproduzida aqui — repo público, sem endereço/nome).
+- Contadores do pacote: cards vistos 32, OCR disparado 32, OCR com valor
+  16 (50%), sem captura 46, dumps 365, depurador 359/900.
+- **Rastreabilidade quebrada**: 9 captureIds, todos com transicoes=0 e
+  corridas=1; 33 registros sem captureId. A rastreabilidade
+  disparo→foto→OCR→pouso está majoritariamente ausente e o pacote não
+  discrimina as 4 etapas por captureId — a identidade prometida pelo V2
+  não chegou ao pacote de forma auditável.
+- Corridas recentes no pacote: 15:38 R$ 25,09/15,7 km fechada (captura
+  15:37:44); 15:24 pendente sem valor e sem km de viagem (embarque
+  1,1 km); 15:18 R$ 28,00/0,9 km fechada; 15:06 R$ 28,00/4,5 km fechada;
+  14:55 pendente R$ 6,70/2,0 km. Descarte por dedupe às 15:38:04, após o
+  pouso.
+- **Divergência principal (indício forte, marcado como tal)**: dois
+  registros de R$ 28,00 idênticos com km muito diferentes (0,9 e 4,5) e
+  destino contaminado por texto de missão ("Parabéns! Você ganhou
+  R$ 28/…") — bônus de missão capturado como valor/destino, não tarifa da
+  corrida. Pendentes incompletos (sem valor/km) também presentes.
+- Foto (última imagem OCR do pacote): card 99 de R$ 19,10, dinâmico 1,5x,
+  R$ 1,80/km, tarifa base dinâmica R$ 3,46 inclusa, taxa de parada
+  R$ 0,70 inclusa, embarque 9 min/2,7 km, 1 parada, viagem 19 min/7,9 km.
+  **Esse valor não aparece nas corridas recentes do pacote** — card
+  fotografado sem pouso correspondente visível (aceite/recusa
+  desconhecidos, não presumir). Três valores monetários nomeados no mesmo
+  card 99 provam de novo: âncora no valor principal é obrigatória; base,
+  parada e R$/km nunca são candidatos.
 - Contexto: primeiro dia de rua do V2; desenho considerado ok pelo Marcus;
   hipótese dele registrada: detecção do card 99 funcionava no V1 e pode ter
   piorado no olho novo — transplantar a detecção antiga é pauta do V3.
-- Alteração gerada: nenhuma ainda; evidência de entrada do V3 junto do
-  feedback de fim de dia. Status: **aberto**.
+- Alteração gerada: nenhuma ainda; evidência de entrada do V3 (ver
+  [MOTOR-V3.md](MOTOR-V3.md)) junto do feedback de fim de dia.
+  Status: **aberto**.

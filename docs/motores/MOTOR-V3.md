@@ -9,7 +9,7 @@ maestro/administrador de merges. Antes disso, o V2 roda o dia todo na rua e
 o feedback de fim de dia entra como evidência. Entradas obrigatórias:
 [HISTORICO-FEEDBACK.md](HISTORICO-FEEDBACK.md) completo, comparação V1×V2
 ([MOTOR-V1.md](MOTOR-V1.md) × [MOTOR-V2.md](MOTOR-V2.md)) e a análise
-fechada do feedback 16.
+fechada do feedback 16 (pacote aberto, foto vista — defeitos abaixo).
 
 ## O que vem do V1
 
@@ -47,10 +47,34 @@ bloqueando OCR, vocabulários "Aceitar" divergentes, diagnóstico verboso com
 toggle e botões de log, teste com cenário já classificado sem parser/OCR
 reais.
 
-Do V2 morre: o que a análise do feedback 16 provar que piorou em relação ao
-V1 (a preencher com a causa fechada — em especial, se a detecção 99 nova
-perdeu para a antiga, o olho 99 do V2 é substituído pelo transplante, não
-remendado).
+Do V2 morre: o que a análise do feedback 16 provou falhar (abaixo) — em
+especial, se a detecção 99 nova perdeu para a antiga, o olho 99 do V2 é
+substituído pelo transplante, não remendado.
+
+## Entradas novas do feedback 16 (pacote aberto, foto vista)
+
+1. **Texto de missão/bônus nunca é fonte de valor nem de destino.**
+   Indício forte no pacote: dois R$ 28,00 idênticos (0,9 e 4,5 km) com
+   destino contaminado por "Parabéns! Você ganhou R$ 28/…". Excluir
+   missão/bônus/promocional da coleta de tarifa e de destino, com
+   regressão de entrada bruta.
+2. **`captureId` em 100% dos registros, 4 etapas discriminadas.** No
+   pacote: 9 captureIds sem transições e 33 registros sem captureId;
+   disparo→foto→OCR→pouso não auditável. V3: todo registro carrega
+   captureId e o pacote discrimina as 4 etapas por captureId, com
+   contadores que fecham (cards 32 × OCR 32 × com valor 16 × sem
+   captura 46 precisam se explicar).
+3. **Pendente sem valor/km não fecha.** Registro pendente sem valor e sem
+   km de viagem não pode encerrar como se estivesse completo; fica
+   "conferir" editável, fora do bruto, até completar ou expirar com
+   motivo nomeado.
+4. **Foto sempre amarrada ao captureId, com pouso rastreável.** A foto do
+   pacote (card 99 R$ 19,10, três valores nomeados: principal, base
+   R$ 3,46 incl., parada R$ 0,70 incl., além de R$ 1,80/km) não tem pouso
+   correspondente visível nas corridas recentes. V3: imagem nasce e morre
+   com o captureId; card fotografado sem pouso aparece no pacote com
+   destino nomeado (aceito/recusado/expirado/descartado+motivo), nunca
+   some em silêncio. Âncora no valor principal continua obrigatória.
 
 ## Regras de construção
 

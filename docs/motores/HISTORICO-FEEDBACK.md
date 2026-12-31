@@ -25,6 +25,7 @@ inventado.
 | 14 | 31/12/2026 12:37 | v91 (1.85.0) / V1 | moto g52, Android 13 | Última corrida sempre voltando para confirmação, repetidas vezes | Pacote sem foto e sem evento da volta; 3 fechadas com "reajuste a confirmar" — leitura provável: reajuste pendente pedindo confirmação | Tratado no V2 (confirmada é estado final) |
 | 15 | 31/12/2026 13:43 | v91 (1.85.0) / V1 | moto g52, Android 13 | App interpretando que está em corrida e recusando comando de atualizar | Sequência provada: encerramento forte → evento/OCR → relato; resíduo de estado após encerramento (inferência, sem campo técnico no pacote). Foto mostrou card com valor em ponto decimal (`R$ 8.63`) | Corrigido na v93 (atualizar nunca bloqueado por estado preso) |
 | 16 | 31/12/2026 15:38 | v93 (1.87.0) / **V2** | Xiaomi Android 15 | Relato vazio; motor novo falhou também no primeiro dia | Pacote aberto e foto vista: bônus de missão capturado como valor (indício forte), rastreabilidade captureId majoritariamente ausente, card 99 fotografado sem pouso visível | Aberto; evidência de entrada do V3 |
+| 17 | 31/12/2026 16:43 | v93 (1.87.0) / **V2** | Xiaomi Android 15 | Relato vazio; segundo pacote do dia no motor novo | Pacote aberto, **sem imagem** (nenhuma captura OCR ≤30 min): inversão captureId (transições e corridas em ids diferentes), contadores de versões antigas negativos, bônus de missão R$ 28,00 repetido, fechadas com viagem 0 km, throttle como maior falha | Aberto; evidência de entrada do V3 |
 
 ## Lacunas declaradas
 
@@ -34,7 +35,7 @@ inventado.
 - Id 3: só consta a leitura dos contadores; relato, versão e desfecho não
   registrados.
 - Pacotes completos (com imagem) foram abertos nos ids 13, 14 (sem imagem),
-  15 e 16 (em análise). Nos demais, a evidência é o relato/contadores da
+  15, 16 e 17 (17 sem imagem no pacote). Nos demais, a evidência é o relato/contadores da
   época.
 - Feedback de fim de dia de 31/12/2026 (V2 rodando o dia todo) ainda vai
   chegar e entra nesta tabela antes do desenho do V3 fechar.
@@ -229,3 +230,35 @@ foi aberto. Contadores são os do pacote/diagnóstico da época, sanitizados.
 - Alteração gerada: nenhuma ainda; evidência de entrada do V3 (ver
   [MOTOR-V3.md](MOTOR-V3.md)) junto do feedback de fim de dia.
   Status: **aberto**.
+
+### id 17 — 31/12/2026 16:43, relato vazio, segundo pacote V2 do dia
+- Prova visual: **pacote aberto; sem imagem** — pacote de 140.083
+  caracteres / 1.997 linhas, última linha declara nenhuma imagem OCR nos
+  últimos 30 min. Sem foto, a análise é só de contadores/registros; nada
+  de causa visual presumida.
+- Contadores globais do pacote: eventos 3.272 (Uber 3.115, 99 157),
+  dumps 118; fases aceita 250, andamento 132, encerrada 86, espera 31,
+  oferta 39, sem-fase 255; valor capturado do card 1, valor lido da tela
+  0; cards vistos 18, lista 99 4, agendada 1; valor na árvore 4, OCR
+  disparado 23, OCR com valor 7, sem captura 18.
+- Recorte só v93: eventos 24, ofertas 7, aceites 5, encerradas 5, valor
+  do card 3, cards 20. Ou seja, o global mistura versões — e as versões
+  antigas aparecem com contadores **negativos** (v92 com −1.040): contador
+  sem escopo de versão não fecha conta e não serve de prova.
+- **Inversão captureId**: 37 captureIds, 41 transições, 9 corridas; os 9
+  ids com corrida têm 0 transições e 28 ids sem corrida concentram as 41
+  transições. 33 registros sem captureId; lista total 42, só 9 com
+  corrida. Transição e pouso moram em identidades diferentes — a amarra
+  disparo→foto→OCR→pouso continua quebrada, agora com sinal invertido em
+  relação ao id 16.
+- Fechadas recentes: R$ 16,21/3,5 km (99); **R$ 28,00 sem km ×2** (mesmo
+  padrão de bônus de missão do id 16); R$ 19,11/9,4 km; R$ 22,08/8,5 km;
+  R$ 10,80 com viagem 0 km; R$ 10,41 com viagem 0 km (99); R$ 16,21
+  duplicado/4,5 km (mesmo valor do primeiro, km diferente);
+  R$ 12,19/3,2 km. Viagem 0 km fechando com valor cheio e mesmo valor
+  com km diferente são divergências nomeadas, não fechamento normal.
+- Falhas agregadas: 290 = 214 + 76; por app Uber 262, 99 28; motivos:
+  throttle 90 (maior), janela 19, captura-falhou 12, tipo 9, delta 6,
+  descartados 7. Throttle comendo card é o maior motivo nomeado.
+- Alteração gerada: nenhuma ainda; evidência de entrada do V3 (ver
+  [MOTOR-V3.md](MOTOR-V3.md)). Status: **aberto**.

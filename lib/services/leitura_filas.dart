@@ -245,6 +245,90 @@ class CardPendente {
     extracaoAmbigua: extracaoAmbigua,
   );
 
+  /// Complementa o snapshot da mesma captura com campos que
+  /// chegaram numa segunda fonte (normalmente OCR após a árvore).
+  /// O primeiro valor conhecido vence conflitos: divergência vira
+  /// ambiguidade explícita, nunca substituição silenciosa.
+  CardPendente complementarCom(CardPendente outro) {
+    if (captureId.isEmpty || captureId != outro.captureId ||
+        app != outro.app) {
+      return this;
+    }
+    var conflito = extracaoAmbigua || outro.extracaoAmbigua;
+    String texto(String atual, String novo) {
+      if (atual.isEmpty) return novo;
+      if (novo.isEmpty) return atual;
+      if (atual.trim().toLowerCase() != novo.trim().toLowerCase()) {
+        conflito = true;
+      }
+      return atual;
+    }
+    double numero(double atual, double novo, {double tolerancia = 0.01}) {
+      if (atual <= 0) return novo;
+      if (novo > 0 && (atual - novo).abs() >= tolerancia) {
+        conflito = true;
+      }
+      return atual;
+    }
+    int inteiro(int atual, int novo, {int tolerancia = 0}) {
+      if (atual <= 0) return novo;
+      if (novo > 0 && (atual - novo).abs() > tolerancia) {
+        conflito = true;
+      }
+      return atual;
+    }
+    final candidatos = <double>[...valoresCandidatos];
+    for (final v in outro.valoresCandidatos) {
+      if (!candidatos.any((x) => (x - v).abs() < 0.01)) {
+        candidatos.add(v);
+      }
+    }
+    final valorMesclado = numero(valor, outro.valor);
+    final kmIdaMesclado = numero(kmIda, outro.kmIda, tolerancia: 0.2);
+    final kmDestinoMesclado =
+        numero(kmDestino, outro.kmDestino, tolerancia: 0.2);
+    final tempoMesclado = inteiro(tempoMin, outro.tempoMin, tolerancia: 2);
+    final tempoIdaMesclado =
+        inteiro(tempoIdaMin, outro.tempoIdaMin, tolerancia: 2);
+    final paradasMescladas = inteiro(paradas, outro.paradas);
+    final categoriaMesclada = texto(categoria, outro.categoria);
+    final tipoMesclado = texto(tipoOferta, outro.tipoOferta);
+    return CardPendente(
+      app: app,
+      quandoMs: quandoMs,
+      categoria: categoriaMesclada,
+      valor: valorMesclado,
+      kmIda: kmIdaMesclado,
+      kmDestino: kmDestinoMesclado,
+      tempoMin: tempoMesclado,
+      tempoIdaMin: tempoIdaMesclado,
+      paradas: paradasMescladas,
+      bairroEmbarque: texto(bairroEmbarque, outro.bairroEmbarque),
+      cidadeEmbarque: texto(cidadeEmbarque, outro.cidadeEmbarque),
+      ufEmbarque: texto(ufEmbarque, outro.ufEmbarque),
+      bairroDestino: texto(bairroDestino, outro.bairroDestino),
+      cidadeDestino: texto(cidadeDestino, outro.cidadeDestino),
+      ufDestino: texto(ufDestino, outro.ufDestino),
+      valoresCandidatos: candidatos,
+      lidoDaTela: lidoDaTela || outro.lidoDaTela,
+      tipoOferta: tipoMesclado,
+      agendada: agendada,
+      horarioAgendadoMs: horarioAgendadoMs,
+      notaPassageiro: notaPassageiro > 0
+          ? notaPassageiro
+          : outro.notaPassageiro,
+      viagensPassageiro: viagensPassageiro > 0
+          ? viagensPassageiro
+          : outro.viagensPassageiro,
+      passageiroVerificado: passageiroVerificado ||
+          outro.passageiroVerificado,
+      cycleId: cycleId,
+      captureId: captureId,
+      exclusivaProvada: exclusivaProvada,
+      extracaoAmbigua: conflito,
+    );
+  }
+
   /// Cópia sem a chave de casamento: nota/selos morrem no
   /// casamento e nunca persistem.
   RetratoOferta semNota() => CardPendente(
@@ -796,10 +880,27 @@ class FilaOfertas {
       ultimoRegistroTombstone = true;
       return false;
     }
-    // Mesma captura reprocessada é a mesma aparição, mesmo se
-    // o OCR relido preencheu campo a mais (vínculo captura).
+    // Mesma captura é a mesma aparição, mas não significa
+    // descartar a leitura posterior: o OCR pode completar campos
+    // que a árvore de acessibilidade não expôs. Mescla somente
+    // lacunas, preserva ciclo/proveniência original e não deixa
+    // conflito de OCR sobrescrever dado já conhecido.
     final mesmaCaptura = _retratoPorCapture[retrato.captureId];
     if (mesmaCaptura != null && mesmaCaptura.app == retrato.app) {
+      final mesclado = mesmaCaptura.complementarCom(retrato);
+      if (!identical(mesclado, mesmaCaptura)) {
+        String? chave;
+        for (final e in _retratos.entries) {
+          if (identical(e.value, mesmaCaptura)) {
+            chave = e.key;
+            break;
+          }
+        }
+        if (chave != null) {
+          _retratos[chave] = mesclado;
+          _reconstruirIndices();
+        }
+      }
       return false;
     }
     // Placeholder sem dados de identidade não coexiste com

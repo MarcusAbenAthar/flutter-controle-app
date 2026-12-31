@@ -639,27 +639,18 @@ LeituraTela? interpretarTela(
   // margem. Vários valores candidatos derrubam a prova mais
   // abaixo, quando os candidatos são conhecidos.
   final botoesAceitar = linhas.where(ehBotaoCard).length;
-  final seloExclusivo = linhas.any(
-    (l) =>
-        l == 'exclusivo' ||
-        l == 'exclusiva' ||
-        l == 'oferta exclusiva' ||
-        l == 'corrida exclusiva' ||
-        l == 'viagem exclusiva',
-  );
-  final marcadorListaRadar = _contem(linhas, [
-    'opcoes de corridas',
-    'toque para selecionar',
-    'lista de corridas',
-    'radar de viagens',
-  ]);
-  var exclusivaProvada =
+  // Um selo textual isolado pode pertencer a banner/campanha
+  // fora do card. Só o CTA Aceitar, contado exatamente uma vez
+  // na tela e sem sinais de lista/radar/segundo card, prova que
+  // o toque possível era numa oferta única.
+  final exclusivaProvada =
       ehCard &&
       !sinalAgendada &&
       !temSelecionar &&
       !marcadorListaRadar &&
       !multiplosCards &&
-      ((temAceitar && botoesAceitar == 1) || seloExclusivo);
+      temAceitar &&
+      botoesAceitar == 1;
   var tipoOferta = !ehCard
       ? ''
       : sinalAgendada

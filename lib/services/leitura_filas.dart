@@ -3159,35 +3159,68 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
     // nova; a anterior fecha como valor pendente editável,
     // com fim no último sinal visto.
     final alvoParaRegra20Min = alvo;
-    final aceiteTemIdentidadeDistinta = alvoParaRegra20Min != null &&
-        ((leitura.valor > 0 &&
+    final aceiteMesmoAlvo = alvoParaRegra20Min != null &&
+        ((leitura.captureId.isNotEmpty &&
+                leitura.captureId == alvoParaRegra20Min.captureId) ||
+            (leitura.valor > 0 &&
                 alvoParaRegra20Min.valor > 0 &&
-                (leitura.valor - alvoParaRegra20Min.valor).abs() > 0.01) ||
-            (leitura.kmDestino > 0 &&
+                (leitura.valor - alvoParaRegra20Min.valor).abs() <= 0.01 &&
+                leitura.kmDestino > 0 &&
                 alvoParaRegra20Min.kmDestino > 0 &&
-                (leitura.kmDestino - alvoParaRegra20Min.kmDestino).abs() >
+                (leitura.kmDestino - alvoParaRegra20Min.kmDestino).abs() <=
                     0.1) ||
             (leitura.bairroDestino.isNotEmpty &&
-                alvoParaRegra20Min.bairroDestino.isNotEmpty &&
-                leitura.bairroDestino != alvoParaRegra20Min.bairroDestino));
-    // Toast/releitura de aceite sem identidade nova não pode
-    // cancelar nem regredir uma corrida que já recebeu progresso.
+                leitura.bairroDestino == alvoParaRegra20Min.bairroDestino &&
+                leitura.valor > 0 &&
+                (leitura.valor - alvoParaRegra20Min.valor).abs() <= 0.01));
+    // Sem alvo rascunho, uma corrida em andamento ainda pode
+    // representar o mesmo aceite. Só suprimir com identidade
+    // comparável; ausência de campos não bloqueia encadeamento.
     if (!promovendoAgendada &&
-        alvoParaRegra20Min != null &&
+        alvo == null &&
         leitura.fase == FaseCorrida.aceita &&
-        leitura.aceiteForte &&
-        !aceiteTemIdentidadeDistinta &&
-        alvoParaRegra20Min.atualizadaMs - alvoParaRegra20Min.inicioMs >
-            const Duration(minutes: 2).inMilliseconds) {
-      emitirFalha(
-        SiglaFalha.cas,
-        leitura.app,
-        leitura.lidoDaTela,
-        'aceite-repetido-ciclo-em-andamento',
-        evento.quando,
-        evento.textos.join('|'),
-      );
-      continue;
+        leitura.aceiteForte) {
+      final appAceite = leitura.app;
+      final eventoAceiteMs = evento.quando.millisecondsSinceEpoch;
+      var mesmoAceiteEmAndamento = false;
+      for (final c in trabalho) {
+        if (!c.automatica ||
+            c.origem != appAceite ||
+            !c.emAndamento ||
+            c.inicioMs <= 0 ||
+            eventoAceiteMs < c.inicioMs ||
+            eventoAceiteMs - c.inicioMs >
+                const Duration(hours: 4).inMilliseconds) {
+          continue;
+        }
+        final mesmaCaptura = leitura.captureId.isNotEmpty &&
+            leitura.captureId == c.captureId;
+        final mesmoValorKm = leitura.valor > 0 &&
+            c.valor > 0 &&
+            (leitura.valor - c.valor).abs() <= 0.01 &&
+            leitura.kmDestino > 0 &&
+            c.kmDestino > 0 &&
+            (leitura.kmDestino - c.kmDestino).abs() <= 0.1;
+        final mesmoDestinoValor = leitura.bairroDestino.isNotEmpty &&
+            leitura.bairroDestino == c.bairroDestino &&
+            leitura.valor > 0 &&
+            (leitura.valor - c.valor).abs() <= 0.01;
+        if (mesmaCaptura || mesmoValorKm || mesmoDestinoValor) {
+          mesmoAceiteEmAndamento = true;
+          break;
+        }
+      }
+      if (mesmoAceiteEmAndamento) {
+        emitirFalha(
+          SiglaFalha.cas,
+          appAceite,
+          leitura.lidoDaTela,
+          'aceite-repetido-ciclo-em-andamento',
+          evento.quando,
+          evento.textos.join('|'),
+        );
+        continue;
+      }
     }
     if (!promovendoAgendada &&
         alvo != null &&
@@ -3196,7 +3229,7 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
         // 20 min sem sinal não provam, sozinhos, uma corrida nova.
         // Só separar quando o aceite também traz identidade
         // positiva conflitante com a corrida que já está aberta.
-        aceiteTemIdentidadeDistinta &&
+        !aceiteMesmoAlvo &&
         alvo.atualizadaMs > 0 &&
         evento.quando.millisecondsSinceEpoch - alvo.atualizadaMs >
             const Duration(minutes: 20).inMilliseconds) {
@@ -3268,7 +3301,7 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
     if (!promovendoAgendada &&
         alvo != null &&
         leitura.aceiteForte &&
-        aceiteTemIdentidadeDistinta &&
+        !aceiteMesmoAlvo &&
         alvo.inicioMs > 0 &&
         evento.quando.millisecondsSinceEpoch - alvo.inicioMs >
             const Duration(minutes: 5).inMilliseconds &&

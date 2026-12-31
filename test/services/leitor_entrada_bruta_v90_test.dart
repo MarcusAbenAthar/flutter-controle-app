@@ -461,9 +461,9 @@ void main() {
       expect(lote1.cardsPendentes, hasLength(1));
       final pendente = lote1.cardsPendentes.values.single;
       expect(pendente.captureId, capture);
-      // Retrato congelado: campo que só veio na releitura não
-      // reescreve a aparição original.
-      expect(pendente.bairroDestino, '');
+      // Mesma captureId: OCR complementar preenche lacunas do
+      // retrato sem criar uma segunda aparição.
+      expect(pendente.bairroDestino, 'Cambuí');
 
       final lote2 = rodar(
         [ev(uber, 20, aceite())],

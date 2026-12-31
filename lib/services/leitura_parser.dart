@@ -471,7 +471,9 @@ LeituraTela? interpretarTela(
         l == 'historico' ||
         l.startsWith('historico de ') ||
         l.contains('viagens anteriores') ||
-        l.contains('corridas anteriores'),
+        l.contains('corridas anteriores') ||
+        l.contains('ultima viagem') ||
+        l.contains('ultima corrida'),
   );
   final cancelamento =
       !agendadaCancelada &&

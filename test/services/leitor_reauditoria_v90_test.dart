@@ -568,7 +568,7 @@ void main() {
           'Cambuí, Campinas - SP',
           'Aceitar',
         ], captureId: capCard),
-        ev(uber, 20, aceite(), captureId: 'cap-aceite-21min-abcdef012345'),
+        ev(uber, 20, aceite(), captureId: capCard),
       ]);
       final idOriginal = inicial.tocadas.single.id;
       final revisao = rodar([
@@ -647,7 +647,7 @@ void main() {
       const capCard = 'cap-card-aceite-repetido-abcdef012345';
       final lote1 = rodar([
         ev(uber, 0, cardUber(), captureId: capCard),
-        ev(uber, 20, aceite()),
+        ev(uber, 20, aceite(), captureId: capCard),
         ev(uber, 3 * 60, andamento()),
       ]);
       expect(lote1.tocadas, hasLength(1));

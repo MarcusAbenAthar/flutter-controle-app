@@ -1984,13 +1984,14 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
       // já foi herdado por uma corrida, completar SOMENTE lacunas
       // desse registro é seguro mesmo após o tombstone de consumo:
       // não é um novo casamento nem uma ressurreição do card.
-      if (leitura.captureId.isNotEmpty) {
+      final captureIdLeitura = leitura.captureId;
+      if (captureIdLeitura != null && captureIdLeitura.isNotEmpty) {
         final indiceCaptura = trabalho.indexWhere(
           (c) =>
               c.automatica &&
               !c.agendada &&
               c.origem == leitura.app &&
-              c.captureId == leitura.captureId,
+              c.captureId == captureIdLeitura,
         );
         if (indiceCaptura >= 0) {
           final atual = trabalho[indiceCaptura];

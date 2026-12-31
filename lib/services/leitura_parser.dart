@@ -236,15 +236,23 @@ _Local? _extrairLocal(String linhaOriginal) {
 
 /// v21: categoria da corrida na tela ("Entrega ⸱ Comfort",
 /// "UberX", "99Pop"...). '' quando não aparece.
-String _categoriaDaTela(List<String> linhasNorm) {
+/// Motor novo (31/12, olhos separados): vocabulário de
+/// categoria é por app — "99Pop" numa tela Uber (banner,
+/// overlay, OCR vizinho) não vira categoria da corrida Uber,
+/// e "Comfort"/"Black" numa tela 99 idem. Regra de um olho
+/// nunca contamina o outro.
+String _categoriaDaTela(List<String> linhasNorm, String app) {
   for (final l in linhasNorm) {
-    if (l.contains('99plus') || l.contains('99 plus')) return '99Plus';
-    if (l.contains('99pop') || l.contains('99 pop')) return '99Pop';
-    if (l.contains('tipo de corrida pop')) return '99Pop';
-    if (l.contains('tipo de corrida plus')) return '99Plus';
-    if (l.contains('comfort')) return 'Comfort';
-    if (l.contains('uberx') || l.contains('uber x')) return 'UberX';
-    if (l.contains('black')) return 'Black';
+    if (app == '99') {
+      if (l.contains('99plus') || l.contains('99 plus')) return '99Plus';
+      if (l.contains('99pop') || l.contains('99 pop')) return '99Pop';
+      if (l.contains('tipo de corrida pop')) return '99Pop';
+      if (l.contains('tipo de corrida plus')) return '99Plus';
+    } else {
+      if (l.contains('comfort')) return 'Comfort';
+      if (l.contains('uberx') || l.contains('uber x')) return 'UberX';
+      if (l.contains('black')) return 'Black';
+    }
     if (l.contains('entrega')) return 'Entrega';
   }
   return '';
@@ -366,9 +374,26 @@ LeituraTela? interpretarTela(
         'compartilhar status',
         'compartilhar viagem',
         'definir meu destino',
-        'pico de ganhos',
-        'preco dinamico',
       ])) {
+    return null;
+  }
+  // Motor novo (31/12, imagem do pacote feedback 13): card
+  // real com dinâmico exibe "Preço dinâmico 1,7x" junto do
+  // botão Aceitar — bloquear a tela inteira por essa frase
+  // matava o card. Pico/dinâmico só bloqueia tela SEM botão
+  // de card (tendências/menu); com Aceitar/Selecionar/
+  // Escolher, quem decide é a classificação de card abaixo.
+  final temBotaoCardTela = linhas.any(
+    (l) =>
+        l == 'aceitar' ||
+        l.startsWith('aceitar ') ||
+        l == 'selecionar' ||
+        l == 'escolher' ||
+        l.startsWith('escolher '),
+  );
+  if (!encerradaForte &&
+      !temBotaoCardTela &&
+      _contem(linhas, ['pico de ganhos', 'preco dinamico'])) {
     return null;
   }
   if (_contem(linhas, [
@@ -397,17 +422,31 @@ LeituraTela? interpretarTela(
   final temRecusar = linhas.any(
     (l) => l == 'recusar' || l.startsWith('recusar '),
   );
+  // Motor novo (31/12, olhos separados): "Selecionar" é o
+  // botão do Radar Uber; "Escolher" é o da lista 99. Botão
+  // do outro app na tela (overlay/banner/OCR vizinho) é
+  // sinal de card, mas nunca muda o TIPO da oferta deste
+  // app nem derruba a prova de exclusiva dele.
+  final temSelecionarRadar =
+      app == 'Uber' && linhas.any((l) => l == 'selecionar');
+  final temEscolherLista =
+      app == '99' &&
+      linhas.any((l) => l == 'escolher' || l.startsWith('escolher '));
   final temSelecionar = linhas.any(
     (l) => l == 'selecionar' || l == 'escolher' || l.startsWith('escolher '),
   );
-  // Dono único (fusão v91): união dos marcadores das duas frentes.
-  final marcadorListaRadar = _contem(linhas, [
-    'radar de viagens',
-    'opcoes de corridas',
-    'toque para selecionar',
-    'lista de corridas sem texto',
-    'lista de corridas',
-  ]);
+  // Dono único (fusão v91): união dos marcadores das duas
+  // frentes, agora com dono por app (olhos separados):
+  // marcador de radar só existe no olho Uber, marcador de
+  // lista só no olho 99.
+  final marcadorListaRadar = app == 'Uber'
+      ? _contem(linhas, ['radar de viagens'])
+      : _contem(linhas, [
+          'opcoes de corridas',
+          'toque para selecionar',
+          'lista de corridas sem texto',
+          'lista de corridas',
+        ]);
   final sinalAgendada = _contem(linhas, [
     'solicitacao de agendamento',
     'nova solicitacao de agendamento',
@@ -512,13 +551,17 @@ LeituraTela? interpretarTela(
     (t) =>
         RegExp(r'r\$\s*\d').hasMatch(_norm(t)) &&
         !_norm(t).contains('/km') &&
-        !_norm(t).contains('por km'),
+        !_norm(t).contains('por km') &&
+        // Três valores no card (imagem feedback 13): taxa de
+        // espera é parcela nomeada, nunca valor do segmento.
+        !_norm(t).contains('por espera') &&
+        !_norm(t).contains('de espera'),
   );
   final segmentosComValor = segmentosCard.where(segmentoTemValor).toList();
   final multiplosCards = segmentosComValor.length >= 2;
   final textosCard = multiplosCards ? segmentosComValor.first : textos;
   final linhasCard = textosCard.map(_norm).where((l) => l.isNotEmpty).toList();
-  final categoriaCard = _categoriaDaTela(linhasCard);
+  final categoriaCard = _categoriaDaTela(linhasCard, app);
   final temValorCard = linhas.any(
     (l) =>
         // Valor + R$/km na mesma linha ainda é valor do card;
@@ -529,6 +572,8 @@ LeituraTela? interpretarTela(
         !l.contains('por km') &&
         !l.contains('/min') &&
         !l.contains('por min') &&
+        !l.contains('por espera') &&
+        !l.contains('de espera') &&
         !l.contains('taxa') &&
         !l.contains('garantid') &&
         !l.contains('campanha') &&
@@ -683,7 +728,11 @@ LeituraTela? interpretarTela(
   // nem selo isolado (banner/campanha) provam oferta única.
   // Prova é a conjunção: selo Exclusivo + exatamente um CTA
   // Aceitar + valor + tempo/km, sem lista/radar/segundo card.
+  // Olhos separados: selo Exclusivo é vocabulário do olho
+  // Uber. Na 99, "exclusivo" em banner não prova oferta
+  // única nem dispensa margem no casamento.
   var exclusivaProvada =
+      app == 'Uber' &&
       ehCard &&
       !sinalAgendada &&
       !temSelecionar &&
@@ -698,15 +747,9 @@ LeituraTela? interpretarTela(
       ? ''
       : sinalAgendada
       ? 'agendada'
-      : (linhas.any((l) => l == 'selecionar') ||
-            _contem(linhas, ['radar de viagens']))
+      : (temSelecionarRadar || (app == 'Uber' && marcadorListaRadar))
       ? 'radar'
-      : (_contem(linhas, [
-              'opcoes de corridas',
-              'toque para selecionar',
-              'lista de corridas sem texto',
-            ]) ||
-            linhas.any((l) => l == 'escolher' || l.startsWith('escolher ')))
+      : (temEscolherLista || (app == '99' && marcadorListaRadar))
       ? 'lista'
       : _contem(linhas, ['card uber sem texto exposto'])
       ? 'estrutural'
@@ -879,6 +922,8 @@ LeituraTela? interpretarTela(
             'ganhos de hoje',
             'total de hoje',
             'ganhos hoje',
+            'ganho do dia',
+            'recebido hoje',
           ],
         ) &&
         !((agendadaCancelada || cancelamento) &&
@@ -888,12 +933,21 @@ LeituraTela? interpretarTela(
     for (final m in reValor.allMatches(textos[i].toLowerCase())) {
       if (m.start > 0 && textos[i][m.start - 1] == '+') continue;
       final depois = textos[i].substring(m.end).trimLeft().toLowerCase();
-      if (depois.startsWith('/km') ||
-          depois.startsWith('por km') ||
-          depois.startsWith('/min') ||
-          depois.startsWith('por min') ||
-          depois.startsWith('/hora') ||
-          depois.startsWith('por hora')) {
+      final antes = textos[i].substring(0, m.start).trim().toLowerCase();
+      // Três valores no card real (imagem do pacote feedback
+      // 13: principal R$ 13,90, R$ 1,91/km, R$ 1,02 por
+      // espera): R$/km, R$/min, R$/hora e taxa de espera são
+      // campos nomeados, NUNCA candidatos a valor da corrida
+      // — em qualquer grafia ("R$1,91/km", "R$ 1,91 / km",
+      // "R$ 1,02 por espera", "Espera: R$ 1,02"). Sem isto o
+      // segundo candidato marcava o card ambíguo e zerava
+      // km/categoria sem dono.
+      if (RegExp(
+            r'^(?:/\s*(?:km|min|hora)\b|(?:por|de)\s+(?:km|min|hora|espera)\b|espera\b)',
+          ).hasMatch(depois) ||
+          antes.endsWith('espera') ||
+          antes.endsWith('espera:') ||
+          antes.contains('de espera')) {
         continue;
       }
       final v = parseNum(m.group(1)!);
@@ -1009,12 +1063,9 @@ LeituraTela? interpretarTela(
       if (m == null) continue;
       if (m.start > 0 && textos[i][m.start - 1] == '+') continue;
       final depois = textos[i].substring(m.end).trimLeft().toLowerCase();
-      if (depois.startsWith('/km') ||
-          depois.startsWith('por km') ||
-          depois.startsWith('/min') ||
-          depois.startsWith('por min') ||
-          depois.startsWith('/hora') ||
-          depois.startsWith('por hora')) {
+      if (RegExp(
+        r'^(?:/\s*(?:km|min|hora)\b|(?:por|de)\s+(?:km|min|hora|espera)\b|espera\b)',
+      ).hasMatch(depois)) {
         continue;
       }
       final v = parseNum(m.group(1)!);

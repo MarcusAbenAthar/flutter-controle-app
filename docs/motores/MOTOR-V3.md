@@ -126,3 +126,26 @@ completas, zero duplicadas, zero nomes**, nos aparelhos dos testadores.
 30 corridas é um dia de serviço; com 3 testadores, a prova é viável em
 poucos dias. CI verde, suíte verde e build aprovado **não** são prova de
 rua nem de aparelho — declarar limitação sem ser perguntado, sempre.
+
+## Tabela prova → código → correção V3 (auditoria 31/12/2026)
+
+Cada entrada do V3 amarrada à prova (feedback) e ao arquivo:linha que ela
+corrige. Sem prova, não entra; sem linha, não se sabe o que corrigir.
+
+| Prova | Código que falha | Correção V3 |
+|---|---|---|
+| id 16/17: missão R$28 como valor/destino | `leitura_parser.dart:345-381`, `:885-929`, `:1038-1086`; `leitura_filas.dart:4176`, `:4549-4551`; `LeitorDecisoes.java:213-227` | Missão/bônus/parabéns fora de valor e destino nas duas camadas; "você ganhou" de missão ≠ encerrada de corrida; regressão entrada bruta |
+| id 16/17: 33 sem captureId, inversão | `CorridaAccessibilityService.java:1992-1999`/`:2083-2092`; `leitura_filas.dart:1933-1935`, `:2789-2805`; contador `leitura_servico.dart:486-502` | captureId nasce na aparição e atravessa aceite/andamento/encerrada/cancelamento; sem id inventado por evento; contador mesmo denominador e janela declarada |
+| id 17: pacote sem foto | `CorridaAccessibilityService.java:569-573`, `:2035`, `:6014-6113` | Foto por captureId sem janela 30 min nem slot único; tela encerrada/missão também fotografável para prova; descarte guarda imagem com destino nomeado |
+| id 16: card R$19,10 sem pouso | `:6055-6127` resgate; `:4697-4703` fecha capturas; `:4529` validade | Pouso ou destino nomeado sempre; aceite rápido não mata OCR em voo sem registrar; resumo disparo×foto×OCR×pouso no pacote |
+| id 17: throttle 90 | `:1518-1557`, `:1630-1675`, `DetectorOferta.java:224-226`, `:1608-1627` | Card farejado em qualquer janela fura throttle; rechecagem com fila/retry garantido; motivo contado por subcausa |
+| id 17: contadores negativos | `:512-550` sem clamp; `:315-364` zerar sem base | Zerar re-congela base; contador escopo versão/motor, nunca negativo |
+| id 17: viagem 0 km cheio | `leitura_parser.dart:1584-1603`; `leitura_filas.dart:4506-4517`; `lancamento.dart:418-424` | Km zero/ausente + valor = conferir fora do bruto até completar |
+| id 17: duplicado 16,21 km divergente; dedupe pós-pouso | `leitura_filas.dart:183-187`, `:1102-1104`, `:132-149`, `:527-534` | Mesmo valor+app+janela com km divergente = conferir; tombstone sem km no hash ou com tolerância; aceite pontua kmDestino |
+| id 16: pendente vazio | `leitura_filas.dart:4118-4136`, `:4508-4513` | Pendente com motivo de nascimento e destino nomeado; sem valor/km não fecha |
+| id 17: contadores 18=18, OCR 7+4→1 | `CorridaAccessibilityService.java:3840`/`:5106`/`:6045`/`:4894`; `leitura_servico.dart:373-381` | Contadores mesma unidade (aparição) ou rotulados por unidade; partição que fecha |
+| id 13: dinâmico sem OCR | nativo `:936-949`/`:3482` × Dart `leitura_parser.dart:380-398` | Vocabulário único Dart×nativo; card com Aceitar nunca é tela ignorada |
+| id 14: confirmada volta | `leitura_filas.dart:4453-4468`, `:4459-4462`, `:4596-4598` | Confirmada imutável de verdade: sem final visto também protege; final menor não reabre nem baixa |
+| id 15: estado preso 90 min | `CorridaAccessibilityService.java:1351-1360`; `AtualizacaoAutomatica.java:355-368`; texto `atualizacao.dart:259-274` | Estado com expiração por evidência, texto honesto; manual nunca bloqueado (manter) |
+| id 16: base/parada candidatos | `leitura_parser.dart:904`; `LeitorDecisoes.java:213-226` | Lista única de valores nomeados excluídos nas três vias (árvore/OCR/âncora) |
+| id 13/15: formatos | `leitura_parser.dart:877-879` corrigido | Manter + regressão formato exato `R$ 8.63` com Est/km e +15% |

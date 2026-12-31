@@ -50,11 +50,24 @@ diagnóstico invisível com coleta sempre ativa e pacote único.
 
 ## Defeito conhecido do V2
 
-- **Feedback 16 (31/12/2026, v93, relato vazio)**: Marcus relatou que o
-  motor novo falhou também no primeiro dia de rua. **Análise do pacote em
-  andamento pelo Piloto — causa pendente, não inventar.** Quando fechar,
-  registrar aqui: o que falhou, causa provada × hipótese, e o que entra no
-  V3 por causa disso.
+- **Feedback 16 (31/12/2026, v93, relato vazio) — pacote aberto, foto
+  vista**: o motor novo falhou também no primeiro dia de rua. Defeitos
+  provados no pacote (detalhe em [HISTORICO-FEEDBACK.md](HISTORICO-FEEDBACK.md)):
+  - **Bônus de missão como valor (indício forte)**: dois registros
+    R$ 28,00 idênticos com km muito diferentes (0,9 e 4,5) e destino
+    contaminado por texto de missão ("Parabéns! Você ganhou R$ 28/…") —
+    texto de missão/bônus entrou como fonte de valor/destino.
+  - **Rastreabilidade ausente**: 9 captureIds (transicoes=0, corridas=1),
+    33 registros sem captureId; pacote não discrimina
+    disparo→foto→OCR→pouso por captureId. Cards 32, OCR disparado 32,
+    com valor 16 (50%), sem captura 46.
+  - **Card fotografado sem pouso visível**: foto do pacote é card 99
+    R$ 19,10 (dinâmico 1,5x, base R$ 3,46 incl., parada R$ 0,70 incl.,
+    viagem 19 min/7,9 km) que não aparece nas corridas recentes —
+    aceite/recusa desconhecidos, não presumir.
+  - **Pendentes incompletos**: registro pendente sem valor e sem km de
+    viagem; outro pendente R$ 6,70/2,0 km. Descarte dedupe após pouso
+    (15:38:04).
 - Hipótese do Marcus a verificar: a detecção do card 99 funcionava no V1 e
   pode ter piorado no olho novo; transplantar a detecção antiga pode fechar
   a 99 (pauta do [MOTOR-V3.md](MOTOR-V3.md)).

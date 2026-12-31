@@ -572,8 +572,11 @@ void main() {
       ]);
       final idOriginal = inicial.tocadas.single.id;
       final revisao = rodar([
-        ev(uber, 21 * 60 + 20, const ['Corrida aceita'],
-            captureId: 'cap-revisao-21min-abcdef012345'),
+        ev(uber, 21 * 60 + 20, const [
+          'Corrida aceita',
+          'R\$ 18,50',
+          'Destino: Cambuí, Campinas - SP',
+        ], captureId: 'cap-revisao-21min-abcdef012345'),
       ], existentes: inicial.tocadas, tombstones: inicial.tombstones);
       expect(revisao.tocadas.map((c) => c.id).toSet(), {idOriginal});
       expect(revisao.tocadas, hasLength(1));
@@ -649,7 +652,11 @@ void main() {
       expect(lote1.tocadas, hasLength(1));
       final corridaOriginal = lote1.tocadas.single;
       final lote2 = rodar([
-        ev(uber, 6 * 60, aceite()),
+        ev(uber, 6 * 60, const [
+          'Corrida aceita',
+          'R\$ 18,50',
+          'Destino: Cambuí, Campinas - SP',
+        ]),
       ], existentes: lote1.tocadas, tombstones: lote1.tombstones);
       expect(lote2.tocadas, isEmpty);
       expect(corridaOriginal.cancelada, isFalse);

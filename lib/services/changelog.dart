@@ -352,6 +352,15 @@ const historicoChangelog = <EntradaChangelog>[
       'Corrida agendada vira corrida no embarque; andamento em lote separado atualiza o relógio da corrida aberta.',
     ],
   ),
+  EntradaChangelog(
+    codigo: 92,
+    nome: '1.86.0',
+    data: '31/12/2026',
+    itens: [
+      'Leitor: corrida que nasceu só com o trecho de embarque funde com o card confirmado minutos depois, sem duplicar registro.',
+      'Valor lido tarde pelo OCR completa a corrida certa pelo captureId, sem sobrescrever valor divergente.',
+    ],
+  ),
 ];
 
 /// Decide o que mostrar na abertura.

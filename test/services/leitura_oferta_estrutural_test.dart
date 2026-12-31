@@ -1576,4 +1576,76 @@ void main() {
       expect(fila.values, hasLength(4));
     });
   });
+  group('enriquecimento da mesma captura', () {
+    test('OCR completa lacunas sem criar segundo retrato nem trocar cycleId', () {
+      final fila = FilaOfertas();
+      final arvore = CardPendente(
+        app: 'Uber',
+        quandoMs: 1000,
+        categoria: 'UberX',
+        valor: 24.50,
+        cycleId: 'cycle-original',
+        captureId: 'capture-compartilhado',
+      );
+      final ocr = CardPendente(
+        app: 'Uber',
+        quandoMs: 1200,
+        categoria: 'UberX',
+        valor: 24.50,
+        kmIda: 2.1,
+        kmDestino: 8.4,
+        tempoMin: 22,
+        tempoIdaMin: 5,
+        bairroEmbarque: 'Centro',
+        bairroDestino: 'Cambuí',
+        lidoDaTela: true,
+        cycleId: 'cycle-nao-deve-substituir',
+        captureId: 'capture-compartilhado',
+      );
+
+      expect(fila.registrar(arvore), isTrue);
+      expect(fila.registrar(ocr), isFalse);
+      expect(fila.values, hasLength(1));
+      final combinado = fila.values.single;
+      expect(combinado.valor, 24.50);
+      expect(combinado.kmIda, 2.1);
+      expect(combinado.kmDestino, 8.4);
+      expect(combinado.tempoMin, 22);
+      expect(combinado.tempoIdaMin, 5);
+      expect(combinado.bairroEmbarque, 'Centro');
+      expect(combinado.bairroDestino, 'Cambuí');
+      expect(combinado.lidoDaTela, isTrue);
+      expect(combinado.cycleId, 'cycle-original');
+      expect(combinado.captureId, 'capture-compartilhado');
+      expect(combinado.extracaoAmbigua, isFalse);
+      expect(fila.retratosContados, 1);
+    });
+
+    test('conflito do OCR não sobrescreve valor já conhecido', () {
+      final fila = FilaOfertas();
+      fila.registrar(CardPendente(
+        app: 'Uber',
+        quandoMs: 1000,
+        valor: 24.50,
+        cycleId: 'cycle-original',
+        captureId: 'capture-conflito',
+      ));
+      fila.registrar(CardPendente(
+        app: 'Uber',
+        quandoMs: 1200,
+        valor: 42.00,
+        kmDestino: 8.4,
+        lidoDaTela: true,
+        cycleId: 'cycle-ocr',
+        captureId: 'capture-conflito',
+      ));
+      expect(fila.values, hasLength(1));
+      expect(fila.values.single.valor, 24.50);
+      expect(fila.values.single.kmDestino, 8.4);
+      expect(fila.values.single.extracaoAmbigua, isTrue);
+      expect(fila.values.single.cycleId, 'cycle-original');
+    });
+  });
+
+
 }

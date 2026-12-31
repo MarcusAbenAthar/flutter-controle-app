@@ -5,11 +5,12 @@ part of 'leitura_corrida.dart';
 /// aparece, congela valor, km por pernas, tempo, categoria,
 /// nota/selos (só chave de casamento, descartada depois),
 /// tipo, app, hora e proveniência (árvore/OCR) num pacote só.
-/// Campo de tela posterior nunca altera este retrato; leitura
-/// nova é retrato novo coexistingo na fila de ofertas, e o
-/// casamento escolhe UM retrato inteiro — nunca mistura
-/// campos de telas diferentes. Sem aceite, expira descartável
-/// e nunca vira corrida nem entra em bruto/km/nuvem.
+/// Uma segunda leitura com o MESMO captureId pode preencher
+/// lacunas; conflito não sobrescreve o primeiro dado e marca
+/// extração ambígua. Capturas diferentes continuam sendo
+/// retratos separados, e o casamento escolhe UM retrato inteiro
+/// — nunca mistura telas distintas. Sem aceite, expira
+/// descartável e nunca vira corrida nem entra em bruto/km/nuvem.
 typedef RetratoOferta = CardPendente;
 
 class CardPendente {
@@ -248,6 +249,90 @@ class CardPendente {
     extracaoAmbigua: extracaoAmbigua,
     valorImplausivel: valorImplausivel,
   );
+
+  /// Complementa o snapshot da mesma captura com campos que
+  /// chegaram numa segunda fonte (normalmente OCR após a árvore).
+  /// O primeiro valor conhecido vence conflitos: divergência vira
+  /// ambiguidade explícita, nunca substituição silenciosa.
+  CardPendente complementarCom(CardPendente outro) {
+    if (captureId.isEmpty || captureId != outro.captureId ||
+        app != outro.app) {
+      return this;
+    }
+    var conflito = extracaoAmbigua || outro.extracaoAmbigua;
+    String texto(String atual, String novo) {
+      if (atual.isEmpty) return novo;
+      if (novo.isEmpty) return atual;
+      if (atual.trim().toLowerCase() != novo.trim().toLowerCase()) {
+        conflito = true;
+      }
+      return atual;
+    }
+    double numero(double atual, double novo, {double tolerancia = 0.01}) {
+      if (atual <= 0) return novo;
+      if (novo > 0 && (atual - novo).abs() >= tolerancia) {
+        conflito = true;
+      }
+      return atual;
+    }
+    int inteiro(int atual, int novo, {int tolerancia = 0}) {
+      if (atual <= 0) return novo;
+      if (novo > 0 && (atual - novo).abs() > tolerancia) {
+        conflito = true;
+      }
+      return atual;
+    }
+    final candidatos = <double>[...valoresCandidatos];
+    for (final v in outro.valoresCandidatos) {
+      if (!candidatos.any((x) => (x - v).abs() < 0.01)) {
+        candidatos.add(v);
+      }
+    }
+    final valorMesclado = numero(valor, outro.valor);
+    final kmIdaMesclado = numero(kmIda, outro.kmIda, tolerancia: 0.2);
+    final kmDestinoMesclado =
+        numero(kmDestino, outro.kmDestino, tolerancia: 0.2);
+    final tempoMesclado = inteiro(tempoMin, outro.tempoMin, tolerancia: 2);
+    final tempoIdaMesclado =
+        inteiro(tempoIdaMin, outro.tempoIdaMin, tolerancia: 2);
+    final paradasMescladas = inteiro(paradas, outro.paradas);
+    final categoriaMesclada = texto(categoria, outro.categoria);
+    final tipoMesclado = texto(tipoOferta, outro.tipoOferta);
+    return CardPendente(
+      app: app,
+      quandoMs: quandoMs,
+      categoria: categoriaMesclada,
+      valor: valorMesclado,
+      kmIda: kmIdaMesclado,
+      kmDestino: kmDestinoMesclado,
+      tempoMin: tempoMesclado,
+      tempoIdaMin: tempoIdaMesclado,
+      paradas: paradasMescladas,
+      bairroEmbarque: texto(bairroEmbarque, outro.bairroEmbarque),
+      cidadeEmbarque: texto(cidadeEmbarque, outro.cidadeEmbarque),
+      ufEmbarque: texto(ufEmbarque, outro.ufEmbarque),
+      bairroDestino: texto(bairroDestino, outro.bairroDestino),
+      cidadeDestino: texto(cidadeDestino, outro.cidadeDestino),
+      ufDestino: texto(ufDestino, outro.ufDestino),
+      valoresCandidatos: candidatos,
+      lidoDaTela: lidoDaTela || outro.lidoDaTela,
+      tipoOferta: tipoMesclado,
+      agendada: agendada,
+      horarioAgendadoMs: horarioAgendadoMs,
+      notaPassageiro: notaPassageiro > 0
+          ? notaPassageiro
+          : outro.notaPassageiro,
+      viagensPassageiro: viagensPassageiro > 0
+          ? viagensPassageiro
+          : outro.viagensPassageiro,
+      passageiroVerificado: passageiroVerificado ||
+          outro.passageiroVerificado,
+      cycleId: cycleId,
+      captureId: captureId,
+      exclusivaProvada: exclusivaProvada,
+      extracaoAmbigua: conflito,
+    );
+  }
 
   /// Cópia sem a chave de casamento: nota/selos morrem no
   /// casamento e nunca persistem.
@@ -803,10 +888,30 @@ class FilaOfertas {
       ultimoRegistroTombstone = true;
       return false;
     }
-    // Mesma captura reprocessada é a mesma aparição, mesmo se
-    // o OCR relido preencheu campo a mais (vínculo captura).
+    // Mesma captura é a mesma aparição, mas não significa
+    // descartar a leitura posterior: o OCR pode completar campos
+    // que a árvore de acessibilidade não expôs. Mescla somente
+    // lacunas, preserva ciclo/proveniência original e não deixa
+    // conflito de OCR sobrescrever dado já conhecido.
     final mesmaCaptura = _retratoPorCapture[retrato.captureId];
     if (mesmaCaptura != null && mesmaCaptura.app == retrato.app) {
+      final mesclado = mesmaCaptura.complementarCom(retrato);
+      if (!identical(mesclado, mesmaCaptura)) {
+        String? chave;
+        for (final e in _retratos.entries) {
+          if (identical(e.value, mesmaCaptura)) {
+            chave = e.key;
+            break;
+          }
+        }
+        if (chave != null) {
+          _retratos.remove(chave);
+          final chaveAtualizada =
+              '${mesclado.chaveRetrato}|${mesclado.quandoMs}';
+          _retratos[chaveAtualizada] = mesclado;
+          _reconstruirIndices();
+        }
+      }
       return false;
     }
     // Placeholder sem dados de identidade não coexiste com
@@ -1904,6 +2009,161 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
     // v40: primeiro card vira pendente (substitui card anterior
     // do mesmo app, que foi recusado/expirou) e NÃO registra.
     if (leitura.fase == FaseCorrida.oferta) {
+      // OCR pode concluir depois do aceite. Se o captureId exato
+      // já foi herdado por uma corrida, completar SOMENTE lacunas
+      // desse registro é seguro mesmo após o tombstone de consumo:
+      // não é um novo casamento nem uma ressurreição do card.
+      final captureIdLeitura = leitura.captureId;
+      final appLeitura = leitura.app;
+      if (captureIdLeitura.isNotEmpty) {
+        final indiceCaptura = trabalho.indexWhere(
+          (c) =>
+              c.automatica &&
+              !c.agendada &&
+              c.origem == appLeitura &&
+              c.captureId == captureIdLeitura,
+        );
+        if (indiceCaptura >= 0) {
+          final atual = trabalho[indiceCaptura];
+          var conflitoOcr = leitura.extracaoAmbigua || leitura.cardAmbiguo;
+          double completarNumero(
+            double existente,
+            double novo, {
+            double tolerancia = 0.01,
+          }) {
+            if (existente <= 0) return novo;
+            if (novo > 0 && (existente - novo).abs() >= tolerancia) {
+              conflitoOcr = true;
+            }
+            return existente;
+          }
+          int completarInteiro(
+            int existente,
+            int novo, {
+            int tolerancia = 0,
+          }) {
+            if (existente <= 0) return novo;
+            if (novo > 0 && (existente - novo).abs() > tolerancia) {
+              conflitoOcr = true;
+            }
+            return existente;
+          }
+          String completarTexto(String existente, String novo) {
+            if (existente.isEmpty) return novo;
+            if (novo.isNotEmpty &&
+                existente.trim().toLowerCase() != novo.trim().toLowerCase()) {
+              conflitoOcr = true;
+            }
+            return existente;
+          }
+          final valorCompletado =
+              completarNumero(atual.valor, leitura.valor);
+          final kmIdaCompletado =
+              completarNumero(atual.kmIda, leitura.kmIda, tolerancia: 0.2);
+          final kmDestinoCompletado = completarNumero(
+            atual.kmDestino,
+            leitura.kmDestino,
+            tolerancia: 0.2,
+          );
+          final tempoCompletado = completarInteiro(
+            atual.tempoEstimadoMin,
+            leitura.tempoMin,
+            tolerancia: 2,
+          );
+          final tempoIdaCompletado = completarInteiro(
+            atual.tempoIdaMin,
+            leitura.tempoIdaMin,
+            tolerancia: 2,
+          );
+          final paradasCompletadas =
+              completarInteiro(atual.paradas, leitura.paradas);
+          final categoriaCompletada =
+              completarTexto(atual.categoria, leitura.categoria);
+          final bairrosParadasCompletados = atual.bairrosParadas.isEmpty
+              ? leitura.bairrosParadas
+              : atual.bairrosParadas;
+          if (atual.bairrosParadas.isNotEmpty &&
+              leitura.bairrosParadas.isNotEmpty &&
+              atual.bairrosParadas.join('|') !=
+                  leitura.bairrosParadas.join('|')) {
+            conflitoOcr = true;
+          }
+          final atualizada = atual.copiarCom(
+            valor: valorCompletado,
+            valorDoCard: atual.valorDoCard || leitura.valor > 0,
+            valorLidoDaTela: atual.valor <= 0 &&
+                    leitura.valor > 0 &&
+                    leitura.lidoDaTela
+                ? true
+                : atual.valorLidoDaTela,
+            valorAmbiguo: atual.valorAmbiguo || conflitoOcr,
+            reajusteAConfirmar: atual.reajusteAConfirmar || conflitoOcr,
+            reajusteMotivo: conflitoOcr
+                ? 'extracao-ambigua'
+                : atual.reajusteMotivo,
+            kmIda: kmIdaCompletado,
+            kmDestino: kmDestinoCompletado,
+            tempoEstimadoMin: tempoCompletado,
+            tempoIdaMin: tempoIdaCompletado,
+            paradas: paradasCompletadas,
+            categoria: categoriaCompletada,
+            bairroEmbarque: completarTexto(
+              atual.bairroEmbarque,
+              leitura.bairroEmbarque,
+            ),
+            cidadeEmbarque: completarTexto(
+              atual.cidadeEmbarque,
+              leitura.cidadeEmbarque,
+            ),
+            ufEmbarque: completarTexto(atual.ufEmbarque, leitura.ufEmbarque),
+            bairroDestino: completarTexto(
+              atual.bairroDestino,
+              leitura.bairroDestino,
+            ),
+            cidadeDestino: completarTexto(
+              atual.cidadeDestino,
+              leitura.cidadeDestino,
+            ),
+            ufDestino: completarTexto(atual.ufDestino, leitura.ufDestino),
+            bairrosParadas: bairrosParadasCompletados,
+            valorAnunciadoCard: atual.valorAnunciadoCard > 0
+                ? atual.valorAnunciadoCard
+                : leitura.valor,
+            atualizadaMs: evento.quando.millisecondsSinceEpoch >
+                    atual.atualizadaMs
+                ? evento.quando.millisecondsSinceEpoch
+                : atual.atualizadaMs,
+          );
+          trabalho[indiceCaptura] = atualizada;
+          tocadas[atualizada.id] = atualizada;
+          flushCiclo(atualizada.cycleId);
+          emitirCiclo(
+            atualizada.cycleId,
+            evento.quando,
+            EtapaCiclo.oferta,
+            ResultadoCiclo.ok,
+            conflitoOcr ? 'ocr-com-conflito' : 'ocr-complementou-aceite',
+          );
+          emitirCiclo(
+            atualizada.cycleId,
+            evento.quando,
+            EtapaCiclo.persistida,
+            ResultadoCiclo.ok,
+            'registro-atualizado-por-captura',
+          );
+          if (conflitoOcr) {
+            emitirFalha(
+              SiglaFalha.cas,
+              leitura.app,
+              leitura.lidoDaTela,
+              'extracao-ambigua',
+              evento.quando,
+              evento.textos.join('|'),
+            );
+          }
+          continue;
+        }
+      }
       // v70: card vira RETRATO FECHADO na fila da oferta.
       // Agendada coexiste (chave própria); retratos coexistem
       // e o aceite casa um inteiro. NÃO registra corrida.
@@ -2236,6 +2496,40 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
       );
       continue;
     }
+    // Consulta ao histórico/ganhos não é desfecho da corrida
+    // que está acontecendo agora. Com corrida aberta do mesmo
+    // app, não deixar uma tela antiga fechá-la ou aplicar taxa.
+    final historicoComMarcadorCancelamento = evento.textos.any((texto) {
+      final n = texto.toLowerCase();
+      return n.contains('corrida cancelada') ||
+          n.contains('viagem cancelada') ||
+          n.contains('taxa de cancelamento') ||
+          n.contains('agendamento cancelado') ||
+          n.contains('reserva cancelada');
+    });
+    if (leitura.encerradaConsulta && historicoComMarcadorCancelamento) {
+      final appConsulta = leitura.app;
+      var temCorridaAberta = false;
+      for (final c in trabalho) {
+        if (c.automatica &&
+            c.origem == appConsulta &&
+            (c.rascunho || c.emAndamento)) {
+          temCorridaAberta = true;
+          break;
+        }
+      }
+      if (temCorridaAberta) {
+        emitirFalha(
+          SiglaFalha.fch,
+          appConsulta,
+          leitura.lidoDaTela,
+          'historico-nao-fecha-corrida-aberta',
+          evento.quando,
+          evento.textos.join('|'),
+        );
+        continue;
+      }
+    }
     // v70: não é oferta = evento do ciclo. Entra na fila do
     // ciclo e drena na ordem global (separação de relógio e
     // armazenamento, nunca reordenação).
@@ -2336,6 +2630,31 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
       existente = decidirCasamentoPontuado(pontuadosExistente).escolhido;
       if (leitura.agendadaCancelada) {
         final taxa = leitura.valor;
+        final appAgendadaCancelada = leitura.app;
+        // A mesma tela de cancelamento pode ser relida em lote
+        // posterior. A taxa da reserva já fechada não pode nascer
+        // de novo; horário do compromisso evita colidir reservas.
+        final taxaAgendadaJaRegistrada = taxa > 0 &&
+            trabalho.any(
+              (c) =>
+                  c.automatica &&
+                  c.origem == appAgendadaCancelada &&
+                  c.categoria.contains('cancelamento') &&
+                  (c.valor - taxa).abs() < 0.01 &&
+                  (horarioMs <= 0 || c.inicioMs == horarioMs) &&
+                  c.atualizadaMs > 0 &&
+                  (evento.quando.millisecondsSinceEpoch - c.atualizadaMs)
+                          .abs() <=
+                      const Duration(minutes: 45).inMilliseconds,
+            );
+        if (taxaAgendadaJaRegistrada) {
+          if (chaveAgendada != null) cards.remove(chaveAgendada);
+          avisos.add(
+            'agendada cancelada revisitada (${leitura.app}): taxa '
+            '${_brl(taxa)} já registrada — nenhum registro novo',
+          );
+          continue;
+        }
         final baseCancelada =
             existente ??
             Corrida(
@@ -2685,6 +3004,52 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
       }
       alvo = decidirCasamentoPontuado(pontuadosAlvo).escolhido;
     }
+    // Corrida em andamento deixa de ser rascunho e, portanto,
+    // não aparece na busca de alvo. Um toast de aceite repetido
+    // sem identidade conflitante não pode abrir outra corrida nem
+    // cancelar a que já está em andamento.
+    if (alvo == null &&
+        leitura.fase == FaseCorrida.aceita &&
+        leitura.aceiteForte) {
+      final appAtivo = leitura.app;
+      final eventoMs = evento.quando.millisecondsSinceEpoch;
+      var aceiteRepetidoDaAtiva = false;
+      for (final c in trabalho) {
+        if (!c.automatica ||
+            c.origem != appAtivo ||
+            !c.emAndamento ||
+            c.inicioMs <= 0 ||
+            eventoMs < c.inicioMs ||
+            eventoMs - c.inicioMs >
+                const Duration(hours: 4).inMilliseconds) {
+          continue;
+        }
+        final conflitoValor = leitura.valor > 0 &&
+            c.valor > 0 &&
+            (leitura.valor - c.valor).abs() > 0.01;
+        final conflitoKm = leitura.kmDestino > 0 &&
+            c.kmDestino > 0 &&
+            (leitura.kmDestino - c.kmDestino).abs() > 0.1;
+        final conflitoDestino = leitura.bairroDestino.isNotEmpty &&
+            c.bairroDestino.isNotEmpty &&
+            leitura.bairroDestino != c.bairroDestino;
+        if (!conflitoValor && !conflitoKm && !conflitoDestino) {
+          aceiteRepetidoDaAtiva = true;
+          break;
+        }
+      }
+      if (aceiteRepetidoDaAtiva) {
+        emitirFalha(
+          SiglaFalha.cas,
+          appAtivo,
+          leitura.lidoDaTela,
+          'aceite-repetido-ciclo-em-andamento',
+          evento.quando,
+          evento.textos.join('|'),
+        );
+        continue;
+      }
+    }
     // Callbacks de fase podem chegar depois de um sinal mais novo.
     // Não deixar um evento antigo regredir a corrida já atualizada.
     // Oferta/OCR retroativo já foi processado acima e não passa por aqui.
@@ -2877,10 +3242,65 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
     // novo após 20 min sem sinal da corrida aberta = corrida
     // nova; a anterior fecha como valor pendente editável,
     // com fim no último sinal visto.
+    final alvoParaRegra20Min = alvo;
+    final aceiteMesmoAlvo = alvoParaRegra20Min != null &&
+        ((leitura.captureId.isNotEmpty &&
+                leitura.captureId == alvoParaRegra20Min.captureId) ||
+            (leitura.valor > 0 &&
+                alvoParaRegra20Min.valor > 0 &&
+                (leitura.valor - alvoParaRegra20Min.valor).abs() <= 0.01 &&
+                leitura.kmDestino > 0 &&
+                alvoParaRegra20Min.kmDestino > 0 &&
+                (leitura.kmDestino - alvoParaRegra20Min.kmDestino).abs() <=
+                    0.1) ||
+            (leitura.bairroDestino.isNotEmpty &&
+                leitura.bairroDestino == alvoParaRegra20Min.bairroDestino &&
+                leitura.valor > 0 &&
+                (leitura.valor - alvoParaRegra20Min.valor).abs() <= 0.01));
+    // Se o alvo já saiu do estado rascunho, só a mesma
+    // captureId pode provar que este aceite é releitura do ciclo.
+    // A busca é restrita a eventos com identidade; fluxo sem
+    // captureId não faz varredura adicional da lista.
+    if (!promovendoAgendada &&
+        alvo == null &&
+        leitura.fase == FaseCorrida.aceita &&
+        leitura.aceiteForte &&
+        leitura.captureId.isNotEmpty) {
+      final appAceite = leitura.app;
+      final captureAceite = leitura.captureId;
+      var mesmoAceiteEmAberta = false;
+      for (final c in trabalho) {
+        if (c.automatica &&
+            c.origem == appAceite &&
+            c.captureId == captureAceite &&
+            c.fimMs <= 0 &&
+            !c.cancelada &&
+            !c.agendada &&
+            !c.agendadaVencida) {
+          mesmoAceiteEmAberta = true;
+          break;
+        }
+      }
+      if (mesmoAceiteEmAberta) {
+        emitirFalha(
+          SiglaFalha.cas,
+          appAceite,
+          leitura.lidoDaTela,
+          'aceite-repetido-ciclo-em-andamento',
+          evento.quando,
+          evento.textos.join('|'),
+        );
+        continue;
+      }
+    }
     if (!promovendoAgendada &&
         alvo != null &&
         leitura.fase == FaseCorrida.aceita &&
         !leitura.fraca &&
+        // 20 min sem sinal não provam, sozinhos, uma corrida nova.
+        // Só separar quando o aceite também traz identidade
+        // positiva conflitante com a corrida que já está aberta.
+        !aceiteMesmoAlvo &&
         alvo.atualizadaMs > 0 &&
         evento.quando.millisecondsSinceEpoch - alvo.atualizadaMs >
             const Duration(minutes: 20).inMilliseconds) {
@@ -2909,6 +3329,7 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
         alvo != null &&
         leitura.aceiteForte &&
         alvo.inicioMs > 0 &&
+        !aceiteMesmoAlvo &&
         evento.quando.millisecondsSinceEpoch - alvo.inicioMs >=
             const Duration(seconds: 90).inMilliseconds &&
         decidirFechamentoPorAceiteNovo(
@@ -2951,6 +3372,7 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
     if (!promovendoAgendada &&
         alvo != null &&
         leitura.aceiteForte &&
+        !aceiteMesmoAlvo &&
         alvo.inicioMs > 0 &&
         evento.quando.millisecondsSinceEpoch - alvo.inicioMs >
             const Duration(minutes: 5).inMilliseconds &&

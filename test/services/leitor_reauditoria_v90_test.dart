@@ -568,4 +568,186 @@ void main() {
       expect(fila.tombstonePara(ultimo), isNotNull);
     }, timeout: const Timeout(Duration(minutes: 2)));
   });
+  group('10/11 plausibilidade e formato monetário OCR', () {
+    test('R\$ 480 sem km fica pendente, não vira valor da corrida', () {
+      final leitura = interpretarTela(uber, const [
+        'Valor lido da tela',
+        'UberX',
+        'R\$ 480',
+        'Aceitar',
+      ], quando: em(0));
+      expect(leitura, isNotNull);
+      expect(leitura!.valor, 0);
+    });
+
+    test('R\$ 1.234 é milhar, não R\$ 1,23', () {
+      final leitura = interpretarTela(uber, const [
+        'Valor lido da tela',
+        'UberX',
+        'R\$ 1.234',
+        '50 km',
+        '60 min',
+        'Aceitar',
+      ], quando: em(0));
+      expect(leitura, isNotNull);
+      expect(leitura!.valor, 1234.00);
+    });
+  });
+
+  group('6/8 integridade do ciclo e taxa', () {
+    test('aceite revisto após 21 min não divide a mesma corrida', () {
+      const capCard = 'cap-card-21min-abcdef0123456789';
+      final inicial = rodar([
+        ev(uber, 0, const [
+          'UberX',
+          'R\$ 18,50',
+          '25 min (1,2 km)',
+          '40 min (6,0 km)',
+          'Centro, Campinas - SP',
+          'Cambuí, Campinas - SP',
+          'Aceitar',
+        ], captureId: capCard),
+        ev(uber, 20, aceite(), captureId: capCard),
+      ]);
+      final idOriginal = inicial.tocadas.single.id;
+      final revisao = rodar([
+        ev(uber, 21 * 60 + 20, const [
+          'Corrida aceita',
+          'R\$ 18,50',
+          'Destino: Cambuí, Campinas - SP',
+        ], captureId: capCard),
+      ], existentes: inicial.tocadas, tombstones: inicial.tombstones);
+      expect(revisao.tocadas.map((c) => c.id).toSet(), {idOriginal});
+      expect(revisao.tocadas, hasLength(1));
+      expect(revisao.tocadas.single.cancelada, isFalse);
+      expect(revisao.tocadas.single.status, 'rascunho');
+    });
+
+
+    test('taxa de cancelamento comum é lida e contabilizada uma vez', () {
+      final inicial = rodar([
+        ev(uber, 0, cardUber()),
+        ev(uber, 20, aceite()),
+      ]);
+      const cancelamento = [
+        'Corrida cancelada',
+        'Taxa de cancelamento R\$ 12,00',
+      ];
+      final resultado = rodar([
+        ev(uber, 120, cancelamento),
+        ev(uber, 150, cancelamento),
+      ], existentes: inicial.tocadas, tombstones: inicial.tombstones);
+      final taxas = resultado.tocadas.where(
+        (c) => c.categoria.contains('cancelamento'),
+      ).toList();
+      expect(taxas, hasLength(1));
+      expect(taxas.single.valor, 12.00);
+    });
+
+    test('taxa de reserva cancelada relida não cria segunda taxa', () {
+      final inicial = rodar([
+        ev(uber, 0, agendada()),
+        ev(uber, 60, const ['Uber Reserve', 'Reserva aceita', 'Amanhã 6:40']),
+      ]);
+      final cancelamento = const [
+        'Uber Reserve',
+        'Reserva cancelada',
+        'Amanhã 6:40',
+        'Taxa de cancelamento R\$ 12,00',
+      ];
+      final resultado = rodar([
+        ev(uber, 120, cancelamento),
+        ev(uber, 150, cancelamento),
+      ], existentes: inicial.tocadas, cards: inicial.cardsPendentes,
+        tombstones: inicial.tombstones);
+      final taxas = resultado.tocadas.where(
+        (c) => c.categoria.contains('cancelamento'),
+      ).toList();
+      expect(taxas, hasLength(1));
+      expect(taxas.single.valor, 12.00);
+    });
+  });
+
+  group('3/5/7/9 regressões financeiras e de ciclo entre lotes', () {
+    test('total do dia não substitui o ganho da última viagem', () {
+      final leitura = interpretarTela(uber, const [
+        'Última viagem',
+        'Você ganhou R\$ 18,50',
+        'Ganhos do dia',
+        'R\$ 480,00',
+      ], quando: em(0));
+      expect(leitura, isNotNull);
+      expect(leitura!.fase, FaseCorrida.encerrada);
+      expect(leitura.valor, 18.50);
+      expect(leitura.valorFinalInequivoco, isTrue);
+    });
+
+    test('aceite repetido após andamento não cancela corrida real', () {
+      const capCard = 'cap-card-aceite-repetido-abcdef012345';
+      final lote1 = rodar([
+        ev(uber, 0, cardUber(), captureId: capCard),
+        ev(uber, 20, aceite(), captureId: capCard),
+        ev(uber, 3 * 60, andamento()),
+      ]);
+      expect(lote1.tocadas, hasLength(1));
+      final corridaOriginal = lote1.tocadas.single;
+      final lote2 = rodar([
+        ev(uber, 6 * 60, aceite(), captureId: capCard),
+      ], existentes: lote1.tocadas, tombstones: lote1.tombstones);
+      expect(lote2.tocadas, hasLength(1));
+      expect(lote2.tocadas.single.id, corridaOriginal.id);
+      expect(lote2.tocadas.single.cancelada, isFalse);
+      expect(lote2.tocadas.single.status, corridaOriginal.status);
+    });
+
+    test('andamento recebido em lote posterior atualiza a corrida aberta', () {
+      final lote1 = rodar([
+        ev(uber, 0, cardUber()),
+        ev(uber, 20, aceite()),
+      ]);
+      final id = lote1.tocadas.single.id;
+      final lote2 = rodar([
+        ev(uber, 3 * 60, andamento()),
+      ], existentes: lote1.tocadas, tombstones: lote1.tombstones);
+      expect(lote2.tocadas, hasLength(1));
+      expect(lote2.tocadas.single.id, id);
+      expect(lote2.tocadas.single.atualizadaMs, em(3 * 60).millisecondsSinceEpoch);
+    });
+
+    test('histórico de cancelamento não fecha corrida atualmente aberta', () {
+      final lote1 = rodar([
+        ev(uber, 0, cardUber()),
+        ev(uber, 20, aceite()),
+      ]);
+      final historico = rodar([
+        ev(uber, 60, const [
+          'Última viagem',
+          'Corrida cancelada',
+          'Taxa de cancelamento R\$ 12,00',
+        ]),
+      ], existentes: lote1.tocadas, tombstones: lote1.tombstones);
+      expect(historico.tocadas, isEmpty);
+      expect(lote1.tocadas.single.cancelada, isFalse);
+    });
+  });
+    test('card recusado na espera não é associado ao aceite seguinte', () {
+      final lote1 = rodar([
+        ev(uber, 0, cardUber(valor: '35,00')),
+        ev(uber, 20, const [
+          'Preferências de solicitações',
+          'Definir meu destino',
+          'Status da solicitação',
+        ]),
+      ]);
+      expect(lote1.cardsPendentes, isEmpty);
+      final lote2 = rodar([
+        ev(uber, 40, aceite()),
+      ], existentes: lote1.tocadas, cards: lote1.cardsPendentes,
+        tombstones: lote1.tombstones);
+      expect(lote2.tocadas, hasLength(1));
+      expect(lote2.tocadas.single.valor, 0);
+      expect(lote2.tocadas.single.valorDoCard, isFalse);
+    });
+
+
 }

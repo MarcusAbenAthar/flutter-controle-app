@@ -400,6 +400,12 @@ LeituraTela? interpretarTela(
   final temSelecionar = linhas.any(
     (l) => l == 'selecionar' || l == 'escolher' || l.startsWith('escolher '),
   );
+  final marcadorListaRadar = _contem(linhas, [
+    'radar de viagens',
+    'opcoes de corridas',
+    'toque para selecionar',
+    'lista de corridas sem texto',
+  ]);
   final sinalAgendada = _contem(linhas, [
     'solicitacao de agendamento',
     'nova solicitacao de agendamento',
@@ -458,8 +464,23 @@ LeituraTela? interpretarTela(
   final temTaxaCancelamento = linhas.any(
     (l) => l.contains('taxa de cancelamento') && l.contains('r\$'),
   );
+  // Uma linha histórica de corrida cancelada não é um evento
+  // de cancelamento da corrida atualmente aberta.
+  final telaHistoricoExplicita = linhas.any(
+    (l) =>
+        l == 'historico' ||
+        l.startsWith('historico de ') ||
+        l.contains('viagens anteriores') ||
+        l.contains('corridas anteriores'),
+  );
+  final telaHistorico =
+      telaHistoricoExplicita ||
+      (_contem(linhas, ['ultima viagem', 'ultima corrida']) &&
+          (fraseCancelada || temTaxaCancelamento));
   final cancelamento =
-      !agendadaCancelada && (fraseCancelada || (noShow && temTaxaCancelamento));
+      !agendadaCancelada &&
+      !telaHistorico &&
+      (fraseCancelada || (noShow && temTaxaCancelamento));
   // Delimitação por card: botão Aceitar/Selecionar/Escolher
   // fecha o segmento do card. Tela com dois segmentos com
   // valor é dois cards: categoria/km/tempo/bairros/nota só
@@ -815,7 +836,7 @@ LeituraTela? interpretarTela(
       ? FaseCorrida.andamento
       : FaseCorrida.aceita;
   final reValor = RegExp(
-    r'r\$\s*(\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2}|\d+\.\d{2}|\d+)',
+    r'r\$\s*(\d{1,3}(?:\.\d{3})+(?:,\d{2})?|\d+,\d{2}|\d+\.\d{2}|\d+)',
   );
   double valorRotulado = 0, valorMaior = 0, valorRotuladoCorrida = 0;
   final candidatos = <double>[];
@@ -864,7 +885,8 @@ LeituraTela? interpretarTela(
             'ganhos hoje',
           ],
         ) &&
-        !(agendadaCancelada && l.contains('taxa de cancelamento'))) {
+        !((agendadaCancelada || cancelamento) &&
+            l.contains('taxa de cancelamento'))) {
       continue;
     }
     for (final m in reValor.allMatches(textos[i].toLowerCase())) {
@@ -1200,10 +1222,15 @@ LeituraTela? interpretarTela(
     if (kmDestino > 300) kmDestino = 0;
     if (tempo > 360) tempo = 0;
     final kmTotalOcr = kmIda + kmDestino;
+    // Valor alto sem km não tem base de plausibilidade: mantém
+    // como pendente em vez de transformar total/erro de OCR em ganho.
+    // Com km, aceita faixa maior desde que o R$/km seja plausível.
     bool valorSao(double v) =>
         v >= 3 &&
-        v <= 600 &&
-        (kmTotalOcr <= 0 || (v / kmTotalOcr >= 0.4 && v / kmTotalOcr <= 25));
+        v <= 2000 &&
+        (kmTotalOcr > 0
+            ? (v / kmTotalOcr >= 0.4 && v / kmTotalOcr <= 25)
+            : v <= 300);
     // v60: banner de campanha na mesma tela (lista 99 com
     // "garantidos" no topo) — valor redondo alto sem centavos
     // é a meta da promoção, não card, mesmo quando o rótulo

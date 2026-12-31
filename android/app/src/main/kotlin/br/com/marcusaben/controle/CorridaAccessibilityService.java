@@ -1967,7 +1967,25 @@ public class CorridaAccessibilityService extends AccessibilityService {
                         && discriminadorCard(linhasC)
                         && !"desconhecida".equals(
                                 tipoOferta(linhasC));
-                if (!valorProvadoNaArvore) {
+                Set<String> locaisNaArvore = new HashSet<>();
+                for (String linha : linhasC) {
+                    String local = extrairLocalTrecho(linha);
+                    if (local != null) locaisNaArvore.add(local);
+                }
+                boolean uberPrecisaComplemento =
+                        LeitorDecisoes.uberPrecisaComplementoOcr(
+                                pacoteOferta.contains("uber"),
+                                valorProvadoNaArvore,
+                                !categoriaDaTela(linhasC).isEmpty(),
+                                quantidadeLinhasComKm(linhasC) >= 2,
+                                quantidadeLinhasComTempo(linhasC) >= 2,
+                                locaisNaArvore.size() >= 2);
+                if (!valorProvadoNaArvore || uberPrecisaComplemento) {
+                    // Uber: valor na arvore nao encerra a leitura
+                    // quando categoria, distancia ou duracao faltam.
+                    // OCR complementa a mesma captura/captureId; o
+                    // aceite continua associado a esse retrato, sem
+                    // aceitar um campo ausente como zero confirmado.
                     tentarCapturarCard(pacoteOferta, linhasC,
                             (Rect) item[5], agora, gapOferta,
                             item.length > 6 ? (Rect) item[6] : null,
@@ -4067,6 +4085,30 @@ public class CorridaAccessibilityService extends AccessibilityService {
     // Janela da projecao aprovada (card -> aceite), decidida
     // em snapshotAprovado/LeitorDecisoes, nao em quem projeta.
     static final long JANELA_CARD_AVISO_MS = 10 * 60 * 1000L;
+
+    /** Conta linhas distintas com distancia, evitando que
+     *  texto repetido em pai/filho da arvore simule duas pernas. */
+    private static int quantidadeLinhasComKm(List<String> linhas) {
+        Set<String> encontradas = new HashSet<>();
+        for (String linha : linhas) {
+            Matcher m = RE_KM.matcher(linha);
+            if (m.find() && !linha.substring(m.end()).startsWith("/h")) {
+                encontradas.add(norm(linha));
+            }
+        }
+        return encontradas.size();
+    }
+
+    /** Conta estimativas de tempo em linhas distintas; uma perna
+     *  so nao prova que ida e viagem foram coletadas. */
+    private static int quantidadeLinhasComTempo(List<String> linhas) {
+        Pattern reMin = Pattern.compile("(?i)\\d+\\s*min\\b");
+        Set<String> encontradas = new HashSet<>();
+        for (String linha : linhas) {
+            if (reMin.matcher(linha).find()) encontradas.add(norm(linha));
+        }
+        return encontradas.size();
+    }
 
     /** Km do card: soma das ate duas pernas distintas (ida +
      *  destino), como o parser Dart; perna repetida nao dobra.

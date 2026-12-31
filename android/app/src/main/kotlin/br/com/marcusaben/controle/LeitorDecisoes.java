@@ -17,6 +17,19 @@ final class LeitorDecisoes {
     private LeitorDecisoes() {
     }
 
+    /** Valor da arvore pode estar correto enquanto campos
+     *  operacionais do card Uber ainda faltam. Nessa situacao a
+     *  foto/OCR complementa a mesma captura; nunca substitui os
+     *  campos ja lidos nem autoriza inventar ausencias. */
+    static boolean uberPrecisaComplementoOcr(boolean uber,
+            boolean valorProvadoNaArvore, boolean temCategoria,
+            boolean temDuasPernasKm, boolean temDoisTempos,
+            boolean temOrigemEDestino) {
+        return uber && valorProvadoNaArvore
+                && (!temCategoria || !temDuasPernasKm || !temDoisTempos
+                        || !temOrigemEDestino);
+    }
+
     /** Projecao aprovada da notificacao: captura existe neste
      *  processo, mesmo pacote, nao substituida nem encerrada
      *  com o ciclo, aceite dentro da janela do card.

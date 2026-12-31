@@ -3085,16 +3085,18 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
     // novo após 20 min sem sinal da corrida aberta = corrida
     // nova; a anterior fecha como valor pendente editável,
     // com fim no último sinal visto.
-    final aceiteTemIdentidadeDistinta =
-        (leitura.valor > 0 &&
-            alvo.valor > 0 &&
-            (leitura.valor - alvo.valor).abs() > 0.01) ||
-        (leitura.kmDestino > 0 &&
-            alvo.kmDestino > 0 &&
-            (leitura.kmDestino - alvo.kmDestino).abs() > 0.1) ||
-        (leitura.bairroDestino.isNotEmpty &&
-            alvo.bairroDestino.isNotEmpty &&
-            leitura.bairroDestino != alvo.bairroDestino);
+    final alvoParaRegra20Min = alvo;
+    final aceiteTemIdentidadeDistinta = alvoParaRegra20Min != null &&
+        ((leitura.valor > 0 &&
+                alvoParaRegra20Min.valor > 0 &&
+                (leitura.valor - alvoParaRegra20Min.valor).abs() > 0.01) ||
+            (leitura.kmDestino > 0 &&
+                alvoParaRegra20Min.kmDestino > 0 &&
+                (leitura.kmDestino - alvoParaRegra20Min.kmDestino).abs() >
+                    0.1) ||
+            (leitura.bairroDestino.isNotEmpty &&
+                alvoParaRegra20Min.bairroDestino.isNotEmpty &&
+                leitura.bairroDestino != alvoParaRegra20Min.bairroDestino));
     if (!promovendoAgendada &&
         alvo != null &&
         leitura.fase == FaseCorrida.aceita &&

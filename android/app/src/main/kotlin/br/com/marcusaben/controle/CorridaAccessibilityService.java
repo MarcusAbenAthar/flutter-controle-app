@@ -1967,7 +1967,19 @@ public class CorridaAccessibilityService extends AccessibilityService {
                         && discriminadorCard(linhasC)
                         && !"desconhecida".equals(
                                 tipoOferta(linhasC));
-                if (!valorProvadoNaArvore) {
+                boolean uberPrecisaComplemento =
+                        LeitorDecisoes.uberPrecisaComplementoOcr(
+                                pacoteOferta.contains("uber"),
+                                valorProvadoNaArvore,
+                                !categoriaDaTela(linhasC).isEmpty(),
+                                maiorKm(linhasC) > 0,
+                                tempoTotalDoCard(linhasC) > 0);
+                if (!valorProvadoNaArvore || uberPrecisaComplemento) {
+                    // Uber: valor na arvore nao encerra a leitura
+                    // quando categoria, distancia ou duracao faltam.
+                    // OCR complementa a mesma captura/captureId; o
+                    // aceite continua associado a esse retrato, sem
+                    // aceitar um campo ausente como zero confirmado.
                     tentarCapturarCard(pacoteOferta, linhasC,
                             (Rect) item[5], agora, gapOferta,
                             item.length > 6 ? (Rect) item[6] : null,

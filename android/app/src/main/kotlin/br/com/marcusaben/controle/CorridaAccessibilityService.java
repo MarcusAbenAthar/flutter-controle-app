@@ -5743,17 +5743,17 @@ public class CorridaAccessibilityService extends AccessibilityService {
         // (99) o topo tambem fecha: o que esta acima do card
         // nao vira valor nem linha do retrato.
         for (Object[] lp : linhasPos) {
-            String texto = (String) lp[0];
-            String n = norm(texto);
+            String textoLinha = (String) lp[0];
+            String n = norm(textoLinha);
             Rect b = (Rect) lp[1];
             if (b == null || b.bottom > fundoCard) continue;
-            boolean ancoraValor = RE_VALOR.matcher(texto).find()
+            boolean ancoraValor = RE_VALOR.matcher(textoLinha).find()
                     && !LeitorDecisoes.linhaValorExcluida(n);
             boolean ancoraCategoria = n.equals("exclusivo")
                     || n.startsWith("exclusivo ")
                     || !categoriaDaTela(
                             java.util.Collections
-                                    .singletonList(texto))
+                                    .singletonList(textoLinha))
                             .isEmpty();
             if (ancoraValor || ancoraCategoria) {
                 topoCard = Math.max(0,

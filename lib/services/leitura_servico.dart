@@ -472,11 +472,71 @@ String montarManifestoFeedback({
   if (imagemVersaoOrigem.isNotEmpty) 'imagemVersaoOrigem': imagemVersaoOrigem,
 });
 
-/// v63 (Marcus 09h57): pacote de feedback de um toque —
-/// diagnóstico mascarado + contadores + corridas recentes +
-/// cobertura do depurador, sem nome nem endereço completo.
-/// Ele aperta "Enviar feedback" e escolhe o destino no
-/// compartilhamento do Android (WhatsApp/Drive).
+/// Marcus 31/12: contadores por captureId no pacote único,
+/// com o que a camada Dart já tem — transições `cap=` do log
+/// mascarado e captureId das corridas recentes. Só o id
+/// técnico entra: id fora do formato fechado é omitido e
+/// contado, nunca ecoado (nome/endereço não têm caminho
+/// para cá).
+String textoContadoresPorCaptureId({
+  required String logMascarado,
+  required List<Corrida> corridasRecentes,
+}) {
+  final formato = RegExp(r'^[A-Za-z0-9._-]+$');
+  final transicoes = <String, int>{};
+  for (final m in RegExp(r'cap=([A-Za-z0-9._-]+)').allMatches(logMascarado)) {
+    final id = m.group(1)!;
+    transicoes[id] = (transicoes[id] ?? 0) + 1;
+  }
+  final corridas = <String, int>{};
+  var semCaptureId = 0;
+  var omitidos = 0;
+  for (final c in corridasRecentes) {
+    if (c.captureId.isEmpty) {
+      semCaptureId++;
+    } else if (!formato.hasMatch(c.captureId)) {
+      omitidos++;
+    } else {
+      corridas[c.captureId] = (corridas[c.captureId] ?? 0) + 1;
+    }
+  }
+  final ids = {...transicoes.keys, ...corridas.keys}.toList()
+    ..sort((a, b) {
+      final totalA = (transicoes[a] ?? 0) + (corridas[a] ?? 0);
+      final totalB = (transicoes[b] ?? 0) + (corridas[b] ?? 0);
+      final porTotal = totalB.compareTo(totalA);
+      return porTotal != 0 ? porTotal : a.compareTo(b);
+    });
+  if (ids.isEmpty) {
+    return 'Nenhum captureId disponível neste pacote '
+        '(nada inventado).'
+        '${semCaptureId > 0 ? ' Corridas recentes sem captureId: $semCaptureId.' : ''}'
+        '${omitidos > 0 ? ' Ids fora do formato omitidos: $omitidos.' : ''}';
+  }
+  const maximo = 50;
+  final linhas = <String>[
+    '${ids.length} captureId(s): transições no log + '
+        'corridas recentes por captura.',
+    for (final id in ids.take(maximo))
+      '- $id: ${transicoes[id] ?? 0} transição(ões) no log, '
+          '${corridas[id] ?? 0} corrida(s) recente(s)',
+    if (ids.length > maximo)
+      '… e mais ${ids.length - maximo} captureId(s) fora '
+          'desta lista (corte declarado).',
+    if (semCaptureId > 0)
+      'Corridas recentes sem captureId: $semCaptureId.',
+    if (omitidos > 0)
+      'Ids fora do formato omitidos: $omitidos.',
+  ];
+  return linhas.join('\n');
+}
+
+/// Pacote de feedback de um toque (Marcus 31/12): base do
+/// pacote único automático — diagnóstico mascarado +
+/// contadores (inclusive por captureId) + corridas recentes,
+/// sem nome de passageiro nem endereço completo no registro.
+/// As telas coletadas e a imagem entram em
+/// [montarPacoteFeedbackCompleto], só neste envio.
 String montarPacoteFeedback({
   required String versaoApp,
   int versaoCodigo = 0,
@@ -503,6 +563,14 @@ String montarPacoteFeedback({
     ..writeln()
     ..writeln('== Contadores e cobertura ==')
     ..writeln(textoContadores(estado, agora))
+    ..writeln()
+    ..writeln('== Contadores por captureId ==')
+    ..writeln(
+      textoContadoresPorCaptureId(
+        logMascarado: logMascarado,
+        corridasRecentes: corridasRecentes,
+      ),
+    )
     ..writeln()
     // v71 placar por sigla separado por versão de captura +
     // linha do tempo do vigia: a prova de rua sai fatiada.
@@ -542,7 +610,8 @@ String montarPacoteFeedback({
       ', status ${c.status}'
       '${c.reajusteAConfirmar ? ', reajuste a confirmar' : ''}'
       '${c.valorLidoDaTela ? ', valor lido da tela' : ''}'
-      '${c.bairroDestino.isEmpty ? '' : ', destino ${c.bairroDestino}/${c.cidadeDestino}'}',
+      '${c.bairroDestino.isEmpty ? '' : ', destino ${c.bairroDestino}/${c.cidadeDestino}'}'
+      '${RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(c.captureId) ? ', cap=${c.captureId}' : ''}',
     );
   }
   b
@@ -553,9 +622,11 @@ String montarPacoteFeedback({
 }
 
 /// Marcus 30/12 13:43: "Tem que ir tudo num botão só".
-/// Pacote completo do botão Enviar feedback: diagnóstico
-/// mascarado (base) + log do depurador de tela quando ligado
-/// + última imagem OCR recente em base64. A caixa central
+/// Pacote completo do botão Enviar feedback (31/12: coleta
+/// de telas sempre ativa, sem interruptor): diagnóstico
+/// mascarado (base, com contadores por captureId) + telas
+/// coletadas neste aparelho + última imagem OCR recente em
+/// base64. A caixa central
 /// aceita texto até 200.000 caracteres (RLS do Supabase):
 /// o depurador entra pela cauda (mais recente) e qualquer
 /// corte é declarado com tamanhos — nada some em silêncio.
@@ -586,28 +657,34 @@ String montarPacoteFeedbackCompleto({
   final b = StringBuffer(base);
   b.writeln();
   b.writeln();
-  b.writeln('== Depurador de tela (botão único) ==');
+  b.writeln(
+    '== Telas coletadas neste aparelho (coleta sempre ativa) ==',
+  );
   if (!depuradorLigado) {
     b.writeln(
-      'Depurador desligado neste aparelho: nenhum dump '
-      'coletado para enviar.',
+      'Depurador desligado neste aparelho (estado antigo, '
+      'anterior à coleta sempre ativa): nenhuma tela '
+      'coletada para enviar.',
     );
   } else if (logDepurador.trim().isEmpty) {
-    b.writeln('Depurador ligado, mas sem dump registrado ainda.');
+    b.writeln(
+      'Coleta de telas ativa, mas nenhuma tela registrada ainda.',
+    );
   } else {
     // Reserva para a seção da imagem (cabeçalho + base64).
     final reservaImagem = imagemBase64.isEmpty
         ? 200
         : imagemBase64.length + 300;
     final cabecalho =
-        'Dump bruto da tela como coletado (exceção de um '
-        'toque do motorista).\n';
+        'Telas como coletadas neste aparelho, enviadas só '
+        'neste toque do motorista.\n';
     final disponivel = limite - b.length - reservaImagem - cabecalho.length;
     if (disponivel <= 0) {
       b.writeln(
-        'Dump de ${logDepurador.length} caracteres NÃO coube '
-        'no limite da caixa central junto do diagnóstico; '
-        'use Compartilhar log do depurador.',
+        'Telas de ${logDepurador.length} caracteres NÃO '
+        'couberam no limite da caixa central junto do '
+        'diagnóstico (corte declarado; o zeramento pós-envio '
+        'apaga o restante neste aparelho).',
       );
     } else if (logDepurador.length <= disponivel) {
       b.write(cabecalho);
@@ -632,8 +709,8 @@ String montarPacoteFeedbackCompleto({
   } else if (b.length + imagemBase64.length + 120 > limite) {
     b.writeln(
       'Imagem de ${imagemBase64.length} caracteres em base64 '
-      'NÃO coube no limite da caixa central; use '
-      'Compartilhar feedback.',
+      'NÃO coube no limite da caixa central (declarada fora '
+      'deste pacote).',
     );
   } else {
     b.writeln('JPEG reduzido em base64 (decodificar a linha abaixo):');
@@ -1041,6 +1118,22 @@ class ServicoLeituraCorrida {
     try {
       await _channel.invokeMethod('apagarImagemFeedback');
     } catch (_) {}
+  }
+
+  /// Marcus 31/12: 10 s depois do feedback enviado com
+  /// sucesso, zera TODOS os logs locais — diagnóstico
+  /// mascarado (`logLimpar`, método nativo da frente
+  /// Android), telas coletadas, contadores e imagem OCR —
+  /// e religa a coleta, que recomeça do zero. Só é chamado
+  /// após envio confirmado; falha de envio não zera nada.
+  Future<void> zerarLogsLocaisFeedback() async {
+    try {
+      await _channel.invokeMethod('logLimpar');
+    } catch (_) {}
+    await limparDiagnosticoDetalhado();
+    await zerarContadores();
+    await apagarImagemFeedback();
+    await definirDiagnosticoDetalhado(true);
   }
 
   /// v27 alternativa manual: salva o zip em Downloads e

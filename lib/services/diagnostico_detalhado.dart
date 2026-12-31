@@ -1,24 +1,19 @@
-/// Depurador de tela TEMPORÁRIO (v22) — palavras do Marcus em
-/// 23/12: "Não mascare nada, exiba tudo, é como se fosse um
-/// depurador, um dump. Deixa registrar, mas quando resolver o
-/// problema, a gente impede o registro. Não registrar em banco,
-/// registrar em log."
+/// Coleta de telas (decisão Marcus 31/12, motor novo):
+/// obrigatória e sempre ativa enquanto o monitoramento
+/// estiver ligado, só em arquivo de log local neste
+/// aparelho — nunca em banco, nunca sincronizado, nunca em
+/// backup. Não há interruptor, tela verbosa, compartilhar,
+/// salvar ou apagar na mão: diagnóstico e log são um só e
+/// só saem no toque em "Enviar feedback", no pacote único
+/// automático. Dez segundos depois do envio com sucesso,
+/// os logs locais são zerados e a coleta recomeça; falha
+/// de envio não zera nada.
 ///
 /// Dump completo da árvore de acessibilidade da tela Uber/99
-/// (hierarquia, posições, textos, contentDescription) SEM
-/// máscara, gravado SOMENTE em arquivo de log local no aparelho
-/// (depurador_tela.log): nunca em banco, nunca sincronizado,
-/// nunca em backup. Temporário por desenho: interruptor na
-/// Conta só para nível 3 (podeVerDebug; o texto da Conta não
-/// promete desligar para quem não o vê), retenção de 144h e
-/// máx. de 900 snapshots no arquivo nativo, limite de tamanho com
-/// rotação, apagar manual. Compartilhar é ação manual dele e o
-/// arquivo vai como está.
-///
-/// O registro permanente de corridas NÃO muda: sem nome de
-/// passageiro, sem endereço completo, só bairro/cidade/UF. A
-/// autorização do dump vale só para este log local temporário;
-/// o log resumido antigo continua mascarado.
+/// (hierarquia, posições, textos, contentDescription) sem
+/// máscara, como a tela estava. O registro permanente de
+/// corridas NÃO muda: sem nome de passageiro, sem endereço
+/// completo, só bairro/cidade/UF.
 
 library;
 

@@ -1,0 +1,76 @@
+# Motor V3 — fusão do V1 com o V2 (a criar)
+
+**Definição do Marcus (31/12/2026): o V3 é a FUSÃO do V1 e do V2 — pegar o
+melhor dos dois mundos e transformar no definitivo. Não é um terceiro
+desenho do zero.**
+
+Plano: Marcus põe o GPT para ajudar a criar o V3 à noite, sob o Piloto como
+maestro/administrador de merges. Antes disso, o V2 roda o dia todo na rua e
+o feedback de fim de dia entra como evidência. Entradas obrigatórias:
+[HISTORICO-FEEDBACK.md](HISTORICO-FEEDBACK.md) completo, comparação V1×V2
+([MOTOR-V1.md](MOTOR-V1.md) × [MOTOR-V2.md](MOTOR-V2.md)) e a análise
+fechada do feedback 16.
+
+## O que vem do V1
+
+- **Detecção do card da 99 que já funcionava** — comparar olho 99 do V2 ×
+  detecção antiga lado a lado e transplantar o que provadamente funcionava
+  (dados, sinais, limiares), sem trazer os defeitos do pipeline antigo.
+- Comportamentos corretos provados em entrada bruta: card completo fechando
+  certo, encadeada perto/longe, agendada promovendo no embarque,
+  Radar/lista sem aceite não registrando, fail-closed contra total do dia,
+  gêmeos de mesmo valor e vazamento de nome/endereço.
+- Qualquer outro trecho do V1 só entra com evidência de que funcionava na
+  rua — nostalgia não é evidência.
+
+## O que vem do V2
+
+- **Identidade `captureId`** de ponta a ponta (árvore/OCR/imagem/aceite/
+  andamento/encerramento/notificação), imagem amarrada ao captureId.
+- **Dois olhos** (Uber/99 separados) + **cérebro único** de dinheiro.
+- **Coleta obrigatória** com card na tela, sem sniff bloqueando nem gate
+  silencioso; OCR ancorado (R$/km e espera nunca valor); formatos reais
+  (`R$36,18`, `R$ 8.63`, `21.12 km`, `6,6 km`, metros).
+- **Aceite confirma, nunca cria**; aceite repetido idempotente; confirmada
+  é estado final.
+- **Diagnóstico invisível**: coleta de telas obrigatória sempre ativa e
+  local, um pacote automático no envio, logs zerados 10 s depois, Conta com
+  estado em uma linha + botão.
+- Contadores disparo×foto×OCR×pouso por captureId e descarte sempre com
+  motivo nomeado.
+
+## O que morre dos dois
+
+Do V1 morre: pipeline único misturando Uber/99, identidade que se perde
+entre captura e registro, imagem solta sem amarra, gate silencioso e sniff
+bloqueando OCR, vocabulários "Aceitar" divergentes, diagnóstico verboso com
+toggle e botões de log, teste com cenário já classificado sem parser/OCR
+reais.
+
+Do V2 morre: o que a análise do feedback 16 provar que piorou em relação ao
+V1 (a preencher com a causa fechada — em especial, se a detecção 99 nova
+perdeu para a antiga, o olho 99 do V2 é substituído pelo transplante, não
+remendado).
+
+## Regras de construção
+
+1. **Prova visual antes do desenho**: abrir pacote/foto de cada feedback que
+   motivar mudança. Sem print, não desenha.
+2. **Desenho antes de código**, explicado ao Marcus e aprovado por ele.
+3. **Sem IA** no motor.
+4. Branch separada a partir da main; agente externo não funde nem publica.
+   Piloto audita, prova no CI (verde no SHA exato) e funde. Dono único de
+   cada conceito compartilhado; manual único, CI único.
+5. Regressão com **entrada bruta real** (árvore+OCR dos pacotes) para cada
+   defeito que o V3 promete matar — incluindo o formato exato `R$ 8.63`.
+6. Backup verificado da versão publicada anterior antes de publicar;
+   varredura de segredos/dados pessoais no diff (repo público).
+7. Atualizar a tabela versão→motor em [README.md](README.md) na publicação.
+
+## Critério de prova (rua)
+
+O V3 só é "definitivo" depois da rua: **≥30 corridas, ≥3 dias, ≥95%
+completas, zero duplicadas, zero nomes**, nos aparelhos dos testadores.
+30 corridas é um dia de serviço; com 3 testadores, a prova é viável em
+poucos dias. CI verde, suíte verde e build aprovado **não** são prova de
+rua nem de aparelho — declarar limitação sem ser perguntado, sempre.

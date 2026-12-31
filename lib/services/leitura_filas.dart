@@ -3098,6 +3098,25 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
             (leitura.bairroDestino.isNotEmpty &&
                 alvoParaRegra20Min.bairroDestino.isNotEmpty &&
                 leitura.bairroDestino != alvoParaRegra20Min.bairroDestino));
+    // Toast/releitura de aceite sem identidade nova não pode
+    // cancelar nem regredir uma corrida que já recebeu progresso.
+    if (!promovendoAgendada &&
+        alvoParaRegra20Min != null &&
+        leitura.fase == FaseCorrida.aceita &&
+        leitura.aceiteForte &&
+        !aceiteTemIdentidadeDistinta &&
+        alvoParaRegra20Min.atualizadaMs - alvoParaRegra20Min.inicioMs >
+            const Duration(minutes: 2).inMilliseconds) {
+      emitirFalha(
+        SiglaFalha.cas,
+        leitura.app,
+        leitura.lidoDaTela,
+        'aceite-repetido-ciclo-em-andamento',
+        evento.quando,
+        evento.textos.join('|'),
+      );
+      continue;
+    }
     if (!promovendoAgendada &&
         alvo != null &&
         leitura.fase == FaseCorrida.aceita &&
@@ -3177,6 +3196,7 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
     if (!promovendoAgendada &&
         alvo != null &&
         leitura.aceiteForte &&
+        aceiteTemIdentidadeDistinta &&
         alvo.inicioMs > 0 &&
         evento.quando.millisecondsSinceEpoch - alvo.inicioMs >
             const Duration(minutes: 5).inMilliseconds &&

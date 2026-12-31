@@ -65,3 +65,21 @@ aparece num deles aponta para o que mudou entre os motores.
    duplicadas, zero nomes. CI verde não é prova de rua nem de aparelho.
 7. Este repositório é público: nada de nome, e-mail, endereço, imagem, pacote
    bruto ou segredo em documento, commit ou teste.
+
+## Linha do tempo do motor (o porquê de cada mudança)
+
+| Quando | Versão | Mudança | Por quê (evidência) |
+|---|---|---|---|
+| até 27/12/2026 | v19–v73 | V1 evolutivo: acessibilidade + OCR, casamento pontuado | Leitor nascendo; card 99 já detectava (relato Marcus) |
+| 28/12/2026 | v78–v80 | Caixa central de feedback; onboarding legível | Sem canal de evidência não há diagnóstico (id 1) |
+| 28/12/2026 | v82 | Portões pré-OCR por pacote, segunda foto | id 2: OCR Uber estrangulado por throttle/teto |
+| 28–29/12/2026 | v83–v85 | Ligado≠conectado; v84 quebrada, rollback, conferir APK por dentro | id 4; APK sem leitor publicado olhando só assinatura/tamanho |
+| 30/12/2026 | v88–v90 | 5 telas, orçamento com número, feedback num botão só, total rotulado | id 5; testador travando em tela; pacote completo num toque |
+| 30/12/2026 | v91 | Integridade de casamento + captura/aceite, plausibilidade em toda fonte | ids 10–12 + divergência inversa: identidade se perdia, total do dia virava valor |
+| 31/12/2026 | v92 | Fusão fragmento×card, OCR tardio pelo captureId | id 13: dois registros R$ 0 da mesma corrida |
+| 31/12/2026 | v93 = **V2** | Dois olhos + cérebro único, captureId ponta a ponta, coleta obrigatória, diagnóstico invisível, favoritos/recentes | ids 13–15 com prova visual aberta: ausência de coleta, imagem de outra corrida, confirmação ressuscitando, estado preso recusando atualizar |
+| 31/12/2026 noite | **V3** (a criar) | Fusão V1+V2, transplante detecção 99 | id 16: V2 falhou no primeiro dia; 99 funcionava no V1 (hipótese Marcus) |
+
+Leitura da linha: cada mudança nasceu de um feedback com evidência, e o
+defeito seguinte quase sempre era o fundo que o remendo anterior não tocou
+— identidade. O V3 não recomeça: funde o que provou funcionar nos dois.

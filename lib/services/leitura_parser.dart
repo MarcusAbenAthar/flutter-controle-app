@@ -466,15 +466,17 @@ LeituraTela? interpretarTela(
   );
   // Uma linha histórica de corrida cancelada não é um evento
   // de cancelamento da corrida atualmente aberta.
-  final telaHistorico = linhas.any(
+  final telaHistoricoExplicita = linhas.any(
     (l) =>
         l == 'historico' ||
         l.startsWith('historico de ') ||
         l.contains('viagens anteriores') ||
-        l.contains('corridas anteriores') ||
-        l.contains('ultima viagem') ||
-        l.contains('ultima corrida'),
+        l.contains('corridas anteriores'),
   );
+  final telaHistorico =
+      telaHistoricoExplicita ||
+      (_contem(linhas, ['ultima viagem', 'ultima corrida']) &&
+          (fraseCancelada || temTaxaCancelamento));
   final cancelamento =
       !agendadaCancelada &&
       !telaHistorico &&

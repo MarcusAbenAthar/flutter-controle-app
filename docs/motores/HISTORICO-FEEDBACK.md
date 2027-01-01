@@ -592,3 +592,44 @@ só o topo, parcial visível "99 R$ 18,40" (lacuna abaixo).
   `leitura_filas.dart:1933-1935`) e pendente sem valor/km ou com
   valor presente sem fechar (`leitura_filas.dart:4118-4136`,
   `:4508-4513`). Origem do R$ 5,00 continua sem prova.
+
+## Feedback 19 — 01/01/2027, v94 (1.87.1) / Motor V3, pacote recebido
+
+Aviso da caixa central: id 19, 01/01/2027 15:33 America/Sao_Paulo,
+versão 1.87.1 (94), relato vazio. Print do motorista às 15:33, aba
+Corridas: **Conferir (7)**, todos **R$ 0,00 aguardando valor**:
+
+| Hora | App/categoria | km | min | bairro/cidade sanitizado |
+|---|---|---|---|---|
+| 14:55 | Uber UberX | 4,6 | 8 | Jardim Novo Campos Elíseos → mesmo bairro |
+| 14:50 | Uber Comfort | 0,4 | 1 | não exibido |
+| 14:50 | Uber | 0,1 | 1 | Centro → Jardim Novo Campos Elíseos |
+| 14:34 | 99 | — | — | não exibido |
+| 13:29 | Uber Comfort | 4,2 | 3 | Jardim Campos Eliseos, Campinas → mesmo bairro |
+| 12:16 | Uber Comfort | 6,5 | 11 | Vila Real, Hortolândia → Vila Real |
+| 12:13 | Uber | 8,0 | 13 | Jardim Amanda I → não exibido |
+
+### Leitura provada pelo print
+
+- **Não está de todo ruim:** 7 registros nasceram e ficaram visíveis em
+  Conferir, fora do bruto confirmado; 6/7 têm km e minutos, 5/7 têm
+  bairro/cidade. Nenhum valor inventado entrou como confirmado.
+- **Defeito central:** 7/7 sem valor capturado. O V3 registrou a
+  corrida, mas não fechou o dinheiro de nenhuma das sete no print.
+- **Fragmento provável às 14:50:** dois registros Uber no mesmo minuto,
+  0,4 km/1 min e 0,1 km/1 min, um deles Centro → Jardim Novo Campos
+  Elíseos. Compatível com fragmentação embarque/viagem; sem verdade de
+  rua e sem pacote aberto, não é duplicidade provada.
+- **99 mais fraca no print:** o registro 99 das 14:34 não tem km, min
+  nem bairro exibidos.
+
+### Limite declarado
+
+O aviso da vigia não traz o pacote diagnóstico nem a foto por desenho.
+Nesta documentação, o pacote completo e a foto do id 19 **não foram
+abertos**; portanto contadores, captureId, disparo/foto/OCR/pouso e
+causa por arquivo:linha seguem **não provados** para este feedback.
+Não atribuir a falha a throttle, parser, OCR ou casamento sem abrir o
+pacote. Próximo passo obrigatório: abrir pacote+foto no painel e
+complementar esta seção com funil por captureId e causa provada ×
+hipótese, sanitizado.

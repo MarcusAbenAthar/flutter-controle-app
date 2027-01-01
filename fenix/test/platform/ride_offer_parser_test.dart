@@ -119,7 +119,7 @@ void main() {
       event(
         lines: const [
           'UberX',
-          'R\\$ 18,50',
+          'R\$ 18,50',
           '4 min (1,2 km)',
           '12 min (6,0 km)',
           'Rua das Flores, 123 - Centro, Campinas - SP',

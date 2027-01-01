@@ -23,6 +23,7 @@ class FenixHomePage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final rideRepository = ref.watch(rideRepositoryProvider);
     final financialRepository = ref.watch(financialRepositoryProvider);
+
     return StreamBuilder<SyncedCollection<SyncedRide>>(
       stream: rideRepository.watchRideCollection(),
       builder: (context, rideSnapshot) {
@@ -34,6 +35,7 @@ class FenixHomePage extends ConsumerWidget {
         if (!rideSnapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
         }
+
         return StreamBuilder<SyncedCollection<SyncedValue<DailyEntry>>>(
           stream: financialRepository.watchEntryCollection(),
           builder: (context, entrySnapshot) {
@@ -47,13 +49,14 @@ class FenixHomePage extends ConsumerWidget {
             }
 
             final now = DateTime.now();
+            final date = _dateKey(now);
             final startOfDay = DateTime(now.year, now.month, now.day);
             final endOfDay = startOfDay.add(const Duration(days: 1));
-            final rides = rideSnapshot.data!.values
+            final serverRides = rideSnapshot.data!.values
                 .where((item) => !item.hasPendingWrites)
                 .map((item) => item.ride)
                 .toList(growable: false);
-            final registeredToday = rides.where((ride) {
+            final registeredToday = serverRides.where((ride) {
               final createdAt = DateTime.fromMillisecondsSinceEpoch(
                 ride.createdAtUtcMs,
                 isUtc: true,
@@ -62,92 +65,93 @@ class FenixHomePage extends ConsumerWidget {
                   createdAt.isBefore(endOfDay);
             }).length;
             final summary = RideReportSummary.calculate(
-              rides: rides,
+              rides: serverRides,
               now: now,
               period: RideReportPeriod.today,
             );
 
-            final date = _dateKey(now);
             return StreamBuilder<List<SyncedValue<DayClosing>>>(
               stream: financialRepository.watchClosings(),
               builder: (context, closingSnapshot) {
                 if (closingSnapshot.hasError) {
                   return const Center(
                     child: Text('Erro ao carregar fechamentos.'),
-                      );
-              },
-            );
+                  );
                 }
                 if (!closingSnapshot.hasData) {
                   return const Center(child: CircularProgressIndicator());
                 }
+
                 final isFinalized = closingSnapshot.data!.any(
                   (item) => item.value.date == date,
                 );
+
                 return ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                Text(
-                  'Resumo de hoje',
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-                const SizedBox(height: 16),
-                _TodayMetric(
-                  label: 'Corridas registradas hoje',
-                  value: '$registeredToday',
-                ),
-                _TodayMetric(
-                  label: 'Corridas de app confirmadas',
-                  value: '${summary.overall.rideCount}',
-                ),
-                _TodayMetric(
-                  label: 'Faturamento confirmado — Uber e 99',
-                  value: formatMoney(summary.overall.gross),
-                ),
-                _TodayMetric(
-                  label: 'Distância das viagens de app',
-                  value: formatDistance(summary.overall.tripDistanceMeters),
-                ),
-                _TodayMetric(
-                  label: 'Corridas particulares confirmadas',
-                  value: '${summary.privateRides.rideCount}',
-                ),
-                _TodayMetric(
-                  label: 'Receita particular (separada)',
-                  value: formatMoney(summary.privateRides.gross),
-                ),
-                const SizedBox(height: 16),
-                DailyExpensesEditor(
-                  date: date,
-                  readOnly: isFinalized,
-                  repository: financialRepository,
-                  entry: _entryForDate(entrySnapshot.data!.values, _dateKey(now)),
-                ),
-                const SizedBox(height: 16),
-                _DailyClosingPanel(
-                  date: date,
-                  isFinalized: isFinalized,
-                  rides: rideSnapshot.data!,
-                  entries: entrySnapshot.data!,
-                  financialRepository: financialRepository,
-                ),
-                if (rideSnapshot.data!.values.any(
-                  (item) => item.hasPendingWrites,
-                ))
-                  const Text('Existem corridas aguardando sincronização.'),
-                if (rideSnapshot.data!.isFromCache ||
-                    entrySnapshot.data!.isFromCache)
-                  const Text(
-                    'Parte dos dados veio do cache; o fechamento ficará '
-                    'bloqueado até a confirmação do servidor.',
-                  ),
-                const SizedBox(height: 12),
-                const Text(
-                  'O faturamento de Uber e 99 não inclui corridas particulares. '
-                  'Somente corridas concluídas, confirmadas e com distância '
-                  'positiva entram nos totais.',
-                ),
-              ],
+                  padding: const EdgeInsets.all(20),
+                  children: [
+                    Text(
+                      'Resumo de hoje',
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                    const SizedBox(height: 16),
+                    _TodayMetric(
+                      label: 'Corridas registradas hoje',
+                      value: '$registeredToday',
+                    ),
+                    _TodayMetric(
+                      label: 'Corridas de app confirmadas',
+                      value: '${summary.overall.rideCount}',
+                    ),
+                    _TodayMetric(
+                      label: 'Faturamento confirmado — Uber e 99',
+                      value: formatMoney(summary.overall.gross),
+                    ),
+                    _TodayMetric(
+                      label: 'Distância das viagens de app',
+                      value: formatDistance(summary.overall.tripDistanceMeters),
+                    ),
+                    _TodayMetric(
+                      label: 'Corridas particulares confirmadas',
+                      value: '${summary.privateRides.rideCount}',
+                    ),
+                    _TodayMetric(
+                      label: 'Receita particular (separada)',
+                      value: formatMoney(summary.privateRides.gross),
+                    ),
+                    const SizedBox(height: 16),
+                    DailyExpensesEditor(
+                      date: date,
+                      readOnly: isFinalized,
+                      repository: financialRepository,
+                      entry: _entryForDate(entrySnapshot.data!.values, date),
+                    ),
+                    const SizedBox(height: 16),
+                    _DailyClosingPanel(
+                      date: date,
+                      isFinalized: isFinalized,
+                      rides: rideSnapshot.data!,
+                      entries: entrySnapshot.data!,
+                      financialRepository: financialRepository,
+                    ),
+                    if (rideSnapshot.data!.values.any(
+                      (item) => item.hasPendingWrites,
+                    ))
+                      const Text('Existem corridas aguardando sincronização.'),
+                    if (rideSnapshot.data!.isFromCache ||
+                        entrySnapshot.data!.isFromCache)
+                      const Text(
+                        'Parte dos dados veio do cache; o fechamento ficará '
+                        'bloqueado até a confirmação do servidor.',
+                      ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'O faturamento de Uber e 99 não inclui corridas '
+                      'particulares. Somente corridas concluídas, confirmadas '
+                      'e com distância positiva entram nos totais.',
+                    ),
+                  ],
+                );
+              },
             );
           },
         );
@@ -257,8 +261,14 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
               onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: 12),
-            _ClosingLine('Receita Uber e 99', formatMoney(closing.confirmedAppGross)),
-            _ClosingLine('Receita particular', formatMoney(closing.confirmedPrivateGross)),
+            _ClosingLine(
+              'Receita Uber e 99',
+              formatMoney(closing.confirmedAppGross),
+            ),
+            _ClosingLine(
+              'Receita particular',
+              formatMoney(closing.confirmedPrivateGross),
+            ),
             if (hasLegacyApp) ...[
               const SizedBox(height: 8),
               const Text('Valor manual antigo de aplicativos:'),
@@ -329,9 +339,13 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
             if (reconciliation.hasCachedData)
               const Text('Aguardando leitura confirmada do servidor.'),
             if (widget.isFinalized)
-              const Text('Este dia já foi finalizado. Reabra-o explicitamente para alterar.'),
+              const Text(
+                'Este dia já foi finalizado. Reabra-o explicitamente para alterar.',
+              ),
             if (reconciliation.preview.legacyIncomeNeedsReview)
-              const Text('Classifique os valores manuais antigos para continuar.'),
+              const Text(
+                'Classifique os valores manuais antigos para continuar.',
+              ),
             const SizedBox(height: 12),
             FilledButton.icon(
               onPressed: widget.isFinalized ||

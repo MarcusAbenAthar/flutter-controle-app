@@ -71,6 +71,72 @@ void main() {
     expect(ocrRead.offer!.fare!.cents, 1850);
   });
 
+  test('a clean OCR read can resolve an initially ambiguous card', () {
+    final engine = OfferReadEngine();
+    final first = engine.read(
+      event(
+        lines: const [
+          'UberX',
+          'R\$ 14,00',
+          'R\$ 18,50',
+          '4 min (1,2 km)',
+          '12 min (6,0 km)',
+          'Exclusivo',
+        ],
+      ),
+    );
+    expect(first.status, OfferReadStatus.ambiguous);
+
+    final second = engine.read(
+      event(
+        captureOrigin: 'ocr',
+        lines: const [
+          'UberX',
+          'R\$ 18,50',
+          '4 min (1,2 km)',
+          '12 min (6,0 km)',
+          'Exclusivo',
+        ],
+      ),
+    );
+
+    expect(second.status, OfferReadStatus.updated);
+    expect(second.readyForAcceptance, isTrue);
+    expect(second.offer!.fare!.cents, 1850);
+  });
+
+  test('ambiguous supplemental read cannot silently preserve a clean fare', () {
+    final engine = OfferReadEngine();
+    final first = engine.read(
+      event(
+        lines: const [
+          'UberX',
+          'R\$ 18,50',
+          '4 min (1,2 km)',
+          'Exclusivo',
+        ],
+      ),
+    );
+    expect(first.status, OfferReadStatus.incomplete);
+
+    final second = engine.read(
+      event(
+        captureOrigin: 'ocr',
+        lines: const [
+          'UberX',
+          'R\$ 18,50',
+          'R\$ 22,00',
+          '4 min (1,2 km)',
+          '12 min (6,0 km)',
+          'Exclusivo',
+        ],
+      ),
+    );
+
+    expect(second.status, OfferReadStatus.conflictingAppearance);
+    expect(second.readyForAcceptance, isFalse);
+  });
+
   test('repeated complete read is idempotent for one appearance', () {
     final engine = OfferReadEngine();
     final first = engine.read(event(captureOrigin: 'ocr'));

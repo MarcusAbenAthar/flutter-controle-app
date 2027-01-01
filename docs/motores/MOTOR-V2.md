@@ -170,3 +170,32 @@ contra a rua, não só contra o pacote:
   (incl. R$ 68,83 das 17:54) e a divergência R$ 18,40 × R$ 18,70;
   origem do fragmento R$ 5,00 sem prova. Cancelada de 15:49
   (R$ 0,00) não deve virar registro — sem prova de que virou.
+
+## Defeitos do pacote do feedback 18 (aberto, sem imagem)
+
+Pacote de fim de dia (23:12, 2.383 linhas) **sem imagem pela segunda
+vez seguida** (janela de 30 min, id 17:
+`CorridaAccessibilityService.java:569-573`, `:2035`, `:6014-6113`).
+Números que condenam o V2 no fechamento do dia:
+
+- **Valor de card = 1** num dia de 19 corridas reais; OCR disparado
+  120, com valor 60, sem captura 162 — funil que não fecha em unidade
+  nenhuma (`CorridaAccessibilityService.java:3840`, `:4894`, `:5106`,
+  `:6045`). Último destino `ocr-conferir-sem-discriminador`: valor
+  achado e descartado sem discriminador.
+- **Aceites do ciclo −67** (ofertas 396, encerradas 10, cards 148):
+  contador negativo de novo, mesma causa do id 17
+  (`CorridaAccessibilityService.java:512-550`, `:315-364`;
+  `lib/services/leitura_servico.dart:1129-1138`).
+- **18 captureIds com 0 transições e 0 corridas; 33 corridas sem
+  captureId.** A identidade do desenho não carrega nenhum registro do
+  dia (`CorridaAccessibilityService.java:1992-1999`, `:2083-2092`;
+  `leitura_filas.dart:1933-1935`).
+- **Pendente com valor presente e duplicado:** Conferir do pacote traz
+  R$ 32,80/13,2 km e R$ 24,98 pendentes com valor, e R$ 31,99/13,2 km
+  duplicado ×2 com captures diferentes (`leitura_filas.dart:4118-4136`,
+  `:4508-4513`; duplicidade `:183-187`, `:1102-1104`,
+  tombstone `:132-149`/`:527-534`).
+- **Log da noite sem o dado:** 16 registros de falha 19:48–20:26
+  (CAS/ENT/CLS) sem valor/km, justo na janela da fragmentação provada
+  contra a rua — diagnóstico que não diagnostica.

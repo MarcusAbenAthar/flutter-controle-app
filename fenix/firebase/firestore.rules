@@ -28,26 +28,9 @@ service cloud.firestore {
       );
     }
 
-    function validRide(docId) {
+    function validRideFields(docId) {
       let d = request.resource.data;
-      return d.keys().hasOnly([
-          'schemaVersion', 'id', 'platform', 'status', 'createdAtUtcMs',
-          'updatedAtUtcMs', 'captureId', 'isAutomatic', 'category',
-          'offeredFareCents', 'finalFareCents', 'pickupDistanceMeters',
-          'tripDistanceMeters', 'estimatedDurationSeconds',
-          'actualDurationSeconds', 'startedAtUtcMs', 'finishedAtUtcMs',
-          'pickupLocality', 'destinationLocality', 'valueReadFromScreen',
-          'adjustmentNeedsReview', 'valueConfirmed', 'evidenceCode'
-        ])
-        && d.keys().hasAll([
-          'schemaVersion', 'id', 'platform', 'status', 'createdAtUtcMs',
-          'updatedAtUtcMs', 'captureId', 'isAutomatic', 'offeredFareCents',
-          'finalFareCents', 'pickupDistanceMeters', 'tripDistanceMeters',
-          'estimatedDurationSeconds', 'actualDurationSeconds',
-          'valueReadFromScreen', 'adjustmentNeedsReview', 'valueConfirmed'
-        ])
-        && d.schemaVersion == 1
-        && d.id == docId
+      return d.id == docId
         && d.platform in ['uber', 'ninetyNine', 'private']
         && d.status in [
           'scheduled', 'awaitingAcceptance', 'review', 'draft',
@@ -57,7 +40,6 @@ service cloud.firestore {
         && d.updatedAtUtcMs is int && d.updatedAtUtcMs >= d.createdAtUtcMs
         && d.captureId is string && d.captureId.size() <= 128
         && d.isAutomatic is bool
-        && (!d.isAutomatic || d.captureId.size() > 0)
         && (!('category' in d) || d.category == null
             || (d.category is string && d.category.size() <= 60))
         && nonNegativeInt(d.offeredFareCents, 100000000)
@@ -77,6 +59,71 @@ service cloud.firestore {
         && d.valueConfirmed is bool
         && (!('evidenceCode' in d) || d.evidenceCode == null
             || (d.evidenceCode is string && d.evidenceCode.size() <= 80));
+    }
+
+    function validRideV1(docId) {
+      let d = request.resource.data;
+      let legacyKeys = [
+        'schemaVersion', 'id', 'platform', 'status', 'createdAtUtcMs',
+        'updatedAtUtcMs', 'captureId', 'isAutomatic', 'category',
+        'offeredFareCents', 'finalFareCents', 'pickupDistanceMeters',
+        'tripDistanceMeters', 'estimatedDurationSeconds',
+        'actualDurationSeconds', 'startedAtUtcMs', 'finishedAtUtcMs',
+        'pickupLocality', 'destinationLocality', 'valueReadFromScreen',
+        'adjustmentNeedsReview', 'valueConfirmed', 'evidenceCode'
+      ];
+      return d.schemaVersion == 1
+        && d.keys().hasOnly(legacyKeys)
+        && d.keys().hasAll([
+          'schemaVersion', 'id', 'platform', 'status', 'createdAtUtcMs',
+          'updatedAtUtcMs', 'captureId', 'isAutomatic', 'offeredFareCents',
+          'finalFareCents', 'pickupDistanceMeters', 'tripDistanceMeters',
+          'estimatedDurationSeconds', 'actualDurationSeconds',
+          'valueReadFromScreen', 'adjustmentNeedsReview', 'valueConfirmed'
+        ])
+        && validRideFields(docId)
+        && (!d.isAutomatic || d.captureId.size() > 0);
+    }
+
+    function validRideV2(docId) {
+      let d = request.resource.data;
+      let currentKeys = [
+        'schemaVersion', 'id', 'platform', 'status', 'createdAtUtcMs',
+        'updatedAtUtcMs', 'captureId', 'appearanceId', 'cycleId',
+        'isAutomatic', 'category', 'offeredFareCents', 'finalFareCents',
+        'pickupDistanceMeters', 'tripDistanceMeters',
+        'estimatedDurationSeconds', 'actualDurationSeconds',
+        'startedAtUtcMs', 'finishedAtUtcMs', 'pickupLocality',
+        'destinationLocality', 'valueReadFromScreen',
+        'adjustmentNeedsReview', 'valueConfirmed', 'evidenceCode'
+      ];
+      return d.schemaVersion == 2
+        && d.keys().hasOnly(currentKeys)
+        && d.keys().hasAll([
+          'schemaVersion', 'id', 'platform', 'status', 'createdAtUtcMs',
+          'updatedAtUtcMs', 'captureId', 'appearanceId', 'cycleId',
+          'isAutomatic', 'offeredFareCents', 'finalFareCents',
+          'pickupDistanceMeters', 'tripDistanceMeters',
+          'estimatedDurationSeconds', 'actualDurationSeconds',
+          'valueReadFromScreen', 'adjustmentNeedsReview', 'valueConfirmed'
+        ])
+        && validRideFields(docId)
+        && (d.appearanceId == null ||
+            (d.appearanceId is string && d.appearanceId.size() <= 128))
+        && (d.cycleId == null ||
+            (d.cycleId is string && d.cycleId.size() <= 128))
+        && (!d.isAutomatic ||
+          (d.captureId.size() > 0
+            && d.appearanceId is string && d.appearanceId.size() > 0
+            && d.cycleId is string && d.cycleId.size() > 0
+            && d.captureId != d.appearanceId
+            && d.captureId != d.cycleId
+            && d.appearanceId != d.cycleId
+            && d.cycleId == docId));
+    }
+
+    function validRide(docId) {
+      return validRideV1(docId) || validRideV2(docId);
     }
 
     function validEntry(docId) {

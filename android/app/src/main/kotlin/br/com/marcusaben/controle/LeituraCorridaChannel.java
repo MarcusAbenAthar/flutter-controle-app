@@ -975,13 +975,9 @@ public class LeituraCorridaChannel {
                     saida.closeEntry();
                 }
             }
-            // Origem local apagada apos montar o pacote; o zip
-            // de compartilhamento expira em 15 min (limpeza na
-            // abertura/proximo feedback + agendamento abaixo).
-            if (comImagem) {
-                CorridaAccessibilityService
-                        .apagarImagemFeedback(activity);
-            }
+            // A criacao do ZIP nao comprova envio: o chooser pode
+            // ser cancelado ou o app de destino pode falhar. Mantem a
+            // origem cifrada ate o proximo ciclo explicito do cofre.
             new android.os.Handler(android.os.Looper.getMainLooper())
                     .postDelayed(() -> {
                         try {

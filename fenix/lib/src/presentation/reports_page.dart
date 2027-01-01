@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../application/ride_repository.dart';
+import '../domain/money.dart';
 import 'formatters.dart';
 import 'ride_providers.dart';
 

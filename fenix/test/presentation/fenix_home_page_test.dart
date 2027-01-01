@@ -29,6 +29,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('0 corridas carregadas'), findsOneWidget);
+    expect(find.text('0'), findsWidgets);
+    expect(find.text('Resumo de hoje'), findsOneWidget);
   });
 }

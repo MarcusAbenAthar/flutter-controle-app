@@ -35,21 +35,12 @@ void main() {
       );
     }
 
-    test('R\$ 8,10 e R\$ 15,00 compatíveis confirmam sem toque', () {
+    test('duração compatível sem valor final provado continua em conferir', () {
       final alteradas = destravarValidacaoCompativel([
         presa(valor: 8.10, inicioMin: 41, duracaoMin: 9, estimado: 7, ida: 2),
         presa(valor: 15.00, inicioMin: 14, duracaoMin: 25),
       ]);
-      expect(alteradas, hasLength(2));
-      for (final c in alteradas) {
-        expect(c.reajusteAConfirmar, isFalse);
-        expect(c.valorLidoDaTela, isFalse);
-        expect(c.confirmado, isTrue);
-      }
-      expect(
-        alteradas.fold(0.0, (s, c) => s + c.valorConfirmado),
-        closeTo(23.10, 0.001),
-      );
+      expect(alteradas, isEmpty);
     });
 
     test('excesso provado continua reajuste fora do bruto', () {
@@ -91,9 +82,9 @@ void main() {
       ], inicio.add(const Duration(minutes: 16)));
       final c = alteradas.single;
       expect(c.status, 'fechada');
-      expect(c.reajusteAConfirmar, isFalse);
-      expect(c.valorLidoDaTela, isFalse);
-      expect(c.confirmado, isTrue);
+      expect(c.reajusteAConfirmar, isTrue);
+      expect(c.valorLidoDaTela, isTrue);
+      expect(c.confirmado, isFalse);
     });
   });
 

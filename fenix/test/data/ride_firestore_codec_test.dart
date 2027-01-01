@@ -1,3 +1,5 @@
+Warning: Package resolution error when reading "analysis_options.yaml" file for "test/data/ride_firestore_codec_test.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/home/runner/work/flutter-controle-app/flutter-controle-app/fenix/analysis_options.yaml".
 import 'package:flutter_test/flutter_test.dart';
 import 'package:controle_fenix/src/data/ride_firestore_codec.dart';
 import 'package:controle_fenix/src/domain/money.dart';
@@ -56,9 +58,7 @@ void main() {
       throwsArgumentError,
     );
     expect(
-      () => codec.encode(
-        automaticRide(cycleId: 'capture-1'),
-      ),
+      () => codec.encode(automaticRide(cycleId: 'capture-1')),
       throwsArgumentError,
     );
     expect(
@@ -97,16 +97,19 @@ void main() {
     expect(decoded.contributesToConfirmedGross, isFalse);
   });
 
-  test('malformed current documents with reused appearance identity are rejected', () {
-    final malformed = codec.encode(
-      automaticRide(cycleId: 'cycle-identity-check'),
-    )..['appearanceId'] = 'capture-1';
+  test(
+    'malformed current documents with reused appearance identity are rejected',
+    () {
+      final malformed = codec.encode(
+        automaticRide(cycleId: 'cycle-identity-check'),
+      )..['appearanceId'] = 'capture-1';
 
-    expect(
-      () => codec.decode('cycle-identity-check', malformed),
-      throwsFormatException,
-    );
-  });
+      expect(
+        () => codec.decode('cycle-identity-check', malformed),
+        throwsFormatException,
+      );
+    },
+  );
 
   test('malformed current automatic documents are rejected', () {
     final malformed = codec.encode(automaticRide(cycleId: 'cycle-current'))
@@ -118,3 +121,4 @@ void main() {
     );
   });
 }
+Formatted 1 file (1 changed) in 0.00 seconds.

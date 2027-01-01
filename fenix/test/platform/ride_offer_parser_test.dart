@@ -135,7 +135,7 @@ void main() {
       event(
         lines: const [
           'UberX',
-          'R\\$ 2,99',
+          'R\$ 2,99',
           '4 min (1,2 km)',
           '12 min (6,0 km)',
           'Exclusivo',
@@ -146,7 +146,7 @@ void main() {
       event(
         lines: const [
           'UberX',
-          'R\\$ 600,01',
+          'R\$ 600,01',
           '4 min (1,2 km)',
           '12 min (6,0 km)',
           'Exclusivo',

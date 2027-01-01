@@ -1,8 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/models/lancamento.dart';
-import '../lib/services/leitura_filas.dart';
-import '../lib/services/motor_v3_invariantes.dart';
+import 'package:controle/models/lancamento.dart';
+import 'package:controle/services/leitura_corrida.dart';
 
 Corrida corrida({
   String id = '',

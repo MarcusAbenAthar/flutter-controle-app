@@ -109,13 +109,892 @@ service cloud.firestore {
         ])
         && validRideFields(docId)
         && (d.appearanceId == null ||
-            (d.appearanceId is string && d.appearanceId.size() <= 128))
+            (d.appearanceId is string
+              && d.appearanceId.matches('^[A-Za-z0-9_-]{1,128}
+            && d.captureId != d.appearanceId
+            && d.captureId != d.cycleId
+            && d.appearanceId != d.cycleId
+            && d.cycleId == docId));
+    }
+
+    function validRide(docId) {
+      return validRideV1(docId) || validRideV2(docId);
+    }
+
+    function validEntry(docId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'schemaVersion', 'date', 'appGrossCents',
+          'privateAndBonusIncomeCents', 'fuelExpenseCents',
+          'foodExpenseCents', 'otherExpenseCents',
+          'odometerDistanceMeters', 'appTripDistanceMeters',
+          'manualDistance', 'importedSource'
+        ])
+        && d.keys().hasAll([
+          'schemaVersion', 'date', 'appGrossCents',
+          'privateAndBonusIncomeCents', 'fuelExpenseCents',
+          'foodExpenseCents', 'otherExpenseCents',
+          'odometerDistanceMeters', 'appTripDistanceMeters',
+          'manualDistance'
+        ])
+        && d.schemaVersion == 1
+        && validDate(d.date) && d.date == docId
+        && nonNegativeInt(d.appGrossCents, 100000000)
+        && nonNegativeInt(d.privateAndBonusIncomeCents, 100000000)
+        && nonNegativeInt(d.fuelExpenseCents, 100000000)
+        && nonNegativeInt(d.foodExpenseCents, 100000000)
+        && nonNegativeInt(d.otherExpenseCents, 100000000)
+        && nonNegativeInt(d.odometerDistanceMeters, 2000000)
+        && nonNegativeInt(d.appTripDistanceMeters, 2000000)
+        && d.manualDistance is bool
+        && (!('importedSource' in d) ||
+            (d.importedSource is string && d.importedSource.size() <= 40));
+    }
+
+    function validClosing(docId) {
+      let d = request.resource.data;
+      let legacyKeys = [
+        'schemaVersion', 'date', 'finalOdometerMeters',
+        'confirmedAppGrossCents', 'rideCount'
+      ];
+      let currentKeys = [
+        'schemaVersion', 'date', 'finalOdometerMeters',
+        'confirmedAppGrossCents', 'confirmedPrivateGrossCents',
+        'manualAdditionalIncomeCents', 'expensesCents', 'rideCount',
+        'totalRideDistanceMeters', 'appTripDistanceMeters'
+      ];
+      let latestKeys = [
+        'schemaVersion', 'date', 'finalOdometerMeters',
+        'initialOdometerMeters', 'confirmedAppGrossCents',
+        'confirmedPrivateGrossCents', 'manualAdditionalIncomeCents',
+        'expensesCents', 'rideCount', 'totalRideDistanceMeters',
+        'appTripDistanceMeters'
+      ];
+      return validDate(d.date)
+        && d.date == docId
+        && nonNegativeInt(d.finalOdometerMeters, 2000000000)
+        && nonNegativeInt(d.confirmedAppGrossCents, 100000000)
+        && nonNegativeInt(d.rideCount, 10000)
+        && (
+          (d.schemaVersion == 1
+            && d.keys().hasOnly(legacyKeys)
+            && d.keys().hasAll(legacyKeys))
+          ||
+          (d.schemaVersion == 2
+            && d.keys().hasOnly(currentKeys)
+            && d.keys().hasAll(currentKeys)
+            && nonNegativeInt(d.confirmedPrivateGrossCents, 100000000)
+            && nonNegativeInt(d.manualAdditionalIncomeCents, 100000000)
+            && nonNegativeInt(d.expensesCents, 100000000)
+            && nonNegativeInt(d.totalRideDistanceMeters, 2000000)
+            && nonNegativeInt(d.appTripDistanceMeters, 2000000))
+          ||
+          (d.schemaVersion == 3
+            && d.keys().hasOnly(latestKeys)
+            && d.keys().hasAll(latestKeys)
+            && nonNegativeInt(d.initialOdometerMeters, 2000000000)
+            && d.initialOdometerMeters > 0
+            && d.finalOdometerMeters > d.initialOdometerMeters
+            && nonNegativeInt(d.confirmedPrivateGrossCents, 100000000)
+            && nonNegativeInt(d.manualAdditionalIncomeCents, 100000000)
+            && nonNegativeInt(d.expensesCents, 100000000)
+            && nonNegativeInt(d.totalRideDistanceMeters, 2000000)
+            && nonNegativeInt(d.appTripDistanceMeters, 2000000))
+        );
+    }
+    function validSettings() {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'schemaVersion', 'vehicleCostPerWeekCents',
+          'distanceBudgetPerWeekMeters', 'fuelPricePerLitreCents',
+          'consumptionMilliKmPerLitre', 'dailyNetTargetCents',
+          'vehiclePaymentWeekday', 'valuePerMinuteCents'
+        ])
+        && d.keys().hasAll([
+          'schemaVersion', 'vehicleCostPerWeekCents',
+          'distanceBudgetPerWeekMeters', 'fuelPricePerLitreCents',
+          'consumptionMilliKmPerLitre', 'dailyNetTargetCents',
+          'vehiclePaymentWeekday'
+        ])
+        && d.schemaVersion == 1
+        && nonNegativeInt(d.vehicleCostPerWeekCents, 100000000)
+        && d.distanceBudgetPerWeekMeters is int
+        && d.distanceBudgetPerWeekMeters > 0
+        && d.distanceBudgetPerWeekMeters <= 2000000
+        && nonNegativeInt(d.fuelPricePerLitreCents, 1000000)
+        && d.consumptionMilliKmPerLitre is int
+        && d.consumptionMilliKmPerLitre > 0
+        && d.consumptionMilliKmPerLitre <= 100000
+        && nonNegativeInt(d.dailyNetTargetCents, 100000000)
+        && d.vehiclePaymentWeekday is int
+        && d.vehiclePaymentWeekday >= 1
+        && d.vehiclePaymentWeekday <= 7
+        && (!('valuePerMinuteCents' in d) ||
+            nonNegativeInt(d.valuePerMinuteCents, 1000000));
+    }
+
+    function validUserRoot(uid) {
+      return signedInAs(uid)
+        && request.resource.data.keys().hasOnly([
+          'nivel', 'criadoEm', 'atualizadoEm', 'schemaVersion', 'preferencias'
+        ])
+        && request.resource.data.get('nivel', 1) == 1;
+    }
+
+    match /usuarios/{uid} {
+      allow get: if signedInAs(uid);
+      allow list: if false;
+      allow create: if validUserRoot(uid);
+      allow update: if signedInAs(uid)
+        && request.resource.data.get('nivel', 1) == resource.data.get('nivel', 1)
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['atualizadoEm', 'schemaVersion', 'preferencias']);
+      allow delete: if false;
+
+      match /corridas/{docId} {
+        allow read: if signedInAs(uid);
+        allow create, update: if signedInAs(uid) && validRide(docId);
+        allow delete: if signedInAs(uid);
+      }
+      match /lancamentos/{docId} {
+        allow read: if signedInAs(uid);
+        allow create, update: if signedInAs(uid) && validEntry(docId);
+        allow delete: if signedInAs(uid);
+      }
+      match /fechamentos/{docId} {
+        allow read: if signedInAs(uid);
+        allow create: if signedInAs(uid) && validClosing(docId);
+        allow update: if false;
+        allow delete: if signedInAs(uid);
+      }
+      match /config/{docId} {
+        allow read: if signedInAs(uid);
+        allow create, update: if signedInAs(uid)
+          && docId == 'motorista' && validSettings();
+        allow delete: if signedInAs(uid) && docId == 'motorista';
+      }
+    }
+
+    match /configuracao/textos {
+      allow get: if request.auth != null;
+      allow list, create, update, delete: if false;
+    }
+    match /configuracao/atualizacao {
+      allow get: if request.auth != null;
+      allow list, create, update, delete: if false;
+    }
+  }
+}
+)))
         && (d.cycleId == null ||
-            (d.cycleId is string && d.cycleId.size() <= 128))
+            (d.cycleId is string
+              && d.cycleId.matches('^[A-Za-z0-9_-]{1,128}
+            && d.captureId != d.appearanceId
+            && d.captureId != d.cycleId
+            && d.appearanceId != d.cycleId
+            && d.cycleId == docId));
+    }
+
+    function validRide(docId) {
+      return validRideV1(docId) || validRideV2(docId);
+    }
+
+    function validEntry(docId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'schemaVersion', 'date', 'appGrossCents',
+          'privateAndBonusIncomeCents', 'fuelExpenseCents',
+          'foodExpenseCents', 'otherExpenseCents',
+          'odometerDistanceMeters', 'appTripDistanceMeters',
+          'manualDistance', 'importedSource'
+        ])
+        && d.keys().hasAll([
+          'schemaVersion', 'date', 'appGrossCents',
+          'privateAndBonusIncomeCents', 'fuelExpenseCents',
+          'foodExpenseCents', 'otherExpenseCents',
+          'odometerDistanceMeters', 'appTripDistanceMeters',
+          'manualDistance'
+        ])
+        && d.schemaVersion == 1
+        && validDate(d.date) && d.date == docId
+        && nonNegativeInt(d.appGrossCents, 100000000)
+        && nonNegativeInt(d.privateAndBonusIncomeCents, 100000000)
+        && nonNegativeInt(d.fuelExpenseCents, 100000000)
+        && nonNegativeInt(d.foodExpenseCents, 100000000)
+        && nonNegativeInt(d.otherExpenseCents, 100000000)
+        && nonNegativeInt(d.odometerDistanceMeters, 2000000)
+        && nonNegativeInt(d.appTripDistanceMeters, 2000000)
+        && d.manualDistance is bool
+        && (!('importedSource' in d) ||
+            (d.importedSource is string && d.importedSource.size() <= 40));
+    }
+
+    function validClosing(docId) {
+      let d = request.resource.data;
+      let legacyKeys = [
+        'schemaVersion', 'date', 'finalOdometerMeters',
+        'confirmedAppGrossCents', 'rideCount'
+      ];
+      let currentKeys = [
+        'schemaVersion', 'date', 'finalOdometerMeters',
+        'confirmedAppGrossCents', 'confirmedPrivateGrossCents',
+        'manualAdditionalIncomeCents', 'expensesCents', 'rideCount',
+        'totalRideDistanceMeters', 'appTripDistanceMeters'
+      ];
+      let latestKeys = [
+        'schemaVersion', 'date', 'finalOdometerMeters',
+        'initialOdometerMeters', 'confirmedAppGrossCents',
+        'confirmedPrivateGrossCents', 'manualAdditionalIncomeCents',
+        'expensesCents', 'rideCount', 'totalRideDistanceMeters',
+        'appTripDistanceMeters'
+      ];
+      return validDate(d.date)
+        && d.date == docId
+        && nonNegativeInt(d.finalOdometerMeters, 2000000000)
+        && nonNegativeInt(d.confirmedAppGrossCents, 100000000)
+        && nonNegativeInt(d.rideCount, 10000)
+        && (
+          (d.schemaVersion == 1
+            && d.keys().hasOnly(legacyKeys)
+            && d.keys().hasAll(legacyKeys))
+          ||
+          (d.schemaVersion == 2
+            && d.keys().hasOnly(currentKeys)
+            && d.keys().hasAll(currentKeys)
+            && nonNegativeInt(d.confirmedPrivateGrossCents, 100000000)
+            && nonNegativeInt(d.manualAdditionalIncomeCents, 100000000)
+            && nonNegativeInt(d.expensesCents, 100000000)
+            && nonNegativeInt(d.totalRideDistanceMeters, 2000000)
+            && nonNegativeInt(d.appTripDistanceMeters, 2000000))
+          ||
+          (d.schemaVersion == 3
+            && d.keys().hasOnly(latestKeys)
+            && d.keys().hasAll(latestKeys)
+            && nonNegativeInt(d.initialOdometerMeters, 2000000000)
+            && d.initialOdometerMeters > 0
+            && d.finalOdometerMeters > d.initialOdometerMeters
+            && nonNegativeInt(d.confirmedPrivateGrossCents, 100000000)
+            && nonNegativeInt(d.manualAdditionalIncomeCents, 100000000)
+            && nonNegativeInt(d.expensesCents, 100000000)
+            && nonNegativeInt(d.totalRideDistanceMeters, 2000000)
+            && nonNegativeInt(d.appTripDistanceMeters, 2000000))
+        );
+    }
+    function validSettings() {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'schemaVersion', 'vehicleCostPerWeekCents',
+          'distanceBudgetPerWeekMeters', 'fuelPricePerLitreCents',
+          'consumptionMilliKmPerLitre', 'dailyNetTargetCents',
+          'vehiclePaymentWeekday', 'valuePerMinuteCents'
+        ])
+        && d.keys().hasAll([
+          'schemaVersion', 'vehicleCostPerWeekCents',
+          'distanceBudgetPerWeekMeters', 'fuelPricePerLitreCents',
+          'consumptionMilliKmPerLitre', 'dailyNetTargetCents',
+          'vehiclePaymentWeekday'
+        ])
+        && d.schemaVersion == 1
+        && nonNegativeInt(d.vehicleCostPerWeekCents, 100000000)
+        && d.distanceBudgetPerWeekMeters is int
+        && d.distanceBudgetPerWeekMeters > 0
+        && d.distanceBudgetPerWeekMeters <= 2000000
+        && nonNegativeInt(d.fuelPricePerLitreCents, 1000000)
+        && d.consumptionMilliKmPerLitre is int
+        && d.consumptionMilliKmPerLitre > 0
+        && d.consumptionMilliKmPerLitre <= 100000
+        && nonNegativeInt(d.dailyNetTargetCents, 100000000)
+        && d.vehiclePaymentWeekday is int
+        && d.vehiclePaymentWeekday >= 1
+        && d.vehiclePaymentWeekday <= 7
+        && (!('valuePerMinuteCents' in d) ||
+            nonNegativeInt(d.valuePerMinuteCents, 1000000));
+    }
+
+    function validUserRoot(uid) {
+      return signedInAs(uid)
+        && request.resource.data.keys().hasOnly([
+          'nivel', 'criadoEm', 'atualizadoEm', 'schemaVersion', 'preferencias'
+        ])
+        && request.resource.data.get('nivel', 1) == 1;
+    }
+
+    match /usuarios/{uid} {
+      allow get: if signedInAs(uid);
+      allow list: if false;
+      allow create: if validUserRoot(uid);
+      allow update: if signedInAs(uid)
+        && request.resource.data.get('nivel', 1) == resource.data.get('nivel', 1)
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['atualizadoEm', 'schemaVersion', 'preferencias']);
+      allow delete: if false;
+
+      match /corridas/{docId} {
+        allow read: if signedInAs(uid);
+        allow create, update: if signedInAs(uid) && validRide(docId);
+        allow delete: if signedInAs(uid);
+      }
+      match /lancamentos/{docId} {
+        allow read: if signedInAs(uid);
+        allow create, update: if signedInAs(uid) && validEntry(docId);
+        allow delete: if signedInAs(uid);
+      }
+      match /fechamentos/{docId} {
+        allow read: if signedInAs(uid);
+        allow create: if signedInAs(uid) && validClosing(docId);
+        allow update: if false;
+        allow delete: if signedInAs(uid);
+      }
+      match /config/{docId} {
+        allow read: if signedInAs(uid);
+        allow create, update: if signedInAs(uid)
+          && docId == 'motorista' && validSettings();
+        allow delete: if signedInAs(uid) && docId == 'motorista';
+      }
+    }
+
+    match /configuracao/textos {
+      allow get: if request.auth != null;
+      allow list, create, update, delete: if false;
+    }
+    match /configuracao/atualizacao {
+      allow get: if request.auth != null;
+      allow list, create, update, delete: if false;
+    }
+  }
+}
+)))
         && (!d.isAutomatic ||
-          (d.captureId.size() > 0
-            && d.appearanceId is string && d.appearanceId.size() > 0
-            && d.cycleId is string && d.cycleId.size() > 0
+          (d.captureId.matches('^[A-Za-z0-9_-]{1,128}
+            && d.captureId != d.appearanceId
+            && d.captureId != d.cycleId
+            && d.appearanceId != d.cycleId
+            && d.cycleId == docId));
+    }
+
+    function validRide(docId) {
+      return validRideV1(docId) || validRideV2(docId);
+    }
+
+    function validEntry(docId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'schemaVersion', 'date', 'appGrossCents',
+          'privateAndBonusIncomeCents', 'fuelExpenseCents',
+          'foodExpenseCents', 'otherExpenseCents',
+          'odometerDistanceMeters', 'appTripDistanceMeters',
+          'manualDistance', 'importedSource'
+        ])
+        && d.keys().hasAll([
+          'schemaVersion', 'date', 'appGrossCents',
+          'privateAndBonusIncomeCents', 'fuelExpenseCents',
+          'foodExpenseCents', 'otherExpenseCents',
+          'odometerDistanceMeters', 'appTripDistanceMeters',
+          'manualDistance'
+        ])
+        && d.schemaVersion == 1
+        && validDate(d.date) && d.date == docId
+        && nonNegativeInt(d.appGrossCents, 100000000)
+        && nonNegativeInt(d.privateAndBonusIncomeCents, 100000000)
+        && nonNegativeInt(d.fuelExpenseCents, 100000000)
+        && nonNegativeInt(d.foodExpenseCents, 100000000)
+        && nonNegativeInt(d.otherExpenseCents, 100000000)
+        && nonNegativeInt(d.odometerDistanceMeters, 2000000)
+        && nonNegativeInt(d.appTripDistanceMeters, 2000000)
+        && d.manualDistance is bool
+        && (!('importedSource' in d) ||
+            (d.importedSource is string && d.importedSource.size() <= 40));
+    }
+
+    function validClosing(docId) {
+      let d = request.resource.data;
+      let legacyKeys = [
+        'schemaVersion', 'date', 'finalOdometerMeters',
+        'confirmedAppGrossCents', 'rideCount'
+      ];
+      let currentKeys = [
+        'schemaVersion', 'date', 'finalOdometerMeters',
+        'confirmedAppGrossCents', 'confirmedPrivateGrossCents',
+        'manualAdditionalIncomeCents', 'expensesCents', 'rideCount',
+        'totalRideDistanceMeters', 'appTripDistanceMeters'
+      ];
+      let latestKeys = [
+        'schemaVersion', 'date', 'finalOdometerMeters',
+        'initialOdometerMeters', 'confirmedAppGrossCents',
+        'confirmedPrivateGrossCents', 'manualAdditionalIncomeCents',
+        'expensesCents', 'rideCount', 'totalRideDistanceMeters',
+        'appTripDistanceMeters'
+      ];
+      return validDate(d.date)
+        && d.date == docId
+        && nonNegativeInt(d.finalOdometerMeters, 2000000000)
+        && nonNegativeInt(d.confirmedAppGrossCents, 100000000)
+        && nonNegativeInt(d.rideCount, 10000)
+        && (
+          (d.schemaVersion == 1
+            && d.keys().hasOnly(legacyKeys)
+            && d.keys().hasAll(legacyKeys))
+          ||
+          (d.schemaVersion == 2
+            && d.keys().hasOnly(currentKeys)
+            && d.keys().hasAll(currentKeys)
+            && nonNegativeInt(d.confirmedPrivateGrossCents, 100000000)
+            && nonNegativeInt(d.manualAdditionalIncomeCents, 100000000)
+            && nonNegativeInt(d.expensesCents, 100000000)
+            && nonNegativeInt(d.totalRideDistanceMeters, 2000000)
+            && nonNegativeInt(d.appTripDistanceMeters, 2000000))
+          ||
+          (d.schemaVersion == 3
+            && d.keys().hasOnly(latestKeys)
+            && d.keys().hasAll(latestKeys)
+            && nonNegativeInt(d.initialOdometerMeters, 2000000000)
+            && d.initialOdometerMeters > 0
+            && d.finalOdometerMeters > d.initialOdometerMeters
+            && nonNegativeInt(d.confirmedPrivateGrossCents, 100000000)
+            && nonNegativeInt(d.manualAdditionalIncomeCents, 100000000)
+            && nonNegativeInt(d.expensesCents, 100000000)
+            && nonNegativeInt(d.totalRideDistanceMeters, 2000000)
+            && nonNegativeInt(d.appTripDistanceMeters, 2000000))
+        );
+    }
+    function validSettings() {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'schemaVersion', 'vehicleCostPerWeekCents',
+          'distanceBudgetPerWeekMeters', 'fuelPricePerLitreCents',
+          'consumptionMilliKmPerLitre', 'dailyNetTargetCents',
+          'vehiclePaymentWeekday', 'valuePerMinuteCents'
+        ])
+        && d.keys().hasAll([
+          'schemaVersion', 'vehicleCostPerWeekCents',
+          'distanceBudgetPerWeekMeters', 'fuelPricePerLitreCents',
+          'consumptionMilliKmPerLitre', 'dailyNetTargetCents',
+          'vehiclePaymentWeekday'
+        ])
+        && d.schemaVersion == 1
+        && nonNegativeInt(d.vehicleCostPerWeekCents, 100000000)
+        && d.distanceBudgetPerWeekMeters is int
+        && d.distanceBudgetPerWeekMeters > 0
+        && d.distanceBudgetPerWeekMeters <= 2000000
+        && nonNegativeInt(d.fuelPricePerLitreCents, 1000000)
+        && d.consumptionMilliKmPerLitre is int
+        && d.consumptionMilliKmPerLitre > 0
+        && d.consumptionMilliKmPerLitre <= 100000
+        && nonNegativeInt(d.dailyNetTargetCents, 100000000)
+        && d.vehiclePaymentWeekday is int
+        && d.vehiclePaymentWeekday >= 1
+        && d.vehiclePaymentWeekday <= 7
+        && (!('valuePerMinuteCents' in d) ||
+            nonNegativeInt(d.valuePerMinuteCents, 1000000));
+    }
+
+    function validUserRoot(uid) {
+      return signedInAs(uid)
+        && request.resource.data.keys().hasOnly([
+          'nivel', 'criadoEm', 'atualizadoEm', 'schemaVersion', 'preferencias'
+        ])
+        && request.resource.data.get('nivel', 1) == 1;
+    }
+
+    match /usuarios/{uid} {
+      allow get: if signedInAs(uid);
+      allow list: if false;
+      allow create: if validUserRoot(uid);
+      allow update: if signedInAs(uid)
+        && request.resource.data.get('nivel', 1) == resource.data.get('nivel', 1)
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['atualizadoEm', 'schemaVersion', 'preferencias']);
+      allow delete: if false;
+
+      match /corridas/{docId} {
+        allow read: if signedInAs(uid);
+        allow create, update: if signedInAs(uid) && validRide(docId);
+        allow delete: if signedInAs(uid);
+      }
+      match /lancamentos/{docId} {
+        allow read: if signedInAs(uid);
+        allow create, update: if signedInAs(uid) && validEntry(docId);
+        allow delete: if signedInAs(uid);
+      }
+      match /fechamentos/{docId} {
+        allow read: if signedInAs(uid);
+        allow create: if signedInAs(uid) && validClosing(docId);
+        allow update: if false;
+        allow delete: if signedInAs(uid);
+      }
+      match /config/{docId} {
+        allow read: if signedInAs(uid);
+        allow create, update: if signedInAs(uid)
+          && docId == 'motorista' && validSettings();
+        allow delete: if signedInAs(uid) && docId == 'motorista';
+      }
+    }
+
+    match /configuracao/textos {
+      allow get: if request.auth != null;
+      allow list, create, update, delete: if false;
+    }
+    match /configuracao/atualizacao {
+      allow get: if request.auth != null;
+      allow list, create, update, delete: if false;
+    }
+  }
+}
+)
+            && d.appearanceId is string
+            && d.appearanceId.matches('^[A-Za-z0-9_-]{1,128}
+            && d.captureId != d.appearanceId
+            && d.captureId != d.cycleId
+            && d.appearanceId != d.cycleId
+            && d.cycleId == docId));
+    }
+
+    function validRide(docId) {
+      return validRideV1(docId) || validRideV2(docId);
+    }
+
+    function validEntry(docId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'schemaVersion', 'date', 'appGrossCents',
+          'privateAndBonusIncomeCents', 'fuelExpenseCents',
+          'foodExpenseCents', 'otherExpenseCents',
+          'odometerDistanceMeters', 'appTripDistanceMeters',
+          'manualDistance', 'importedSource'
+        ])
+        && d.keys().hasAll([
+          'schemaVersion', 'date', 'appGrossCents',
+          'privateAndBonusIncomeCents', 'fuelExpenseCents',
+          'foodExpenseCents', 'otherExpenseCents',
+          'odometerDistanceMeters', 'appTripDistanceMeters',
+          'manualDistance'
+        ])
+        && d.schemaVersion == 1
+        && validDate(d.date) && d.date == docId
+        && nonNegativeInt(d.appGrossCents, 100000000)
+        && nonNegativeInt(d.privateAndBonusIncomeCents, 100000000)
+        && nonNegativeInt(d.fuelExpenseCents, 100000000)
+        && nonNegativeInt(d.foodExpenseCents, 100000000)
+        && nonNegativeInt(d.otherExpenseCents, 100000000)
+        && nonNegativeInt(d.odometerDistanceMeters, 2000000)
+        && nonNegativeInt(d.appTripDistanceMeters, 2000000)
+        && d.manualDistance is bool
+        && (!('importedSource' in d) ||
+            (d.importedSource is string && d.importedSource.size() <= 40));
+    }
+
+    function validClosing(docId) {
+      let d = request.resource.data;
+      let legacyKeys = [
+        'schemaVersion', 'date', 'finalOdometerMeters',
+        'confirmedAppGrossCents', 'rideCount'
+      ];
+      let currentKeys = [
+        'schemaVersion', 'date', 'finalOdometerMeters',
+        'confirmedAppGrossCents', 'confirmedPrivateGrossCents',
+        'manualAdditionalIncomeCents', 'expensesCents', 'rideCount',
+        'totalRideDistanceMeters', 'appTripDistanceMeters'
+      ];
+      let latestKeys = [
+        'schemaVersion', 'date', 'finalOdometerMeters',
+        'initialOdometerMeters', 'confirmedAppGrossCents',
+        'confirmedPrivateGrossCents', 'manualAdditionalIncomeCents',
+        'expensesCents', 'rideCount', 'totalRideDistanceMeters',
+        'appTripDistanceMeters'
+      ];
+      return validDate(d.date)
+        && d.date == docId
+        && nonNegativeInt(d.finalOdometerMeters, 2000000000)
+        && nonNegativeInt(d.confirmedAppGrossCents, 100000000)
+        && nonNegativeInt(d.rideCount, 10000)
+        && (
+          (d.schemaVersion == 1
+            && d.keys().hasOnly(legacyKeys)
+            && d.keys().hasAll(legacyKeys))
+          ||
+          (d.schemaVersion == 2
+            && d.keys().hasOnly(currentKeys)
+            && d.keys().hasAll(currentKeys)
+            && nonNegativeInt(d.confirmedPrivateGrossCents, 100000000)
+            && nonNegativeInt(d.manualAdditionalIncomeCents, 100000000)
+            && nonNegativeInt(d.expensesCents, 100000000)
+            && nonNegativeInt(d.totalRideDistanceMeters, 2000000)
+            && nonNegativeInt(d.appTripDistanceMeters, 2000000))
+          ||
+          (d.schemaVersion == 3
+            && d.keys().hasOnly(latestKeys)
+            && d.keys().hasAll(latestKeys)
+            && nonNegativeInt(d.initialOdometerMeters, 2000000000)
+            && d.initialOdometerMeters > 0
+            && d.finalOdometerMeters > d.initialOdometerMeters
+            && nonNegativeInt(d.confirmedPrivateGrossCents, 100000000)
+            && nonNegativeInt(d.manualAdditionalIncomeCents, 100000000)
+            && nonNegativeInt(d.expensesCents, 100000000)
+            && nonNegativeInt(d.totalRideDistanceMeters, 2000000)
+            && nonNegativeInt(d.appTripDistanceMeters, 2000000))
+        );
+    }
+    function validSettings() {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'schemaVersion', 'vehicleCostPerWeekCents',
+          'distanceBudgetPerWeekMeters', 'fuelPricePerLitreCents',
+          'consumptionMilliKmPerLitre', 'dailyNetTargetCents',
+          'vehiclePaymentWeekday', 'valuePerMinuteCents'
+        ])
+        && d.keys().hasAll([
+          'schemaVersion', 'vehicleCostPerWeekCents',
+          'distanceBudgetPerWeekMeters', 'fuelPricePerLitreCents',
+          'consumptionMilliKmPerLitre', 'dailyNetTargetCents',
+          'vehiclePaymentWeekday'
+        ])
+        && d.schemaVersion == 1
+        && nonNegativeInt(d.vehicleCostPerWeekCents, 100000000)
+        && d.distanceBudgetPerWeekMeters is int
+        && d.distanceBudgetPerWeekMeters > 0
+        && d.distanceBudgetPerWeekMeters <= 2000000
+        && nonNegativeInt(d.fuelPricePerLitreCents, 1000000)
+        && d.consumptionMilliKmPerLitre is int
+        && d.consumptionMilliKmPerLitre > 0
+        && d.consumptionMilliKmPerLitre <= 100000
+        && nonNegativeInt(d.dailyNetTargetCents, 100000000)
+        && d.vehiclePaymentWeekday is int
+        && d.vehiclePaymentWeekday >= 1
+        && d.vehiclePaymentWeekday <= 7
+        && (!('valuePerMinuteCents' in d) ||
+            nonNegativeInt(d.valuePerMinuteCents, 1000000));
+    }
+
+    function validUserRoot(uid) {
+      return signedInAs(uid)
+        && request.resource.data.keys().hasOnly([
+          'nivel', 'criadoEm', 'atualizadoEm', 'schemaVersion', 'preferencias'
+        ])
+        && request.resource.data.get('nivel', 1) == 1;
+    }
+
+    match /usuarios/{uid} {
+      allow get: if signedInAs(uid);
+      allow list: if false;
+      allow create: if validUserRoot(uid);
+      allow update: if signedInAs(uid)
+        && request.resource.data.get('nivel', 1) == resource.data.get('nivel', 1)
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['atualizadoEm', 'schemaVersion', 'preferencias']);
+      allow delete: if false;
+
+      match /corridas/{docId} {
+        allow read: if signedInAs(uid);
+        allow create, update: if signedInAs(uid) && validRide(docId);
+        allow delete: if signedInAs(uid);
+      }
+      match /lancamentos/{docId} {
+        allow read: if signedInAs(uid);
+        allow create, update: if signedInAs(uid) && validEntry(docId);
+        allow delete: if signedInAs(uid);
+      }
+      match /fechamentos/{docId} {
+        allow read: if signedInAs(uid);
+        allow create: if signedInAs(uid) && validClosing(docId);
+        allow update: if false;
+        allow delete: if signedInAs(uid);
+      }
+      match /config/{docId} {
+        allow read: if signedInAs(uid);
+        allow create, update: if signedInAs(uid)
+          && docId == 'motorista' && validSettings();
+        allow delete: if signedInAs(uid) && docId == 'motorista';
+      }
+    }
+
+    match /configuracao/textos {
+      allow get: if request.auth != null;
+      allow list, create, update, delete: if false;
+    }
+    match /configuracao/atualizacao {
+      allow get: if request.auth != null;
+      allow list, create, update, delete: if false;
+    }
+  }
+}
+)
+            && d.cycleId is string
+            && d.cycleId.matches('^[A-Za-z0-9_-]{1,128}
+            && d.captureId != d.appearanceId
+            && d.captureId != d.cycleId
+            && d.appearanceId != d.cycleId
+            && d.cycleId == docId));
+    }
+
+    function validRide(docId) {
+      return validRideV1(docId) || validRideV2(docId);
+    }
+
+    function validEntry(docId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'schemaVersion', 'date', 'appGrossCents',
+          'privateAndBonusIncomeCents', 'fuelExpenseCents',
+          'foodExpenseCents', 'otherExpenseCents',
+          'odometerDistanceMeters', 'appTripDistanceMeters',
+          'manualDistance', 'importedSource'
+        ])
+        && d.keys().hasAll([
+          'schemaVersion', 'date', 'appGrossCents',
+          'privateAndBonusIncomeCents', 'fuelExpenseCents',
+          'foodExpenseCents', 'otherExpenseCents',
+          'odometerDistanceMeters', 'appTripDistanceMeters',
+          'manualDistance'
+        ])
+        && d.schemaVersion == 1
+        && validDate(d.date) && d.date == docId
+        && nonNegativeInt(d.appGrossCents, 100000000)
+        && nonNegativeInt(d.privateAndBonusIncomeCents, 100000000)
+        && nonNegativeInt(d.fuelExpenseCents, 100000000)
+        && nonNegativeInt(d.foodExpenseCents, 100000000)
+        && nonNegativeInt(d.otherExpenseCents, 100000000)
+        && nonNegativeInt(d.odometerDistanceMeters, 2000000)
+        && nonNegativeInt(d.appTripDistanceMeters, 2000000)
+        && d.manualDistance is bool
+        && (!('importedSource' in d) ||
+            (d.importedSource is string && d.importedSource.size() <= 40));
+    }
+
+    function validClosing(docId) {
+      let d = request.resource.data;
+      let legacyKeys = [
+        'schemaVersion', 'date', 'finalOdometerMeters',
+        'confirmedAppGrossCents', 'rideCount'
+      ];
+      let currentKeys = [
+        'schemaVersion', 'date', 'finalOdometerMeters',
+        'confirmedAppGrossCents', 'confirmedPrivateGrossCents',
+        'manualAdditionalIncomeCents', 'expensesCents', 'rideCount',
+        'totalRideDistanceMeters', 'appTripDistanceMeters'
+      ];
+      let latestKeys = [
+        'schemaVersion', 'date', 'finalOdometerMeters',
+        'initialOdometerMeters', 'confirmedAppGrossCents',
+        'confirmedPrivateGrossCents', 'manualAdditionalIncomeCents',
+        'expensesCents', 'rideCount', 'totalRideDistanceMeters',
+        'appTripDistanceMeters'
+      ];
+      return validDate(d.date)
+        && d.date == docId
+        && nonNegativeInt(d.finalOdometerMeters, 2000000000)
+        && nonNegativeInt(d.confirmedAppGrossCents, 100000000)
+        && nonNegativeInt(d.rideCount, 10000)
+        && (
+          (d.schemaVersion == 1
+            && d.keys().hasOnly(legacyKeys)
+            && d.keys().hasAll(legacyKeys))
+          ||
+          (d.schemaVersion == 2
+            && d.keys().hasOnly(currentKeys)
+            && d.keys().hasAll(currentKeys)
+            && nonNegativeInt(d.confirmedPrivateGrossCents, 100000000)
+            && nonNegativeInt(d.manualAdditionalIncomeCents, 100000000)
+            && nonNegativeInt(d.expensesCents, 100000000)
+            && nonNegativeInt(d.totalRideDistanceMeters, 2000000)
+            && nonNegativeInt(d.appTripDistanceMeters, 2000000))
+          ||
+          (d.schemaVersion == 3
+            && d.keys().hasOnly(latestKeys)
+            && d.keys().hasAll(latestKeys)
+            && nonNegativeInt(d.initialOdometerMeters, 2000000000)
+            && d.initialOdometerMeters > 0
+            && d.finalOdometerMeters > d.initialOdometerMeters
+            && nonNegativeInt(d.confirmedPrivateGrossCents, 100000000)
+            && nonNegativeInt(d.manualAdditionalIncomeCents, 100000000)
+            && nonNegativeInt(d.expensesCents, 100000000)
+            && nonNegativeInt(d.totalRideDistanceMeters, 2000000)
+            && nonNegativeInt(d.appTripDistanceMeters, 2000000))
+        );
+    }
+    function validSettings() {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'schemaVersion', 'vehicleCostPerWeekCents',
+          'distanceBudgetPerWeekMeters', 'fuelPricePerLitreCents',
+          'consumptionMilliKmPerLitre', 'dailyNetTargetCents',
+          'vehiclePaymentWeekday', 'valuePerMinuteCents'
+        ])
+        && d.keys().hasAll([
+          'schemaVersion', 'vehicleCostPerWeekCents',
+          'distanceBudgetPerWeekMeters', 'fuelPricePerLitreCents',
+          'consumptionMilliKmPerLitre', 'dailyNetTargetCents',
+          'vehiclePaymentWeekday'
+        ])
+        && d.schemaVersion == 1
+        && nonNegativeInt(d.vehicleCostPerWeekCents, 100000000)
+        && d.distanceBudgetPerWeekMeters is int
+        && d.distanceBudgetPerWeekMeters > 0
+        && d.distanceBudgetPerWeekMeters <= 2000000
+        && nonNegativeInt(d.fuelPricePerLitreCents, 1000000)
+        && d.consumptionMilliKmPerLitre is int
+        && d.consumptionMilliKmPerLitre > 0
+        && d.consumptionMilliKmPerLitre <= 100000
+        && nonNegativeInt(d.dailyNetTargetCents, 100000000)
+        && d.vehiclePaymentWeekday is int
+        && d.vehiclePaymentWeekday >= 1
+        && d.vehiclePaymentWeekday <= 7
+        && (!('valuePerMinuteCents' in d) ||
+            nonNegativeInt(d.valuePerMinuteCents, 1000000));
+    }
+
+    function validUserRoot(uid) {
+      return signedInAs(uid)
+        && request.resource.data.keys().hasOnly([
+          'nivel', 'criadoEm', 'atualizadoEm', 'schemaVersion', 'preferencias'
+        ])
+        && request.resource.data.get('nivel', 1) == 1;
+    }
+
+    match /usuarios/{uid} {
+      allow get: if signedInAs(uid);
+      allow list: if false;
+      allow create: if validUserRoot(uid);
+      allow update: if signedInAs(uid)
+        && request.resource.data.get('nivel', 1) == resource.data.get('nivel', 1)
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['atualizadoEm', 'schemaVersion', 'preferencias']);
+      allow delete: if false;
+
+      match /corridas/{docId} {
+        allow read: if signedInAs(uid);
+        allow create, update: if signedInAs(uid) && validRide(docId);
+        allow delete: if signedInAs(uid);
+      }
+      match /lancamentos/{docId} {
+        allow read: if signedInAs(uid);
+        allow create, update: if signedInAs(uid) && validEntry(docId);
+        allow delete: if signedInAs(uid);
+      }
+      match /fechamentos/{docId} {
+        allow read: if signedInAs(uid);
+        allow create: if signedInAs(uid) && validClosing(docId);
+        allow update: if false;
+        allow delete: if signedInAs(uid);
+      }
+      match /config/{docId} {
+        allow read: if signedInAs(uid);
+        allow create, update: if signedInAs(uid)
+          && docId == 'motorista' && validSettings();
+        allow delete: if signedInAs(uid) && docId == 'motorista';
+      }
+    }
+
+    match /configuracao/textos {
+      allow get: if request.auth != null;
+      allow list, create, update, delete: if false;
+    }
+    match /configuracao/atualizacao {
+      allow get: if request.auth != null;
+      allow list, create, update, delete: if false;
+    }
+  }
+}
+)
             && d.captureId != d.appearanceId
             && d.captureId != d.cycleId
             && d.appearanceId != d.cycleId

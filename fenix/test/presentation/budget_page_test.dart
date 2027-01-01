@@ -110,6 +110,7 @@ void main() {
       find.byKey(const ValueKey('budget-additional')),
       '5,00',
     );
+    await tester.tap(find.text('Incluir pedágios da volta'));
     await tester.tap(find.byKey(const ValueKey('calculate-budget')));
     await tester.pumpAndSettle();
 
@@ -151,6 +152,6 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('calculate-budget')));
     await tester.pumpAndSettle();
 
-    expect(find.text('R\$ 54,93'), findsOneWidget);
+    expect(find.text('R\$ 56,93'), findsOneWidget);
   });
 }

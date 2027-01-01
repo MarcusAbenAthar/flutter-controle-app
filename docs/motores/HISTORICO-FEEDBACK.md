@@ -429,3 +429,111 @@ provada ou hipótese. Caminhos relativos à raiz do repo; nativo =
   = registro que herdou valor (`leitura_filas.dart:2420`, `:4199-4208`).
   18=18 é coincidência, não partição; frase que junta sugere o contrário
   (`leitura_servico.dart:373-381`).
+
+## Reconciliação verdade de rua 31/12/2026 — feedback 18 (em abertura)
+
+Fonte: vídeo do histórico Uber + vídeo do histórico 99 enviados pelo
+motorista na noite de 31/12, print do app às 23:11 (Conferir 6, Feitas 13)
+e feedbacks 16/17 já documentados acima. Sanitizado: só bairro/cidade, sem
+nome de passageiro nem endereço completo. Hora do histórico = hora exibida
+pela plataforma (provável início/registro; não presumir). Pacote do
+feedback 18 em abertura — o que depende dele está marcado como lacuna,
+não como fato.
+
+### Verdade de rua — Uber Comfort (15 corridas, R$ 344,47, 122,34 km)
+
+| Hora | Valor | km | duração |
+|---|---|---|---|
+| 20:33 | R$ 46,40 | 15,77 | 21m40 |
+| 20:03 | R$ 31,60 | 14,33 | 24m58 |
+| 19:40 | R$ 30,35 | 11,84 | 19m01 |
+| 19:14 | R$ 18,54 | 4,80 | 12m12 |
+| 17:24 | R$ 28,21 | 8,26 | 11m37 |
+| 15:57 | R$ 23,17 | 10,71 | 17m04 |
+| 15:50 | R$ 16,21 | 3,39 | 7m46 |
+| 15:05 | R$ 13,77 ↑ | 4,24 | 15m30 |
+| 14:56 | R$ 10,26 | 1,48 | 3m51 |
+| 14:27 | R$ 19,11 ↑ | 11,25 | 15m52 |
+| 14:00 | R$ 22,08 | 8,59 | 18m42 |
+| 13:37 | R$ 18,04 ↑ | 3,35 | 15m12 |
+| 13:22 | R$ 10,00 | 0,93 | 3m59 |
+| 12:37 | R$ 20,55 ↑ | 2,28 | 16m31 |
+| 11:51 | R$ 36,18 | 21,12 | 24m56 |
+
+Separado, não é corrida: missão R$ 28,00 às 15:25 + missão R$ 28,00 às
+15:24 (7/7 viagens) = R$ 56,00; cancelada pelo usuário R$ 0,00 às 15:49.
+
+### Verdade de rua — 99 (4 corridas, R$ 155,78; histórico sem km/min)
+
+| Hora | Valor | categoria | rota bairro/cidade |
+|---|---|---|---|
+| 21:41 | R$ 51,90 | Pop | Jardim dos Oliveiras, Campinas → Parque Emília, Hortolândia |
+| 21:07 | R$ 18,70 | Pop | Sousas, Campinas → Jardim (truncado no vídeo) |
+| 17:54 | R$ 68,83 | Pop | Jardim das Paineiras → Jardim das Paineiras, Campinas |
+| 15:26 | R$ 16,35 | Pop Express | Botafogo → Cambuí, Campinas |
+
+**Total de rua: 19 corridas, R$ 500,25 + R$ 56,00 de missão =
+R$ 556,25.**
+
+### App às 23:11 — Conferir (6), todos Uber Comfort; Feitas (13)
+
+Conferir: 20:36 R$ 46,40 0,3 km/2 min reajuste (Joaquim Egídio);
+20:35 R$ 0 5,3 km/6 min aguardando; 20:05 R$ 0 1,1 km/2 min
+(Barão Geraldo → Barão Geraldo); 20:05 R$ 5,00 18,0 km/4 min reajuste
+(Vila Industrial → Vila Industrial); 20:04 R$ 0 1,2 km/2 min
+(Barão Geraldo → Barão Geraldo); 19:40 R$ 0 16,0 km/18 min
+(Barão Geraldo → Barão Geraldo). Feitas (13) não listadas no print —
+só o topo, parcial visível "99 R$ 18,40" (lacuna abaixo).
+
+### Cruzamento rua × app
+
+- **Contagem fecha por coincidência, composição não:** rua tem 19
+  corridas; app tem 13 + 6 = 19 registros, mas 6 são
+  fragmentos/conferir da noite e ao menos 2 missões viraram corrida nos
+  feedbacks 16/17 — logo há corrida real sem registro fechado
+  compensando fragmento/missão.
+- **20:33 fragmentada em 2 registros:** real R$ 46,40/15,77 km/21m40 →
+  app partiu em 20:35 R$ 0/5,3 km aguardando + 20:36 R$ 46,40/0,3 km/
+  2 min reajuste: valor certo, km/min de fragmento (embarque?),
+  identidade perdida entre card e aceite.
+- **20:03 fragmentada em 3 registros, R$ 5,00 sem origem:** real
+  R$ 31,60/14,33 km/24m58 → app 20:04 R$ 0/1,2 km, 20:05 R$ 5,00/
+  18,0 km/4 min, 20:05 R$ 0/1,1 km: uma corrida, três fragmentos,
+  nenhum com valor/km reais. R$ 5,00 não existe na rua (hipótese:
+  taxa/espera/parcial lida como valor — prova falta, pacote 18).
+- **19:40 valor perdido:** real R$ 30,35/11,84 km/19m01 → app 19:40
+  R$ 0/16,0 km/18 min aguardando: hora e duração batem, valor perdido,
+  km é estimativa de card (16,0 ≠ 11,84).
+- **Missão como corrida, provado contra a rua:** a rua tem 2 × R$ 28,00
+  separados (15:24/15:25, fora das corridas); os feedbacks 16/17
+  mostram R$ 28,00 como valor de corrida fechada ×2, sem km de viagem.
+  Mecanismo no código já documentado no id 16 acima
+  (`leitura_parser.dart:345-381`, `:885-929`, `:1038-1086`;
+  `leitura_filas.dart:4176`; `LeitorDecisoes.java:213-227`).
+- **Duplicado R$ 16,21, provado contra a rua:** uma corrida real
+  (15:50, R$ 16,21/3,39 km) × dois registros no feedback 17
+  (R$ 16,21 em 3,5 km e em 4,5 km). Mecanismo já documentado no id 17
+  acima (`leitura_filas.dart:183-187`, `:1102-1104`, tombstone
+  `:132-149`/`:527-534`).
+- **11:51 confirma o id 13:** R$ 36,18/21,12 km na rua (v91); o app
+  registrou R$ 0 fragmentado — defeito do V1 já documentado.
+- **Card 99 R$ 19,10 (feedback 16) não consta no histórico 99:**
+  recusada/expirada ou não aceita; se não aceitou, não pousar era o
+  correto — aceite desconhecido, não presumir.
+- **Cancelada 15:49 R$ 0,00 não deve virar registro;** sem prova no
+  print de que virou.
+
+### Lacunas declaradas desta reconciliação
+
+- Feitas (13) sem lista no print: as 99 de 17:54 (R$ 68,83), 21:41,
+  21:07 e 15:26 não têm correspondência visível — pacote 18 decide.
+- Topo das Feitas "99 R$ 18,40" ≠ rua R$ 18,70 (21:07): divergência de
+  R$ 0,30 a confirmar (leitura parcial do print).
+- Origem do fragmento R$ 5,00 (20:05) sem prova ainda.
+- Histórico 99 não exibe km/min: km/min das 4 corridas 99 desconhecidos.
+- Pacote do feedback 18 em abertura: sem ele, fragmentação da noite
+  (20:33/20:03/19:40) está provada no resultado, não no mecanismo —
+  o mecanismo candidato já documentado é captureId ausente/invertido
+  (id 16/17: `CorridaAccessibilityService.java:1992-1999`,
+  `:2083-2092`; `leitura_filas.dart:1933-1935`) e pendente sem
+  valor/km (`leitura_filas.dart:4118-4136`, `:4508-4513`).

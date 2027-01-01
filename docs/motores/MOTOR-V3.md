@@ -149,3 +149,43 @@ corrige. Sem prova, não entra; sem linha, não se sabe o que corrigir.
 | id 15: estado preso 90 min | `CorridaAccessibilityService.java:1351-1360`; `AtualizacaoAutomatica.java:355-368`; texto `atualizacao.dart:259-274` | Estado com expiração por evidência, texto honesto; manual nunca bloqueado (manter) |
 | id 16: base/parada candidatos | `leitura_parser.dart:904`; `LeitorDecisoes.java:213-226` | Lista única de valores nomeados excluídos nas três vias (árvore/OCR/âncora) |
 | id 13/15: formatos | `leitura_parser.dart:877-879` corrigido | Manter + regressão formato exato `R$ 8.63` com Est/km e +15% |
+
+## Entradas da reconciliação verdade de rua 31/12/2026 (feedback 18)
+
+Prova: rua Uber 15/R$ 344,47 + 99 4/R$ 155,78 = 19/R$ 500,25 + missão
+R$ 56,00 separada; app Conferir 6/Feitas 13 às 23:11. Detalhe e
+lacunas (Feitas sem lista, pacote 18 em abertura) em
+[HISTORICO-FEEDBACK.md](HISTORICO-FEEDBACK.md), seção feedback 18.
+Entradas obrigatórias do V3, cada uma amarrada à prova de rua e ao
+arquivo:linha já documentado (nenhuma linha nova sem conferir código):
+
+1. **Identidade card→aceite→fecho única, sem fragmento.** Uma corrida
+   real = um registro: 20:33 virou 2 registros e 20:03 virou 3 no V2.
+   O captureId nasce na aparição do card e atravessa aceite,
+   andamento e encerramento; fragmento sem identidade funde no dono
+   ou fica "conferir" com motivo — nunca vira registro irmão.
+   Corrige: `CorridaAccessibilityService.java:1992-1999` (id só na
+   oferta), `:2083-2092` (aceite sem id), `leitura_filas.dart:1933-1935`
+   (id inventado por evento).
+2. **Valor + km + min do mesmo captureId.** Os três campos fecham da
+   mesma captura; km de embarque/fragmento (0,3 km às 20:36) e km de
+   estimativa de card (16,0 km às 19:40, real 11,84) nunca substituem
+   o km da viagem, e valor perdido (19:40 R$ 0, real R$ 30,35) fica
+   "conferir" editável fora do bruto, nunca fecha zerado em silêncio.
+   Corrige: pendente sem valor/km `leitura_filas.dart:4118-4136`,
+   fechamento `:4508-4513`; plausibilidade `leitura_parser.dart:1584-1603`.
+3. **Missão nunca é corrida.** Texto de missão/bônus/parabéns fora de
+   valor e de destino nas duas camadas — provado contra a rua
+   (2 × R$ 28,00 de missão separados; V2 fechou ×2 como corrida).
+   Corrige: `leitura_parser.dart:345-381`, `:885-929`, `:1038-1086`;
+   `leitura_filas.dart:4176`; `LeitorDecisoes.java:213-227`.
+4. **Duplicado de mesmo valor = conferir.** Mesmo valor + app + janela
+   com km divergente ou sem km nasce "conferir", nunca fecha
+   silencioso — provado contra a rua (R$ 16,21 real ×2 registros).
+   Corrige: `leitura_filas.dart:183-187`, `:1102-1104`, tombstone
+   `:132-149`/`:527-534`.
+5. **Cancelada não registra.** Cancelamento (rua: 15:49, R$ 0,00) não
+   cria registro nem fragmento; se nasceu pendente antes, morre com
+   motivo nomeado. Corrige: cancelamento sem captureId
+   `CorridaAccessibilityService.java:2789-2805`/`:2956-2972`
+   (já documentado no id 16).

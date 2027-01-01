@@ -1,53 +1,58 @@
 # Fênix — reescrita do Controle
 
-A Fênix é a reescrita do Controle. Firebase Auth e Cloud Firestore são a fonte oficial dos dados. Não há SQLite/Drift próprio nem fallback que grave dados em outra base.
+A Fênix é a reescrita modular do Controle financeiro para motoristas. A branch de trabalho é `fênix`; a `main` não deve ser alterada por este trabalho sem autorização expressa.
 
-## Persistência e conectividade
-O SDK móvel do Firestore fornece cache local e fila de escritas offline. O aplicativo observa o estado de sincronização e não confunde uma escrita pendente com confirmação do servidor. Sem UID autenticado, não lê nem grava dados de usuário. Não há migração automática entre contas.
+## Arquitetura definida
 
-## Estado
-- Branch criada diretamente de `main`; `main` permanece intacta.
-- Implementados núcleo inicial de domínio, autenticação Firebase, repositório de corridas e repositórios de lançamentos, fechamentos e configuração.
-- Valores financeiros do novo esquema são armazenados em centavos inteiros; distância em metros.
-- Regras Firestore com allowlists, limites e isolamento por UID.
-- Máquina de estados de corrida monotônica com deduplicação por evento, isolamento por plataforma e evidência positiva de aceite.
-- Testes automatizados de regras Firestore no Emulator Suite adicionados ao CI.
-- Hook local `pre-push` e script comum de formatação, análise e testes.
-- Ainda faltam migração de dados legados, backup/restore, exclusão completa, leitor Android, telas funcionais, integração Android e validação em aparelho.
+- Flutter/Dart para domínio, aplicação e apresentação.
+- Kotlin como arquitetura-alvo Android; o serviço Java legado permanece apenas como andaime temporário.
+- Firebase Auth e Cloud Firestore como identidade e persistência oficial.
+- Sem SQLite/Drift ou segunda base de negócio.
+- Valores monetários em centavos inteiros; distâncias em metros.
+- Dados de passageiro, telefone, placa e endereço completo não pertencem ao modelo persistido.
+- Eventos nativos são lidos por fila durável; a fila só deve ser confirmada depois que os efeitos do evento forem persistidos.
 
-## Executar
-Na raiz do clone, instalar o hook:
+## Estado verificado
 
-```sh
-bash fenix/tool/install-git-hooks.sh
-```
+A Fênix **não está pronta para produção**. O CI verde comprova compilação e testes automatizados, não captura real em Uber/99 nem paridade com o aplicativo legado.
 
-O hook executa antes de cada push. Para rodar manualmente:
+Implementado no código:
+- Núcleo de domínio financeiro, corridas, ciclo de vida, evidência de aceite e casamento por identidade explícita.
+- Sessão Firebase/Auth, repositórios Firestore e metadados de sincronização.
+- Telas iniciais de resumo, corridas, lançamentos, orçamento, relatórios, conta e modo dirigindo.
+- Contrato Android/Dart e API de leitura/acknowledgement da fila nativa.
+- Regras Firestore e testes no Emulator Suite.
+- Parser inicial de ofertas Uber/99 com validação de identidade, preço, métricas, categoria e localidade. O parser ainda precisa ser integrado ao consumidor da fila e validado com fixtures reais sanitizadas.
 
-```sh
-bash fenix/tool/verify.sh
-```
+Ainda pendente:
+- Consumidor de fila de ponta a ponta: captura -> parser -> ciclo/aceite -> registro -> Firestore -> confirmação da fila.
+- Correlação inequívoca entre a aparição do card e os eventos posteriores de aceite/andamento/encerramento.
+- Paridade dos parsers e de todas as regras do legado, usando o catálogo de regressões.
+- Migração de dados com backup verificado, reconciliação e relatório de divergências.
+- Backup/restauração e exclusão integral de conta/dados.
+- Substituição progressiva do monólito Android Java por módulos Kotlin testados.
+- Matriz de funcionalidades completa, incluindo mapa/rotas, orçamento e exportação.
+- Assinatura de produção, revisão de permissões/flavors e validação em aparelhos reais.
+- Prova de rua: pelo menos 30 corridas em 3 dias, >=95% completas, zero duplicadas e zero PII persistida.
 
-Para testar regras Firestore localmente:
-
-```sh
-cd fenix
-npm install
-npx firebase-tools@13.29.2 emulators:exec --only firestore --project demo-controle-fenix "npm test"
-```
-
-- Branch criada diretamente de `main`.
-- Núcleo inicial de domínio, sessão Firebase, repositório Firestore de corridas e catálogo de regressões adicionados.
-- Arquitetura alterada para Firebase-first.
-- Demais coleções, regras de campo, migração, backup, leitor Android e telas ainda em implementação.
-- CI anterior falhou no gate de formatação; a nova execução deve validar formatação, análise e testes.
+Consulte `docs/MIGRATION_PLAN.md`, `docs/REGRESSION_CATALOG.md` e `ARCHITECTURE.md` para os gates de conclusão. Não marcar uma etapa como pronta apenas por estar escrita, analisada ou compilada.
 
 ## Executar
+
 Dentro de `fenix/`:
+
 ```sh
 flutter pub get
 dart format --output=none --set-exit-if-changed lib test
 flutter analyze --fatal-infos --fatal-warnings
 flutter test --reporter expanded
 ```
-O CI executa os mesmos comandos com Flutter 3.50.4.
+
+Testes das regras Firestore:
+
+```sh
+npm install
+npx firebase-tools@13.29.2 emulators:exec --only firestore --project demo-controle-fenix "npm test"
+```
+
+O CI executa formatação, análise, testes Dart/nativos, builds por flavor e testes das regras. A aprovação de CI não substitui testes em aparelhos reais.

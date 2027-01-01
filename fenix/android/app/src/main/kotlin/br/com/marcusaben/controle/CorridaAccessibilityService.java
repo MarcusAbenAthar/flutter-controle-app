@@ -3677,8 +3677,8 @@ public class CorridaAccessibilityService extends AccessibilityService {
     private static final Pattern RE_MIN =
             Pattern.compile("(?i)\\d+\\s*min\\b");
     private static final Pattern RE_MIN_KM = Pattern.compile(
-            "(?i)(\\d+\\s*min\\b.*\\d+(?:[.,]\\d+)?\\s*km\\b"
-            + "|\\d+(?:[.,]\\d+)?\\s*km\\b.*\\d+\\s*min\\b)");
+            "(?i)(\\d+\\s*min\\b.*\\d+(?:[.,]\\d+)?\\s*km\\b(?!\\s*/\\s*h\\b)"
+            + "|\\d+(?:[.,]\\d+)?\\s*km\\b(?!\\s*/\\s*h\\b).*\\d+\\s*min\\b)");
 
     static boolean temAceitar(List<String> linhas) {
         // Fonte unica do vocabulario (DetectorOferta, A3):

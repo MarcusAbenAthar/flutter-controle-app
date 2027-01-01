@@ -78,7 +78,7 @@ class BrazilianMoneyParser {
     }
 
     if (integerPart.isEmpty) return null;
-    final whole = int.tryParse(integerPart);
+    final whole = int.tryParse(integerPart.replaceAll('.', ''));
     final fraction = fractionPart.isEmpty
         ? 0
         : int.parse(fractionPart.padRight(2, '0'));

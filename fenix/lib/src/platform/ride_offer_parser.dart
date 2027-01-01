@@ -153,9 +153,33 @@ class PlatformRideOfferParser {
 
   List<Locality> _extractLocalities(List<String> lines) {
     const validUfs = {
-      'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA',
-      'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN',
-      'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO',
+      'AC',
+      'AL',
+      'AP',
+      'AM',
+      'BA',
+      'CE',
+      'DF',
+      'ES',
+      'GO',
+      'MA',
+      'MT',
+      'MS',
+      'MG',
+      'PA',
+      'PB',
+      'PR',
+      'PE',
+      'PI',
+      'RJ',
+      'RN',
+      'RS',
+      'RO',
+      'RR',
+      'SC',
+      'SP',
+      'SE',
+      'TO',
     };
     final result = <Locality>[];
     final seen = <String>{};
@@ -207,10 +231,28 @@ class PlatformRideOfferParser {
     if (!allowNumbers && RegExp(r'\d').hasMatch(trimmed)) return false;
     final normalized = trimmed.toLowerCase();
     const forbidden = [
-      'rua', 'avenida', 'rodovia', 'estrada', 'alameda', 'travessa',
-      'aceitar', 'cancelar', 'corrida', 'viagem', 'passageiro',
-      'destino', 'embarque', 'coleta', 'entrega', 'ganhos',
-      'tendencias', 'spotify', 'hoje', 'amanha', 'ontem', 'agora',
+      'rua',
+      'avenida',
+      'rodovia',
+      'estrada',
+      'alameda',
+      'travessa',
+      'aceitar',
+      'cancelar',
+      'corrida',
+      'viagem',
+      'passageiro',
+      'destino',
+      'embarque',
+      'coleta',
+      'entrega',
+      'ganhos',
+      'tendencias',
+      'spotify',
+      'hoje',
+      'amanha',
+      'ontem',
+      'agora',
     ];
     return !forbidden.any((word) => normalized.contains(word));
   }

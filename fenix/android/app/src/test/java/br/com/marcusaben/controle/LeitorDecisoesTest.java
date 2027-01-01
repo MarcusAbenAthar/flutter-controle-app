@@ -371,4 +371,17 @@ public class LeitorDecisoesTest {
         assertFalse(LeitorDecisoes.linhaValorExcluida(
                 "r$ 13,90"));
     }
+
+    @Test
+    public void velocidadeKmPorHoraNaoProvaDistanciaDeCard() {
+        java.util.List<String> linhas = Arrays.asList(
+                "UberX", "R$ 18,50", "4 min", "30 km/h");
+
+        assertFalse(CorridaAccessibilityService.temMinKm(linhas));
+        assertFalse(LeitorDecisoes.ocrAlternativaAprovada(
+                linhas, 18.50));
+        assertEquals(DetectorOferta.Farejo.SEM_FAREJO,
+                DetectorOferta.farejar(Arrays.asList(
+                        "UberX", "30 km/h")));
+    }
 }

@@ -108,7 +108,9 @@ class FenixHomePage extends ConsumerWidget {
                     ),
                     _TodayMetric(
                       label: 'Distância das viagens de app',
-                      value: formatDistance(summary.overall.tripDistanceMeters),
+                      value: formatDistance(
+                        summary.overall.tripDistanceMeters,
+                      ),
                     ),
                     _TodayMetric(
                       label: 'Corridas particulares confirmadas',
@@ -256,7 +258,8 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
               ),
               decoration: const InputDecoration(
                 labelText: 'Hodômetro final (km)',
-                helperText: 'Informe a leitura do painel, não a distância do dia.',
+                helperText:
+                    'Informe a leitura do painel, não a distância do dia.',
               ),
               onChanged: (_) => setState(() {}),
             ),
@@ -340,7 +343,8 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
               const Text('Aguardando leitura confirmada do servidor.'),
             if (widget.isFinalized)
               const Text(
-                'Este dia já foi finalizado. Reabra-o explicitamente para alterar.',
+                'Este dia já foi finalizado. Reabra-o explicitamente para '
+                'alterar.',
               ),
             if (reconciliation.preview.legacyIncomeNeedsReview)
               const Text(
@@ -348,7 +352,8 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
               ),
             const SizedBox(height: 12),
             FilledButton.icon(
-              onPressed: widget.isFinalized ||
+              onPressed:
+                  widget.isFinalized ||
                       _saving ||
                       meters <= 0 ||
                       !reconciliation.canFinalize
@@ -369,9 +374,7 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
     );
   }
 
-  Future<void> _finalize(
-    DayClosingReconciliation reconciliation,
-  ) async {
+  Future<void> _finalize(DayClosingReconciliation reconciliation) async {
     setState(() => _saving = true);
     try {
       await DayClosingFinalizer(widget.financialRepository).finalize(

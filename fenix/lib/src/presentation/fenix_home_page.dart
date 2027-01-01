@@ -82,9 +82,14 @@ class FenixHomePage extends ConsumerWidget {
                   return const Center(child: CircularProgressIndicator());
                 }
 
-                final isFinalized = closingSnapshot.data!.any(
-                  (item) => item.value.date == date,
-                );
+                DayClosing? finalizedClosing;
+                for (final item in closingSnapshot.data!) {
+                  if (item.value.date == date) {
+                    finalizedClosing = item.value;
+                    break;
+                  }
+                }
+                final isFinalized = finalizedClosing != null;
 
                 return ListView(
                   padding: const EdgeInsets.all(20),
@@ -128,7 +133,7 @@ class FenixHomePage extends ConsumerWidget {
                     const SizedBox(height: 16),
                     _DailyClosingPanel(
                       date: date,
-                      isFinalized: isFinalized,
+                      finalizedClosing: finalizedClosing,
                       rides: rideSnapshot.data!,
                       entries: entrySnapshot.data!,
                       financialRepository: financialRepository,
@@ -178,14 +183,14 @@ class FenixHomePage extends ConsumerWidget {
 class _DailyClosingPanel extends ConsumerStatefulWidget {
   const _DailyClosingPanel({
     required this.date,
-    required this.isFinalized,
+    required this.finalizedClosing,
     required this.rides,
     required this.entries,
     required this.financialRepository,
   });
 
   final String date;
-  final bool isFinalized;
+  final DayClosing? finalizedClosing;
   final SyncedCollection<SyncedRide> rides;
   final SyncedCollection<SyncedValue<DailyEntry>> entries;
   final FinancialRepository financialRepository;
@@ -205,6 +210,12 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
   bool _saving = false;
 
   @override
+  void initState() {
+    super.initState();
+    _restoreFinalizedReadings();
+  }
+
+  @override
   void didUpdateWidget(covariant _DailyClosingPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.date != widget.date) {
@@ -213,7 +224,24 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
       _appLegacyResolution = LegacyIncomeResolution.unresolved;
       _privateLegacyResolution = LegacyIncomeResolution.unresolved;
     }
+    if (oldWidget.finalizedClosing != widget.finalizedClosing) {
+      _restoreFinalizedReadings();
+    }
   }
+
+  void _restoreFinalizedReadings() {
+    final closing = widget.finalizedClosing;
+    if (closing == null) {
+      _initialOdometer.clear();
+      _odometer.clear();
+      return;
+    }
+    _initialOdometer.text = _formatOdometer(closing.initialOdometerMeters);
+    _odometer.text = _formatOdometer(closing.finalOdometerMeters);
+  }
+
+  String _formatOdometer(int meters) =>
+      (meters / 1000).toStringAsFixed(3).replaceAll('.', ',');
 
   @override
   void dispose() {
@@ -242,7 +270,9 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
     );
     final hasLegacyApp = entry?.appGross.isPositive ?? false;
     final hasLegacyPrivate = entry?.privateAndBonusIncome.isPositive ?? false;
-    final closing = reconciliation.preview.closing;
+    final closing =
+        widget.finalizedClosing ?? reconciliation.preview.closing;
+    final isFinalized = widget.finalizedClosing != null;
 
     return Card(
       child: Padding(
@@ -257,6 +287,7 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
             const SizedBox(height: 8),
             TextField(
               controller: _initialOdometer,
+              enabled: !isFinalized,
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
@@ -268,6 +299,7 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
             ),
             TextField(
               controller: _odometer,
+              enabled: !isFinalized,
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
@@ -360,7 +392,7 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
               const Text('Há alterações pendentes de sincronização.'),
             if (reconciliation.hasCachedData)
               const Text('Aguardando leitura confirmada do servidor.'),
-            if (widget.isFinalized)
+            if (isFinalized)
               const Text(
                 'Este dia já foi finalizado. Reabra-o explicitamente para '
                 'alterar.',
@@ -370,14 +402,14 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
                 'Classifique os valores manuais antigos para continuar.',
               ),
             const SizedBox(height: 12),
-            if (widget.isFinalized)
+            if (isFinalized)
               FilledButton.tonal(
                 onPressed: _saving ? null : _reopen,
                 child: const Text('Reabrir fechamento'),
               ),
             FilledButton.icon(
               onPressed:
-                  widget.isFinalized ||
+                  isFinalized ||
                       _saving ||
                       initialMeters <= 0 ||
                       meters <= initialMeters ||

@@ -154,7 +154,7 @@ corrige. Sem prova, não entra; sem linha, não se sabe o que corrigir.
 
 Prova: rua Uber 15/R$ 344,47 + 99 4/R$ 155,78 = 19/R$ 500,25 + missão
 R$ 56,00 separada; app Conferir 6/Feitas 13 às 23:11. Detalhe e
-lacunas (Feitas sem lista, pacote 18 em abertura) em
+lacunas (Feitas sem lista; pacote 18 aberto sem imagem, abaixo) em
 [HISTORICO-FEEDBACK.md](HISTORICO-FEEDBACK.md), seção feedback 18.
 Entradas obrigatórias do V3, cada uma amarrada à prova de rua e ao
 arquivo:linha já documentado (nenhuma linha nova sem conferir código):
@@ -375,3 +375,41 @@ aprovado nem implementado por este registro.**
 
 **Status segue: aguardando aprovação do Marcus. Ele disse que não aprova
 ainda e quer mexer no desenho. Nada aprovado nem implementado.**
+
+## Entradas do pacote do feedback 18 (aberto, sem imagem)
+
+Prova: pacote 23:12, 2.383 linhas, sem imagem ≤30 min pela segunda vez
+seguida; detalhe no id 18 do
+[HISTORICO-FEEDBACK.md](HISTORICO-FEEDBACK.md). Entradas obrigatórias,
+amarradas ao arquivo:linha já documentado:
+
+1. **Foto sem janela de 30 min, de novo.** Ids 17 e 18 chegaram sem
+   prova visual no fim do dia. Buffer por captureId com teto por
+   quantidade/tamanho, nunca por relógio. Corrige:
+   `CorridaAccessibilityService.java:569-573`, `:2035`, `:6014-6113`;
+   `lib/services/feedback_central.dart:101-118`.
+2. **Contador nunca negativo e funil em uma unidade.** Aceites −67 e
+   sem captura 162 > OCR disparado 120 > com valor 60 não descrevem
+   rua nenhuma. Escopo por versão/motor, base recongelada ao zerar,
+   clamp ≥0 e mesma unidade (captureId) em disparo→foto→OCR→pouso.
+   Corrige: `CorridaAccessibilityService.java:512-550`, `:315-364`,
+   `:3840`, `:4894`, `:5106`, `:6045`;
+   `lib/services/leitura_servico.dart:1129-1138`.
+3. **captureId em 100% dos registros, com transição e pouso.** 18 ids
+   zerados e 33 corridas sem id fecham o dia: identidade que não
+   carrega registro não é identidade. Corrige:
+   `CorridaAccessibilityService.java:1992-1999`, `:2083-2092`;
+   `leitura_filas.dart:1933-1935`.
+4. **Valor presente fecha ou vira conferir com motivo — nunca
+   pendente mudo.** R$ 32,80/13,2 km e R$ 24,98 pendentes com valor, e
+   último destino `ocr-conferir-sem-discriminador`: descarte de valor
+   achado exige motivo nomeado e destino visível. Corrige:
+   `leitura_filas.dart:4118-4136`, `:4508-4513`.
+5. **Duplicado mesmo valor/km = conferir.** R$ 31,99/13,2 km ×2 com
+   captures diferentes não fecha duas vezes em silêncio. Corrige:
+   `leitura_filas.dart:183-187`, `:1102-1104`, tombstone
+   `:132-149`/`:527-534`.
+6. **Log de falha carrega valor/km/captureId.** 16 registros da noite
+   sem valor/km não explicam fragmentação nenhuma; linha de falha sem
+   o dado da corrida é ruído. Pacote traz 1 linha por captureId com
+   disparo/foto/OCR/valor/km/destino.

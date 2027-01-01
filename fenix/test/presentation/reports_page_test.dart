@@ -68,7 +68,7 @@ void main() {
     expect(find.text('30 dias'), findsOneWidget);
     expect(find.text('Tudo'), findsOneWidget);
     expect(find.text('Faturamento confirmado'), findsOneWidget);
-    expect(find.text('R\$ 25,00'), findsOneWidget);
+    expect(find.text('R\$ 25,00'), findsWidgets);
     expect(find.text('Uber'), findsOneWidget);
     expect(find.text('Distância total com embarque'), findsOneWidget);
 

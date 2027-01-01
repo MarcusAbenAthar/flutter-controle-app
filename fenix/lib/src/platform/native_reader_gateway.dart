@@ -1,5 +1,3 @@
-Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/src/platform/native_reader_gateway.dart":
-Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/home/runner/work/flutter-controle-app/flutter-controle-app/fenix/analysis_options.yaml".
 import 'dart:convert';
 
 import 'package:flutter/services.dart';

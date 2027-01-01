@@ -2,7 +2,9 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/firebase_session.dart';
+import '../data/firestore_financial_repository.dart';
 import '../data/firestore_ride_repository.dart';
+import '../presentation/financial_providers.dart';
 import '../presentation/ride_providers.dart';
 
 /// Application composition root: concrete infrastructure is bound here,
@@ -19,6 +21,9 @@ class FenixScope extends StatelessWidget {
       overrides: [
         rideRepositoryProvider.overrideWithValue(
           FirestoreRideRepository(session),
+        ),
+        financialRepositoryProvider.overrideWithValue(
+          FirestoreFinancialRepository(session),
         ),
       ],
       child: child,

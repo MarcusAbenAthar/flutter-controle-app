@@ -1,26 +1,15 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../application/financial_repository.dart';
 import '../domain/daily_entry.dart';
 import '../domain/day_closing.dart';
 import '../domain/finance.dart';
 import '../domain/money.dart';
 import 'firebase_session.dart';
 
-class SyncedValue<T> {
-  const SyncedValue({
-    required this.value,
-    required this.isFromCache,
-    required this.hasPendingWrites,
-  });
-
-  final T value;
-  final bool isFromCache;
-  final bool hasPendingWrites;
-}
-
 /// Firestore-backed daily ledgers, closings and driver configuration.
 /// Document IDs are stable business keys, making retries idempotent.
-class FirestoreFinancialRepository {
+class FirestoreFinancialRepository implements FinancialRepository {
   FirestoreFinancialRepository(this._session);
 
   final FirebaseSession _session;
@@ -39,6 +28,7 @@ class FirestoreFinancialRepository {
   DocumentReference<Map<String, dynamic>> get _settings =>
       _root.collection('config').doc('motorista');
 
+  @override
   Stream<List<SyncedValue<DailyEntry>>> watchEntries() => _entries
       .orderBy('date', descending: true)
       .snapshots(includeMetadataChanges: true)
@@ -54,16 +44,19 @@ class FirestoreFinancialRepository {
             .toList(growable: false),
       );
 
+  @override
   Future<void> putEntry(DailyEntry entry) async {
     entry.validate();
     await _entries.doc(entry.date).set(_encodeEntry(entry));
   }
 
+  @override
   Future<void> deleteEntry(String date) async {
     _validateDate(date);
     await _entries.doc(date).delete();
   }
 
+  @override
   Stream<List<SyncedValue<DayClosing>>> watchClosings() => _closings
       .orderBy('date', descending: true)
       .snapshots(includeMetadataChanges: true)
@@ -79,16 +72,19 @@ class FirestoreFinancialRepository {
             .toList(growable: false),
       );
 
+  @override
   Future<void> putClosing(DayClosing closing) async {
     closing.validate();
     await _closings.doc(closing.date).set(_encodeClosing(closing));
   }
 
+  @override
   Future<void> deleteClosing(String date) async {
     _validateDate(date);
     await _closings.doc(date).delete();
   }
 
+  @override
   Stream<SyncedValue<DriverSettings>?> watchSettings() =>
       _settings.snapshots(includeMetadataChanges: true).map((snapshot) {
         if (!snapshot.exists) return null;
@@ -99,6 +95,7 @@ class FirestoreFinancialRepository {
         );
       });
 
+  @override
   Future<void> putSettings(DriverSettings settings) async {
     settings.validate();
     await _settings.set(_encodeSettings(settings));

@@ -86,6 +86,11 @@ void main() {
   testWidgets('calculates a private quote with a visible cost breakdown', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(800, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -112,12 +117,7 @@ void main() {
       find.byKey(const ValueKey('budget-additional')),
       '5,00',
     );
-    await tester.ensureVisible(find.text('Incluir pedágios da volta'));
     await tester.tap(find.text('Incluir pedágios da volta'));
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('calculate-budget')),
-      100,
-    );
     await tester.tap(find.byKey(const ValueKey('calculate-budget')));
     await tester.pumpAndSettle();
 
@@ -134,6 +134,11 @@ void main() {
   testWidgets('return tolls are excluded unless explicitly selected', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(800, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -155,10 +160,6 @@ void main() {
     await tester.enterText(
       find.byKey(const ValueKey('budget-return-tolls')),
       '8,00',
-    );
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('calculate-budget')),
-      100,
     );
     await tester.tap(find.byKey(const ValueKey('calculate-budget')));
     await tester.pumpAndSettle();

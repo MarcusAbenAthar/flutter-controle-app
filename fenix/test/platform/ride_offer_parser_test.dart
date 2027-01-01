@@ -130,6 +130,36 @@ void main() {
   });
 
 
+  test('rejects fares outside native card limits', () {
+    final belowMinimum = parser.parse(
+      event(
+        lines: const [
+          'UberX',
+          'R\\$ 2,99',
+          '4 min (1,2 km)',
+          '12 min (6,0 km)',
+          'Exclusivo',
+        ],
+      ),
+    );
+    final aboveMaximum = parser.parse(
+      event(
+        lines: const [
+          'UberX',
+          'R\\$ 600,01',
+          '4 min (1,2 km)',
+          '12 min (6,0 km)',
+          'Exclusivo',
+        ],
+      ),
+    );
+
+    expect(belowMinimum.offer!.fare, isNull);
+    expect(belowMinimum.issues, contains('fare_out_of_range'));
+    expect(aboveMaximum.offer!.fare, isNull);
+    expect(aboveMaximum.issues, contains('fare_out_of_range'));
+  });
+
   test('does not count R\$/km as the offered fare', () {
     final result = parser.parse(
       event(

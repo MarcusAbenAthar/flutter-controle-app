@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../application/ride_repository.dart';
-import '../domain/money.dart';
+import '../domain/ride_reports.dart';
+import '../domain/trip.dart';
 import 'formatters.dart';
 import 'ride_providers.dart';
 
-/// Today's confirmed overview. The application port owns data access;
-/// the domain object decides which rides contribute to confirmed gross.
+/// Today's overview reuses the domain report rules rather than duplicating
+/// financial aggregation inside the presentation layer.
 class FenixHomePage extends ConsumerWidget {
   const FenixHomePage({super.key});
 
@@ -29,27 +30,19 @@ class FenixHomePage extends ConsumerWidget {
         final now = DateTime.now();
         final startOfDay = DateTime(now.year, now.month, now.day);
         final endOfDay = startOfDay.add(const Duration(days: 1));
-        final todayRides = snapshot.data!
-            .map((item) => item.ride)
-            .where((ride) {
-              final created = DateTime.fromMillisecondsSinceEpoch(
-                ride.createdAtUtcMs,
-                isUtc: true,
-              ).toLocal();
-              return !created.isBefore(startOfDay) &&
-                  created.isBefore(endOfDay);
-            })
-            .toList(growable: false);
-        final confirmedToday = todayRides
-            .where((ride) => ride.contributesToConfirmedGross)
-            .toList(growable: false);
-        final grossCents = confirmedToday.fold<int>(
-          0,
-          (total, ride) => total + ride.finalFare.cents,
-        );
-        final distanceMeters = confirmedToday.fold<int>(
-          0,
-          (total, ride) => total + ride.tripDistanceMeters,
+        final rides = snapshot.data!.map((item) => item.ride).toList();
+        final registeredToday = rides.where((ride) {
+          final createdAt = DateTime.fromMillisecondsSinceEpoch(
+            ride.createdAtUtcMs,
+            isUtc: true,
+          ).toLocal();
+          return !createdAt.isBefore(startOfDay) &&
+              createdAt.isBefore(endOfDay);
+        }).length;
+        final summary = RideReportSummary.calculate(
+          rides: rides,
+          now: now,
+          period: RideReportPeriod.today,
         );
 
         return ListView(
@@ -61,25 +54,38 @@ class FenixHomePage extends ConsumerWidget {
             ),
             const SizedBox(height: 16),
             _TodayMetric(
-              label: 'Corridas registradas',
-              value: '${todayRides.length}',
+              label: 'Corridas registradas hoje',
+              value: '$registeredToday',
             ),
             _TodayMetric(
-              label: 'Corridas com faturamento confirmado',
-              value: '${confirmedToday.length}',
+              label: 'Corridas de app confirmadas',
+              value: '${summary.overall.rideCount}',
             ),
             _TodayMetric(
-              label: 'Faturamento confirmado',
-              value: formatMoney(Money(grossCents)),
+              label: 'Faturamento confirmado — Uber e 99',
+              value: formatMoney(summary.overall.gross),
             ),
             _TodayMetric(
-              label: 'Distância das corridas confirmadas',
-              value: formatDistance(distanceMeters),
+              label: 'Distância das viagens de app',
+              value: formatDistance(summary.overall.tripDistanceMeters),
             ),
+            _TodayMetric(
+              label: 'Corridas particulares confirmadas',
+              value: '${summary.privateRides.rideCount}',
+            ),
+            _TodayMetric(
+              label: 'Receita particular (separada)',
+              value: formatMoney(summary.privateRides.gross),
+            ),
+            if (snapshot.data!.any((item) => item.hasPendingWrites))
+              const Text('Existem alterações aguardando sincronização.'),
+            if (snapshot.data!.any((item) => item.isFromCache))
+              const Text('Parte dos dados foi carregada do cache.'),
             const SizedBox(height: 12),
             const Text(
-              'Corridas em revisão, sem valor confirmado ou sem distância '
-              'positiva não entram no faturamento.',
+              'O faturamento de Uber e 99 não inclui corridas particulares. '
+              'Somente corridas concluídas, confirmadas e com distância '
+              'positiva entram nos totais.',
             ),
           ],
         );

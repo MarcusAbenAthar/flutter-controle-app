@@ -22,8 +22,10 @@ Ride _ride(String id, {int fare = 2500}) => Ride(
 );
 
 void main() {
-  test('pending rides and ledger writes are excluded and block finalization', () {
-    final result = const DayClosingReconciler().reconcile(
+  test(
+    'pending rides and ledger writes are excluded and block finalization',
+    () {
+      final result = const DayClosingReconciler().reconcile(
       date: '2027-01-01',
       now: DateTime(2027, 1, 1, 12),
       finalOdometerMeters: 150000,

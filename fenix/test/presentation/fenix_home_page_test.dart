@@ -26,21 +26,16 @@ class _FakeRideRepository implements RideRepository {
   ]);
 
   @override
-  Stream<SyncedCollection<SyncedRide>> watchRideCollection() =>
-      Stream.value(
-        SyncedCollection(
-          values: [
-            for (final ride in rides)
-              SyncedRide(
-                ride: ride,
-                isFromCache: false,
-                hasPendingWrites: false,
-              ),
-          ],
-          isFromCache: false,
-          hasPendingWrites: false,
-        ),
-      );
+  Stream<SyncedCollection<SyncedRide>> watchRideCollection() => Stream.value(
+    SyncedCollection(
+      values: [
+        for (final ride in rides)
+          SyncedRide(ride: ride, isFromCache: false, hasPendingWrites: false),
+      ],
+      isFromCache: false,
+      hasPendingWrites: false,
+    ),
+  );
 
   @override
   Future<void> putRide(Ride ride) async {}
@@ -83,9 +78,9 @@ class _FakeFinancialRepository implements FinancialRepository {
 }
 
 void main() {
-  testWidgets(
-    'home keeps app gross and private income separate',
-    (tester) async {
+  testWidgets('home keeps app gross and private income separate', (
+    tester,
+  ) async {
       final now = DateTime.now();
       final yesterday = now.subtract(const Duration(days: 1));
       final rides = [
@@ -138,9 +133,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            rideRepositoryProvider.overrideWithValue(
-              _FakeRideRepository(rides),
-            ),
+            rideRepositoryProvider.overrideWithValue(_FakeRideRepository(rides)),
             financialRepositoryProvider.overrideWithValue(
               _FakeFinancialRepository(),
             ),

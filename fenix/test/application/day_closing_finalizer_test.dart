@@ -30,8 +30,7 @@ class _FakeFinancialRepository implements FinancialRepository {
   }
 
   @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      super.noSuchMethod(invocation);
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 Ride _ride() => Ride(

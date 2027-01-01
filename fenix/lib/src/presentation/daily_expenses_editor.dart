@@ -78,9 +78,9 @@ class _DailyExpensesEditorState extends State<DailyExpensesEditor> {
           children: [
             Text('Despesas de hoje', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),
-            _field('Combustível (R$)', _fuel),
-            _field('Alimentação (R$)', _food),
-            _field('Outras despesas (R$)', _other),
+            _field('Combustível (R\$)', _fuel),
+            _field('Alimentação (R\$)', _food),
+            _field('Outras despesas (R\$)', _other),
             const SizedBox(height: 8),
             Text(
               'Total: ${formatMoney(_parsedTotal)}',

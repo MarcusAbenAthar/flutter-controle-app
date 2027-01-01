@@ -1,96 +1,363 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../application/day_closing_finalizer.dart';
+import '../application/day_closing_reconciler.dart';
+import '../application/financial_repository.dart';
 import '../application/ride_repository.dart';
+import '../application/sync_metadata.dart';
+import '../domain/day_closing.dart';
 import '../domain/ride_reports.dart';
+import '../domain/trip.dart';
+import 'daily_expenses_editor.dart';
+import 'financial_providers.dart';
 import 'formatters.dart';
 import 'ride_providers.dart';
 
-/// Today's overview reuses the domain report rules rather than duplicating
-/// financial aggregation inside the presentation layer.
+/// Today's overview and reconciled daily close.
 class FenixHomePage extends ConsumerWidget {
   const FenixHomePage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final repository = ref.watch(rideRepositoryProvider);
-    return StreamBuilder<List<SyncedRide>>(
-      stream: repository.watchRides(),
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
+    final rideRepository = ref.watch(rideRepositoryProvider);
+    final financialRepository = ref.watch(financialRepositoryProvider);
+    return StreamBuilder<SyncedCollection<SyncedRide>>(
+      stream: rideRepository.watchRideCollection(),
+      builder: (context, rideSnapshot) {
+        if (rideSnapshot.hasError) {
           return const Center(
             child: Text('Erro ao carregar corridas do Firestore.'),
           );
         }
-        if (!snapshot.hasData) {
+        if (!rideSnapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
         }
+        return StreamBuilder<SyncedCollection<SyncedValue<DailyEntry>>>(
+          stream: financialRepository.watchEntryCollection(),
+          builder: (context, entrySnapshot) {
+            if (entrySnapshot.hasError) {
+              return const Center(
+                child: Text('Erro ao carregar lançamentos financeiros.'),
+              );
+            }
+            if (!entrySnapshot.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
 
-        final now = DateTime.now();
-        final startOfDay = DateTime(now.year, now.month, now.day);
-        final endOfDay = startOfDay.add(const Duration(days: 1));
-        final rides = snapshot.data!.map((item) => item.ride).toList();
-        final registeredToday = rides.where((ride) {
-          final createdAt = DateTime.fromMillisecondsSinceEpoch(
-            ride.createdAtUtcMs,
-            isUtc: true,
-          ).toLocal();
-          return !createdAt.isBefore(startOfDay) &&
-              createdAt.isBefore(endOfDay);
-        }).length;
-        final summary = RideReportSummary.calculate(
-          rides: rides,
-          now: now,
-          period: RideReportPeriod.today,
-        );
+            final now = DateTime.now();
+            final startOfDay = DateTime(now.year, now.month, now.day);
+            final endOfDay = startOfDay.add(const Duration(days: 1));
+            final rides = rideSnapshot.data!.values
+                .map((item) => item.ride)
+                .toList(growable: false);
+            final registeredToday = rides.where((ride) {
+              final createdAt = DateTime.fromMillisecondsSinceEpoch(
+                ride.createdAtUtcMs,
+                isUtc: true,
+              ).toLocal();
+              return !createdAt.isBefore(startOfDay) &&
+                  createdAt.isBefore(endOfDay);
+            }).length;
+            final summary = RideReportSummary.calculate(
+              rides: rides,
+              now: now,
+              period: RideReportPeriod.today,
+            );
 
-        return ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            Text(
-              'Resumo de hoje',
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            const SizedBox(height: 16),
-            _TodayMetric(
-              label: 'Corridas registradas hoje',
-              value: '$registeredToday',
-            ),
-            _TodayMetric(
-              label: 'Corridas de app confirmadas',
-              value: '${summary.overall.rideCount}',
-            ),
-            _TodayMetric(
-              label: 'Faturamento confirmado — Uber e 99',
-              value: formatMoney(summary.overall.gross),
-            ),
-            _TodayMetric(
-              label: 'Distância das viagens de app',
-              value: formatDistance(summary.overall.tripDistanceMeters),
-            ),
-            _TodayMetric(
-              label: 'Corridas particulares confirmadas',
-              value: '${summary.privateRides.rideCount}',
-            ),
-            _TodayMetric(
-              label: 'Receita particular (separada)',
-              value: formatMoney(summary.privateRides.gross),
-            ),
-            if (snapshot.data!.any((item) => item.hasPendingWrites))
-              const Text('Existem alterações aguardando sincronização.'),
-            if (snapshot.data!.any((item) => item.isFromCache))
-              const Text('Parte dos dados foi carregada do cache.'),
-            const SizedBox(height: 12),
-            const Text(
-              'O faturamento de Uber e 99 não inclui corridas particulares. '
-              'Somente corridas concluídas, confirmadas e com distância '
-              'positiva entram nos totais.',
-            ),
-          ],
+            return ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                Text(
+                  'Resumo de hoje',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 16),
+                _TodayMetric(
+                  label: 'Corridas registradas hoje',
+                  value: '$registeredToday',
+                ),
+                _TodayMetric(
+                  label: 'Corridas de app confirmadas',
+                  value: '${summary.overall.rideCount}',
+                ),
+                _TodayMetric(
+                  label: 'Faturamento confirmado — Uber e 99',
+                  value: formatMoney(summary.overall.gross),
+                ),
+                _TodayMetric(
+                  label: 'Distância das viagens de app',
+                  value: formatDistance(summary.overall.tripDistanceMeters),
+                ),
+                _TodayMetric(
+                  label: 'Corridas particulares confirmadas',
+                  value: '${summary.privateRides.rideCount}',
+                ),
+                _TodayMetric(
+                  label: 'Receita particular (separada)',
+                  value: formatMoney(summary.privateRides.gross),
+                ),
+                const SizedBox(height: 16),
+                DailyExpensesEditor(
+                  date: _dateKey(now),
+                  repository: financialRepository,
+                  entry: _entryForDate(entrySnapshot.data!.values, _dateKey(now)),
+                ),
+                const SizedBox(height: 16),
+                _DailyClosingPanel(
+                  date: _dateKey(now),
+                  rides: rideSnapshot.data!,
+                  entries: entrySnapshot.data!,
+                  financialRepository: financialRepository,
+                ),
+                if (rideSnapshot.data!.values.any(
+                  (item) => item.hasPendingWrites,
+                ))
+                  const Text('Existem corridas aguardando sincronização.'),
+                if (rideSnapshot.data!.isFromCache ||
+                    entrySnapshot.data!.isFromCache)
+                  const Text(
+                    'Parte dos dados veio do cache; o fechamento ficará '
+                    'bloqueado até a confirmação do servidor.',
+                  ),
+                const SizedBox(height: 12),
+                const Text(
+                  'O faturamento de Uber e 99 não inclui corridas particulares. '
+                  'Somente corridas concluídas, confirmadas e com distância '
+                  'positiva entram nos totais.',
+                ),
+              ],
+            );
+          },
         );
       },
     );
   }
+
+  static String _dateKey(DateTime value) =>
+      '${value.year.toString().padLeft(4, '0')}-'
+      '${value.month.toString().padLeft(2, '0')}-'
+      '${value.day.toString().padLeft(2, '0')}';
+
+  static DailyEntry? _entryForDate(
+    List<SyncedValue<DailyEntry>> entries,
+    String date,
+  ) {
+    for (final entry in entries) {
+      if (entry.value.date == date) return entry.value;
+    }
+    return null;
+  }
+}
+
+class _DailyClosingPanel extends ConsumerStatefulWidget {
+  const _DailyClosingPanel({
+    required this.date,
+    required this.rides,
+    required this.entries,
+    required this.financialRepository,
+  });
+
+  final String date;
+  final SyncedCollection<SyncedRide> rides;
+  final SyncedCollection<SyncedValue<DailyEntry>> entries;
+  final FinancialRepository financialRepository;
+
+  @override
+  ConsumerState<_DailyClosingPanel> createState() => _DailyClosingPanelState();
+}
+
+class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
+  final _odometer = TextEditingController();
+  final _quantityParser = const BrazilianQuantityParser();
+  LegacyIncomeResolution _appLegacyResolution =
+      LegacyIncomeResolution.unresolved;
+  LegacyIncomeResolution _privateLegacyResolution =
+      LegacyIncomeResolution.unresolved;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _odometer.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final meters = _quantityParser.parseScaled(_odometer.text, scale: 3) ?? 0;
+    final reconciliation = const DayClosingReconciler().reconcile(
+      date: widget.date,
+      rides: widget.rides,
+      entries: widget.entries,
+      finalOdometerMeters: meters,
+      appLegacyIncomeResolution: _appLegacyResolution,
+      privateLegacyIncomeResolution: _privateLegacyResolution,
+    );
+    final entry = FenixHomePage._entryForDate(
+      widget.entries.values,
+      widget.date,
+    );
+    final hasLegacyApp = entry?.appGross.isPositive ?? false;
+    final hasLegacyPrivate = entry?.privateAndBonusIncome.isPositive ?? false;
+    final closing = reconciliation.preview.closing;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Fechamento diário',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _odometer,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'Hodômetro final (km)',
+                helperText: 'Informe a leitura do painel, não a distância do dia.',
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+            const SizedBox(height: 12),
+            _ClosingLine('Receita Uber e 99', formatMoney(closing.confirmedAppGross)),
+            _ClosingLine('Receita particular', formatMoney(closing.confirmedPrivateGross)),
+            if (hasLegacyApp) ...[
+              const SizedBox(height: 8),
+              const Text('Valor manual antigo de aplicativos:'),
+              DropdownButton<LegacyIncomeResolution>(
+                value: _appLegacyResolution,
+                isExpanded: true,
+                items: const [
+                  DropdownMenuItem(
+                    value: LegacyIncomeResolution.unresolved,
+                    child: Text('Revisar antes de fechar'),
+                  ),
+                  DropdownMenuItem(
+                    value: LegacyIncomeResolution.confirmedDuplicate,
+                    child: Text('É duplicado — não somar'),
+                  ),
+                  DropdownMenuItem(
+                    value: LegacyIncomeResolution.supplemental,
+                    child: Text('É receita adicional — somar'),
+                  ),
+                ],
+                onChanged: (value) => setState(() {
+                  _appLegacyResolution =
+                      value ?? LegacyIncomeResolution.unresolved;
+                }),
+              ),
+            ],
+            if (hasLegacyPrivate) ...[
+              const SizedBox(height: 8),
+              const Text('Valor manual antigo particular/bonificação:'),
+              DropdownButton<LegacyIncomeResolution>(
+                value: _privateLegacyResolution,
+                isExpanded: true,
+                items: const [
+                  DropdownMenuItem(
+                    value: LegacyIncomeResolution.unresolved,
+                    child: Text('Revisar antes de fechar'),
+                  ),
+                  DropdownMenuItem(
+                    value: LegacyIncomeResolution.confirmedDuplicate,
+                    child: Text('É duplicado — não somar'),
+                  ),
+                  DropdownMenuItem(
+                    value: LegacyIncomeResolution.supplemental,
+                    child: Text('É receita adicional — somar'),
+                  ),
+                ],
+                onChanged: (value) => setState(() {
+                  _privateLegacyResolution =
+                      value ?? LegacyIncomeResolution.unresolved;
+                }),
+              ),
+            ],
+            const Divider(height: 24),
+            _ClosingLine(
+              'Receita adicional classificada',
+              formatMoney(closing.manualAdditionalIncome),
+            ),
+            _ClosingLine('Despesas', formatMoney(closing.expenses)),
+            _ClosingLine('Resultado líquido', formatMoney(closing.netResult)),
+            _ClosingLine('Corridas confirmadas', '${closing.rideCount}'),
+            _ClosingLine(
+              'Distância registrada nas corridas',
+              formatDistance(closing.totalRideDistanceMeters),
+            ),
+            if (reconciliation.pendingRideCount > 0 ||
+                reconciliation.hasPendingEntry)
+              const Text('Há alterações pendentes de sincronização.'),
+            if (reconciliation.hasCachedData)
+              const Text('Aguardando leitura confirmada do servidor.'),
+            if (reconciliation.preview.legacyIncomeNeedsReview)
+              const Text('Classifique os valores manuais antigos para continuar.'),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: _saving ||
+                      meters <= 0 ||
+                      !reconciliation.canFinalize
+                  ? null
+                  : () => _finalize(reconciliation),
+              icon: _saving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.lock_outline),
+              label: Text(_saving ? 'Fechando...' : 'Finalizar dia'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _finalize(
+    DayClosingReconciliation reconciliation,
+  ) async {
+    setState(() => _saving = true);
+    try {
+      await DayClosingFinalizer(widget.financialRepository).finalize(
+        reconciliation,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Dia finalizado e salvo no Firebase.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Não foi possível finalizar: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+}
+
+class _ClosingLine extends StatelessWidget {
+  const _ClosingLine(this.label, this.value);
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      children: [
+        Expanded(child: Text(label)),
+        Text(value, style: Theme.of(context).textTheme.titleSmall),
+      ],
+    ),
+  );
 }
 
 class _TodayMetric extends StatelessWidget {

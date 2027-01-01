@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:controle_fenix/src/application/financial_repository.dart';
 import 'package:controle_fenix/src/application/ride_repository.dart';
+import 'package:controle_fenix/src/application/sync_metadata.dart';
 import 'package:controle_fenix/src/domain/money.dart';
 import 'package:controle_fenix/src/domain/trip.dart';
 import 'package:controle_fenix/src/presentation/fenix_home_page.dart';
+import 'package:controle_fenix/src/presentation/financial_providers.dart';
 import 'package:controle_fenix/src/presentation/ride_providers.dart';
 
 class _FakeRideRepository implements RideRepository {
@@ -20,7 +23,60 @@ class _FakeRideRepository implements RideRepository {
   ]);
 
   @override
+  Stream<SyncedCollection<SyncedRide>> watchRideCollection() =>
+      Stream.value(
+        SyncedCollection(
+          values: [
+            for (final ride in rides)
+              SyncedRide(
+                ride: ride,
+                isFromCache: false,
+                hasPendingWrites: false,
+              ),
+          ],
+          isFromCache: false,
+          hasPendingWrites: false,
+        ),
+      );
+
+  @override
   Future<void> putRide(Ride ride) async {}
+}
+
+class _FakeFinancialRepository implements FinancialRepository {
+  @override
+  Stream<List<SyncedValue<DailyEntry>>> watchEntries() => Stream.value([]);
+
+  @override
+  Stream<SyncedCollection<SyncedValue<DailyEntry>>> watchEntryCollection() =>
+      Stream.value(
+        const SyncedCollection(
+          values: [],
+          isFromCache: false,
+          hasPendingWrites: false,
+        ),
+      );
+
+  @override
+  Future<void> putEntry(DailyEntry entry) async {}
+
+  @override
+  Future<void> deleteEntry(String date) async {}
+
+  @override
+  Stream<List<SyncedValue<DayClosing>>> watchClosings() => Stream.value([]);
+
+  @override
+  Future<void> putClosing(DayClosing closing) async {}
+
+  @override
+  Future<void> deleteClosing(String date) async {}
+
+  @override
+  Stream<SyncedValue<DriverSettings>?> watchSettings() => Stream.value(null);
+
+  @override
+  Future<void> putSettings(DriverSettings settings) async {}
 }
 
 void main() {
@@ -80,6 +136,9 @@ void main() {
       ProviderScope(
         overrides: [
           rideRepositoryProvider.overrideWithValue(_FakeRideRepository(rides)),
+          financialRepositoryProvider.overrideWithValue(
+            _FakeFinancialRepository(),
+          ),
         ],
         child: const MaterialApp(home: Scaffold(body: FenixHomePage())),
       ),
@@ -91,5 +150,6 @@ void main() {
     expect(find.text('R\$ 25,00'), findsOneWidget);
     expect(find.text('Corridas particulares confirmadas'), findsOneWidget);
     expect(find.text('R\$ 90,00'), findsOneWidget);
+    expect(find.text('Fechamento diário'), findsOneWidget);
   });
 }

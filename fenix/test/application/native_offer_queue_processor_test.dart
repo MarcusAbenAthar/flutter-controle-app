@@ -1,3 +1,5 @@
+Warning: Package resolution error when reading "analysis_options.yaml" file for "test/application/native_offer_queue_processor_test.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/home/runner/work/flutter-controle-app/flutter-controle-app/fenix/analysis_options.yaml".
 import 'package:flutter_test/flutter_test.dart';
 import 'package:controle_fenix/src/application/native_offer_queue_processor.dart';
 import 'package:controle_fenix/src/application/offer_read_engine.dart';
@@ -51,50 +53,48 @@ void main() {
     phase: 'oferta',
   );
 
-  test('keeps incomplete card events queued until OCR completes the read', () async {
-    final tree = offerEvent(
-      id: 'tree-1',
-      lines: const [
-        'UberX',
-        'R\$ 18,50',
-        '4 min (1,2 km)',
-        'Exclusivo',
-        'Aceitar',
-      ],
-    );
-    final ocr = offerEvent(id: 'ocr-1', captureOrigin: 'ocr');
-    final queue = FakeNativeQueue([tree]);
-    final persisted = <String, OfferReadResult>{};
-    final processor = NativeOfferQueueProcessor(
-      queue: queue,
-      persist: (key, result) async => persisted[key] = result,
-    );
-
-    final first = await processor.drain(nowUtcMs: capturedAt + 1000);
-    expect(first.deferredAppearances, 1);
-    expect(first.acknowledgedEventIds, isEmpty);
-    expect(queue.events.map((event) => event.id), ['tree-1']);
-
-    queue.events.add(ocr);
-    final second = await processor.drain(nowUtcMs: capturedAt + 2000);
-
-    expect(second.persistedOffers, 1);
-    expect(second.acknowledgedEventIds, {'tree-1', 'ocr-1'});
-    expect(queue.acknowledged, {'tree-1', 'ocr-1'});
-    expect(persisted, hasLength(1));
-    expect(persisted['appearance-1']!.readyForAcceptance, isTrue);
-  });
-
-  test('late OCR in the same batch is processed before expiry', () async {
-    final queue = FakeNativeQueue([
-      offerEvent(
-        id: 'tree-late',
+  test(
+    'keeps incomplete card events queued until OCR completes the read',
+    () async {
+      final tree = offerEvent(
+        id: 'tree-1',
         lines: const [
           'UberX',
           'R\$ 18,50',
           '4 min (1,2 km)',
           'Exclusivo',
+          'Aceitar',
         ],
+      );
+      final ocr = offerEvent(id: 'ocr-1', captureOrigin: 'ocr');
+      final queue = FakeNativeQueue([tree]);
+      final persisted = <String, OfferReadResult>{};
+      final processor = NativeOfferQueueProcessor(
+        queue: queue,
+        persist: (key, result) async => persisted[key] = result,
+      );
+
+      final first = await processor.drain(nowUtcMs: capturedAt + 1000);
+      expect(first.deferredAppearances, 1);
+      expect(first.acknowledgedEventIds, isEmpty);
+      expect(queue.events.map((event) => event.id), ['tree-1']);
+
+      queue.events.add(ocr);
+      final second = await processor.drain(nowUtcMs: capturedAt + 2000);
+
+      expect(second.persistedOffers, 1);
+      expect(second.acknowledgedEventIds, {'tree-1', 'ocr-1'});
+      expect(queue.acknowledged, {'tree-1', 'ocr-1'});
+      expect(persisted, hasLength(1));
+      expect(persisted['appearance-1']!.readyForAcceptance, isTrue);
+    },
+  );
+
+  test('late OCR in the same batch is processed before expiry', () async {
+    final queue = FakeNativeQueue([
+      offerEvent(
+        id: 'tree-late',
+        lines: const ['UberX', 'R\$ 18,50', '4 min (1,2 km)', 'Exclusivo'],
       ),
       offerEvent(id: 'ocr-late', captureOrigin: 'ocr'),
     ]);
@@ -113,72 +113,71 @@ void main() {
     expect(persisted['appearance-1']!.readyForAcceptance, isTrue);
   });
 
-  test('expires an incomplete appearance only after the configured age', () async {
-    final queue = FakeNativeQueue([
-      offerEvent(
-        id: 'tree-expired',
-        lines: const [
-          'UberX',
-          'R\$ 18,50',
-          '4 min (1,2 km)',
-          'Exclusivo',
-        ],
-      ),
-    ]);
-    final persisted = <String, OfferReadResult>{};
-    final processor = NativeOfferQueueProcessor(
-      queue: queue,
-      maxIncompleteAgeMs: 1000,
-      persist: (key, result) async => persisted[key] = result,
-    );
+  test(
+    'expires an incomplete appearance only after the configured age',
+    () async {
+      final queue = FakeNativeQueue([
+        offerEvent(
+          id: 'tree-expired',
+          lines: const ['UberX', 'R\$ 18,50', '4 min (1,2 km)', 'Exclusivo'],
+        ),
+      ]);
+      final persisted = <String, OfferReadResult>{};
+      final processor = NativeOfferQueueProcessor(
+        queue: queue,
+        maxIncompleteAgeMs: 1000,
+        persist: (key, result) async => persisted[key] = result,
+      );
 
-    final report = await processor.drain(nowUtcMs: capturedAt + 1001);
+      final report = await processor.drain(nowUtcMs: capturedAt + 1001);
 
-    expect(report.expiredOffers, 1);
-    expect(report.acknowledgedEventIds, {'tree-expired'});
-    expect(persisted['appearance-1']!.status,
-        OfferReadStatus.expiredIncomplete);
-    expect(persisted['appearance-1']!.readyForAcceptance, isFalse);
-  });
+      expect(report.expiredOffers, 1);
+      expect(report.acknowledgedEventIds, {'tree-expired'});
+      expect(
+        persisted['appearance-1']!.status,
+        OfferReadStatus.expiredIncomplete,
+      );
+      expect(persisted['appearance-1']!.readyForAcceptance, isFalse);
+    },
+  );
 
-  test('persists a conflicting appearance before acknowledging its events',
-      () async {
-    final queue = FakeNativeQueue([
-      offerEvent(
-        id: 'tree-conflict',
-        lines: const [
-          'UberX',
-          'R\$ 18,50',
-          '4 min (1,2 km)',
-          'Exclusivo',
-        ],
-      ),
-      offerEvent(
-        id: 'ocr-conflict',
-        captureOrigin: 'ocr',
-        lines: const [
-          'UberX',
-          'R\$ 18,50',
-          'R\$ 22,00',
-          '4 min (1,2 km)',
-          '12 min (6,0 km)',
-          'Exclusivo',
-        ],
-      ),
-    ]);
-    final persisted = <String, OfferReadResult>{};
-    final processor = NativeOfferQueueProcessor(
-      queue: queue,
-      persist: (key, result) async => persisted[key] = result,
-    );
+  test(
+    'persists a conflicting appearance before acknowledging its events',
+    () async {
+      final queue = FakeNativeQueue([
+        offerEvent(
+          id: 'tree-conflict',
+          lines: const ['UberX', 'R\$ 18,50', '4 min (1,2 km)', 'Exclusivo'],
+        ),
+        offerEvent(
+          id: 'ocr-conflict',
+          captureOrigin: 'ocr',
+          lines: const [
+            'UberX',
+            'R\$ 18,50',
+            'R\$ 22,00',
+            '4 min (1,2 km)',
+            '12 min (6,0 km)',
+            'Exclusivo',
+          ],
+        ),
+      ]);
+      final persisted = <String, OfferReadResult>{};
+      final processor = NativeOfferQueueProcessor(
+        queue: queue,
+        persist: (key, result) async => persisted[key] = result,
+      );
 
-    final report = await processor.drain(nowUtcMs: capturedAt + 1000);
+      final report = await processor.drain(nowUtcMs: capturedAt + 1000);
 
-    expect(report.conflictedOffers, 1);
-    expect(report.acknowledgedEventIds, {'tree-conflict', 'ocr-conflict'});
-    expect(persisted['appearance-1']!.status,
-        OfferReadStatus.conflictingAppearance);
-  });
+      expect(report.conflictedOffers, 1);
+      expect(report.acknowledgedEventIds, {'tree-conflict', 'ocr-conflict'});
+      expect(
+        persisted['appearance-1']!.status,
+        OfferReadStatus.conflictingAppearance,
+      );
+    },
+  );
 
   test('does not acknowledge lifecycle events in the offer reader', () async {
     final lifecycle = NativeReaderEvent(
@@ -218,3 +217,4 @@ void main() {
     expect(queue.events, hasLength(1));
   });
 }
+Formatted 1 file (1 changed) in 0.01 seconds.

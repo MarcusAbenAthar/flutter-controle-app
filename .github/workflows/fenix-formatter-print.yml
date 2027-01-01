@@ -1,0 +1,27 @@
+name: Fenix formatter print
+
+on:
+  push:
+    branches:
+      - "fênix"
+    paths:
+      - "fenix/lib/src/application/offer_read_engine.dart"
+      - "fenix/test/application/offer_read_engine_test.dart"
+      - "fenix/lib/src/platform/ride_offer_parser.dart"
+      - "fenix/test/platform/ride_offer_parser_test.dart"
+      - ".github/workflows/fenix-formatter-print.yml"
+
+jobs:
+  print:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.4"
+          channel: stable
+      - name: Print canonical formatted files
+        run: |
+          cd fenix
+          flutter pub get
+          dart format --output=show lib/src/application/offer_read_engine.dart test/application/offer_read_engine_test.dart lib/src/platform/ride_offer_parser.dart test/platform/ride_offer_parser_test.dart

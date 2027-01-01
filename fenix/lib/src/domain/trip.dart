@@ -14,7 +14,7 @@ enum RideStatus {
 
 enum OfferKind { exclusive, radar, list, scheduled, unknown }
 
-enum CaptureSource { accessibilityTree, onDeviceOcr, manual }
+enum CaptureSource { accessibilityTree, onDeviceOcr, combined, manual }
 
 /// Geographic label only. Never store street, house number or passenger data.
 class Locality {

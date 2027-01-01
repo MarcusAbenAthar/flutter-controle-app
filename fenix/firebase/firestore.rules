@@ -123,7 +123,7 @@ service cloud.firestore {
       ];
       return validDate(d.date)
         && d.date == docId
-        && nonNegativeInt(d.finalOdometerMeters, 2000000)
+        && nonNegativeInt(d.finalOdometerMeters, 2000000000)
         && nonNegativeInt(d.confirmedAppGrossCents, 100000000)
         && nonNegativeInt(d.rideCount, 10000)
         && (

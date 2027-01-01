@@ -47,7 +47,7 @@ class DayClosing {
   void validate() {
     if (!_isValidDate(date) ||
         finalOdometerMeters < 0 ||
-        finalOdometerMeters > 2000000 ||
+        finalOdometerMeters > 2000000000 ||
         confirmedAppGross.isNegative ||
         confirmedPrivateGross.isNegative ||
         manualAdditionalIncome.isNegative ||
@@ -79,7 +79,7 @@ class DayClosing {
     DateTime? now,
   }) {
     if (!_isValidDate(date)) throw ArgumentError.value(date, 'date');
-    if (finalOdometerMeters < 0 || finalOdometerMeters > 2000000) {
+    if (finalOdometerMeters < 0 || finalOdometerMeters > 2000000000) {
       throw ArgumentError.value(finalOdometerMeters, 'finalOdometerMeters');
     }
 

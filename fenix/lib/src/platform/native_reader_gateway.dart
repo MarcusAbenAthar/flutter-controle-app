@@ -103,6 +103,7 @@ class NativeReaderGateway implements NativeReaderQueuePort {
 
   final MethodChannel _channel;
 
+  @override
   Future<List<NativeReaderEvent>> peek() async {
     final payload = await _channel.invokeMethod<String>('espiarFila');
     if (payload == null || payload.isEmpty) {
@@ -115,6 +116,7 @@ class NativeReaderGateway implements NativeReaderQueuePort {
     return List.unmodifiable(decoded.map(NativeReaderEvent.fromJson));
   }
 
+  @override
   Future<void> confirmProcessed(Iterable<String> eventIds) async {
     final ids = eventIds.toSet().toList(growable: false);
     if (ids.isEmpty) return;

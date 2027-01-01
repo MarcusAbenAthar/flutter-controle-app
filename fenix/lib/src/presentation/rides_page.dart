@@ -43,8 +43,18 @@ class FenixRidesPage extends ConsumerWidget {
                 subtitle: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(_localityLabel(ride.pickupLocality, 'Origem não informada')),
-                    Text(_localityLabel(ride.destinationLocality, 'Destino não informado')),
+                    Text(
+                      _localityLabel(
+                        ride.pickupLocality,
+                        'Origem não informada',
+                      ),
+                    ),
+                    Text(
+                      _localityLabel(
+                        ride.destinationLocality,
+                        'Destino não informado',
+                      ),
+                    ),
                     Text(
                       '${formatDistance(ride.tripDistanceMeters)} • '
                       '${formatDuration(ride.actualDurationSeconds > 0 ? ride.actualDurationSeconds : ride.estimatedDurationSeconds)}',

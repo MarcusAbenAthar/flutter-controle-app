@@ -41,9 +41,18 @@ class FenixReportsPage extends ConsumerWidget {
               style: Theme.of(context).textTheme.headlineSmall,
             ),
             const SizedBox(height: 16),
-            _MetricCard(label: 'Corridas confirmadas', value: '${confirmed.length}'),
-            _MetricCard(label: 'Faturamento confirmado', value: formatMoney(Money(grossCents))),
-            _MetricCard(label: 'Distância das corridas', value: formatDistance(distanceMeters)),
+            _MetricCard(
+              label: 'Corridas confirmadas',
+              value: '${confirmed.length}',
+            ),
+            _MetricCard(
+              label: 'Faturamento confirmado',
+              value: formatMoney(Money(grossCents)),
+            ),
+            _MetricCard(
+              label: 'Distância das corridas',
+              value: formatDistance(distanceMeters),
+            ),
             const SizedBox(height: 12),
             const Text(
               'Os valores incluem somente corridas concluídas, com valor '
@@ -67,10 +76,7 @@ class _MetricCard extends StatelessWidget {
     return Card(
       child: ListTile(
         title: Text(label),
-        trailing: Text(
-          value,
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
+        trailing: Text(value, style: Theme.of(context).textTheme.titleMedium),
       ),
     );
   }

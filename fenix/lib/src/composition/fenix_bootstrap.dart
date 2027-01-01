@@ -71,10 +71,7 @@ class _FenixBootstrapPageState extends State<FenixBootstrapPage> {
             ),
           );
         }
-        return FenixScope(
-          session: snapshot.data!,
-          child: const FenixShell(),
-        );
+        return FenixScope(session: snapshot.data!, child: const FenixShell());
       },
     );
   }

@@ -22,7 +22,8 @@ class _FakeRideRepository implements RideRepository {
 
 class _FakeFinancialRepository implements FinancialRepository {
   @override
-  Stream<List<SyncedValue<DailyEntry>>> watchEntries() => Stream.value(const []);
+  Stream<List<SyncedValue<DailyEntry>>> watchEntries() =>
+      Stream.value(const []);
 
   @override
   Future<void> putEntry(DailyEntry entry) async {}

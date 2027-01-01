@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:controle_fenix/src/application/financial_repository.dart';
 import 'package:controle_fenix/src/application/ride_repository.dart';
+import 'package:controle_fenix/src/application/sync_metadata.dart';
 import 'package:controle_fenix/src/domain/daily_entry.dart';
 import 'package:controle_fenix/src/domain/day_closing.dart';
 import 'package:controle_fenix/src/domain/finance.dart';
@@ -17,6 +18,15 @@ class _FakeRideRepository implements RideRepository {
   Stream<List<SyncedRide>> watchRides() => Stream.value(const []);
 
   @override
+  Stream<SyncedCollection<SyncedRide>> watchRideCollection() => Stream.value(
+    const SyncedCollection(
+      values: [],
+      isFromCache: false,
+      hasPendingWrites: false,
+    ),
+  );
+
+  @override
   Future<void> putRide(Ride ride) async {}
 }
 
@@ -24,6 +34,16 @@ class _FakeFinancialRepository implements FinancialRepository {
   @override
   Stream<List<SyncedValue<DailyEntry>>> watchEntries() =>
       Stream.value(const []);
+
+  @override
+  Stream<SyncedCollection<SyncedValue<DailyEntry>>> watchEntryCollection() =>
+      Stream.value(
+        const SyncedCollection(
+          values: [],
+          isFromCache: false,
+          hasPendingWrites: false,
+        ),
+      );
 
   @override
   Future<void> putEntry(DailyEntry entry) async {}

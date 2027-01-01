@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:controle_fenix/src/application/ride_repository.dart';
+import 'package:controle_fenix/src/application/sync_metadata.dart';
 import 'package:controle_fenix/src/domain/money.dart';
 import 'package:controle_fenix/src/domain/trip.dart';
 import 'package:controle_fenix/src/presentation/reports_page.dart';
@@ -15,6 +16,15 @@ class _FakeRideRepository implements RideRepository {
 
   @override
   Stream<List<SyncedRide>> watchRides() => Stream.value(rides);
+
+  @override
+  Stream<SyncedCollection<SyncedRide>> watchRideCollection() => Stream.value(
+    SyncedCollection(
+      values: rides,
+      isFromCache: rides.any((ride) => ride.isFromCache),
+      hasPendingWrites: rides.any((ride) => ride.hasPendingWrites),
+    ),
+  );
 
   @override
   Future<void> putRide(Ride ride) async {}

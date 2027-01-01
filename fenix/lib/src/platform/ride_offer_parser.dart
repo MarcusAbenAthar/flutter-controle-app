@@ -63,12 +63,16 @@ class PlatformRideOfferParser {
     final lines = event.textLines;
     final fareTokens = <String>[];
     for (final line in lines) {
-      fareTokens.addAll(
-        RegExp(
-          r'R\s*\$\s*[0-9][0-9.,]*',
-          caseSensitive: false,
-        ).allMatches(line).map((match) => match.group(0)!),
-      );
+      final matches = RegExp(
+        r'R\s*\$\s*[0-9][0-9.,]*',
+        caseSensitive: false,
+      ).allMatches(line);
+      for (final match in matches) {
+        // R$/km and R$/min are rates, not the offered trip fare.
+        // The Dart parser defends this contract independently of native filters.
+        if (_isRateSuffix(line.substring(match.end))) continue;
+        fareTokens.add(match.group(0)!);
+      }
     }
 
     final parsedFares = fareTokens
@@ -92,7 +96,7 @@ class PlatformRideOfferParser {
         }
       }
       for (final match in RegExp(
-        r'([0-9]+(?:[.,][0-9]+)?)\s*km\b',
+        r'([0-9]+(?:[.,][0-9]+)?)\s*km\b(?!\s*/\s*h\b)',
         caseSensitive: false,
       ).allMatches(line)) {
         final meters = _quantityParser.parseScaled(match.group(1)!, scale: 3);
@@ -147,6 +151,12 @@ class PlatformRideOfferParser {
       offer: offer,
       issues: List.unmodifiable(issues),
     );
+  }
+
+  bool _isRateSuffix(String suffix) {
+    final normalized = suffix.trimLeft().toLowerCase();
+    return RegExp(r'^(?:/\s*(?:km|min)\b|por\s+(?:km|min)\b)')
+        .hasMatch(normalized);
   }
 
   List<Locality> _extractLocalities(List<String> lines) {

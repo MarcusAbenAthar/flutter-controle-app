@@ -113,6 +113,15 @@ jobs:
             exit 1
           }
 
+      - name: V3 production wiring gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          SERVICE=android/app/src/main/kotlin/br/com/marcusaben/controle/CorridaAccessibilityService.java
+          grep -Fq 'OlhosV3.avaliar(' "$SERVICE" || { echo "::error::OlhosV3 não está ligado ao serviço de produção"; exit 1; }
+          grep -Fq 'RegrasV3.ehTelaMissaoOuPromocao(r.linhas)' "$SERVICE" || { echo "::error::OCR sem filtro de missão no caminho de produção"; exit 1; }
+          grep -Fq 'return true;' "$SERVICE" || exit 1
+
       - name: Build direta debug
         run: flutter build apk --debug --flavor direta
 

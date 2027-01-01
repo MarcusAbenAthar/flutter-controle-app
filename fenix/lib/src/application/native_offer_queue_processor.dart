@@ -4,10 +4,8 @@ import 'offer_read_engine.dart';
 
 /// Persists a sanitized offer-read result under a stable idempotency key.
 /// Implementations must complete only after the write is durably queued.
-typedef PersistOfferRead = Future<void> Function(
-  String idempotencyKey,
-  OfferReadResult result,
-);
+typedef PersistOfferRead =
+    Future<void> Function(String idempotencyKey, OfferReadResult result);
 
 class NativeOfferQueueReport {
   const NativeOfferQueueReport({

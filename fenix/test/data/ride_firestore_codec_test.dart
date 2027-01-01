@@ -21,20 +21,23 @@ void main() {
     valueConfirmed: true,
   );
 
-  test('automatic ride persists separate capture, appearance and cycle IDs', () {
-    final ride = automaticRide(cycleId: 'cycle-uuid-1');
-    final encoded = codec.encode(ride);
-    expect(encoded['captureId'], 'capture-1');
-    expect(encoded['appearanceId'], 'appearance-1');
-    expect(encoded['cycleId'], 'cycle-uuid-1');
-    expect(encoded['id'], 'cycle-uuid-1');
+  test(
+    'automatic ride persists separate capture, appearance and cycle IDs',
+    () {
+      final ride = automaticRide(cycleId: 'cycle-uuid-1');
+      final encoded = codec.encode(ride);
+      expect(encoded['captureId'], 'capture-1');
+      expect(encoded['appearanceId'], 'appearance-1');
+      expect(encoded['cycleId'], 'cycle-uuid-1');
+      expect(encoded['id'], 'cycle-uuid-1');
 
-    final decoded = codec.decode('cycle-uuid-1', encoded);
-    expect(decoded.captureId, 'capture-1');
-    expect(decoded.appearanceId, 'appearance-1');
-    expect(decoded.cycleId, 'cycle-uuid-1');
-    expect(decoded.contributesToConfirmedGross, isTrue);
-  });
+      final decoded = codec.decode('cycle-uuid-1', encoded);
+      expect(decoded.captureId, 'capture-1');
+      expect(decoded.appearanceId, 'appearance-1');
+      expect(decoded.cycleId, 'cycle-uuid-1');
+      expect(decoded.contributesToConfirmedGross, isTrue);
+    },
+  );
 
   test('automatic ride without a cycle identity cannot be persisted', () {
     expect(() => codec.encode(automaticRide()), throwsArgumentError);
@@ -42,9 +45,7 @@ void main() {
 
   test('automatic ride ID cannot diverge from its cycle identity', () {
     expect(
-      () => codec.encode(
-        automaticRide(cycleId: 'cycle-uuid-2', id: 'ride-2'),
-      ),
+      () => codec.encode(automaticRide(cycleId: 'cycle-uuid-2', id: 'ride-2')),
       throwsArgumentError,
     );
   });

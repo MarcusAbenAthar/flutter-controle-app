@@ -133,3 +133,40 @@ prova do pacote em [HISTORICO-FEEDBACK.md](HISTORICO-FEEDBACK.md).
 | Estado "em corrida" preso 90 min (id 15) | sinal `CorridaAccessibilityService.java:1351-1360`; janela `AtualizacaoAutomatica.java:129`/`:355-368`; manual liberado `tela_conta.dart:125` | Manual corrigido; estado continua |
 | Base/parada viram candidatos | Dart só "tarifa base" `leitura_parser.dart:904`; OCR nativo nem isso `LeitorDecisoes.java:213-226`; contaminação `:1011-1015`/`:1231-1236` | Aberto |
 | Formatos R$36,18 / 21.12 km / R$ 8.63 | `leitura_parser.dart:877-879`/`:1126`/`:309-312`; nativo `:955-964` | Corrigido; falta regressão formato exato 8.63 |
+
+## Defeitos provados contra a verdade de rua (31/12/2026, feedback 18)
+
+Reconciliação completa em
+[HISTORICO-FEEDBACK.md](HISTORICO-FEEDBACK.md) (seção feedback 18):
+rua = Uber 15 corridas/R$ 344,47 + 99 4 corridas/R$ 155,78 = 19
+corridas/R$ 500,25, mais R$ 56,00 de missão fora das corridas; app às
+23:11 = Conferir 6 + Feitas 13. A contagem 19 = 19 fecha por
+coincidência; a composição não fecha. Defeitos do V2 agora provados
+contra a rua, não só contra o pacote:
+
+- **Fragmentação card→aceite→fecho (noite de 31/12):** 20:33 real
+  R$ 46,40/15,77 km virou 2 registros (R$ 0/5,3 km aguardando +
+  R$ 46,40/0,3 km reajuste); 20:03 real R$ 31,60/14,33 km virou 3
+  fragmentos (R$ 0/1,2 km, R$ 5,00/18,0 km sem origem na rua,
+  R$ 0/1,1 km), nenhum com valor/km reais; 19:40 real R$ 30,35 perdeu
+  o valor (R$ 0/16,0 km aguardando, km de estimativa de card).
+  Mecanismo candidato já documentado na tabela acima — captureId
+  ausente/invertido (`CorridaAccessibilityService.java:1992-1999`,
+  `:2083-2092`; `leitura_filas.dart:1933-1935`) e pendente sem
+  valor/km (`leitura_filas.dart:4118-4136`, `:4508-4513`); qual buraco
+  disparou em cada fragmento depende do pacote 18 (lacuna declarada).
+- **Missão como corrida — provado:** a rua separa 2 × R$ 28,00 de
+  missão (15:24/15:25) das corridas; o V2 fechou R$ 28,00 como valor
+  de corrida ×2 (feedbacks 16/17). Código já citado na tabela acima
+  (`leitura_parser.dart:345-381`, `:885-929`, `:1038-1086`;
+  `leitura_filas.dart:4176`; `LeitorDecisoes.java:213-227`). Deixa de
+  ser "indício forte": contra a rua, é fato.
+- **Duplicado mesmo valor — provado:** uma corrida real de R$ 16,21
+  (15:50, 3,39 km) gerou dois registros (3,5 km e 4,5 km, feedback
+  17). Código já citado na tabela acima (`leitura_filas.dart:183-187`,
+  `:1102-1104`, tombstone `:132-149`/`:527-534`).
+- **Lacunas que o V2 não deixa fechar:** Feitas (13) sem lista no
+  print e pacote 18 em abertura impedem conferir as 4 corridas 99
+  (incl. R$ 68,83 das 17:54) e a divergência R$ 18,40 × R$ 18,70;
+  origem do fragmento R$ 5,00 sem prova. Cancelada de 15:49
+  (R$ 0,00) não deve virar registro — sem prova de que virou.

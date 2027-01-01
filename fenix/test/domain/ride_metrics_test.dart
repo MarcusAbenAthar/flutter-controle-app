@@ -15,34 +15,22 @@ void main() {
 
   test('fare per kilometre uses integer cents and rounds to nearest cent', () {
     expect(
-      RideMetrics.farePerKm(
-        fare: const Money(2500),
-        distanceMeters: 10000,
-      ),
+      RideMetrics.farePerKm(fare: const Money(2500), distanceMeters: 10000),
       const Money(2500),
     );
     expect(
-      RideMetrics.farePerKm(
-        fare: const Money(2500),
-        distanceMeters: 15000,
-      ),
+      RideMetrics.farePerKm(fare: const Money(2500), distanceMeters: 15000),
       const Money(1667),
     );
   });
 
   test('missing fare or distance has no rate', () {
     expect(
-      RideMetrics.farePerKm(
-        fare: Money.zero,
-        distanceMeters: 10000,
-      ),
+      RideMetrics.farePerKm(fare: Money.zero, distanceMeters: 10000),
       isNull,
     );
     expect(
-      RideMetrics.farePerKm(
-        fare: const Money(1000),
-        distanceMeters: 0,
-      ),
+      RideMetrics.farePerKm(fare: const Money(1000), distanceMeters: 0),
       isNull,
     );
   });

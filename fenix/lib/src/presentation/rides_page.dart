@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../application/ride_repository.dart';
-import '../domain/money.dart';
 import '../domain/ride_metrics.dart';
 import '../domain/trip.dart';
 import 'formatters.dart';
@@ -42,12 +41,14 @@ class FenixRidesPage extends ConsumerWidget {
                 : ride.finalFare;
             final fareLabel = confirmed
                 ? 'Valor confirmado'
-                : ride.status == RideStatus.completed && ride.finalFare.isPositive
+                : ride.status == RideStatus.completed &&
+                      ride.finalFare.isPositive
                 ? 'Valor em revisão'
                 : ride.offeredFare.isPositive
                 ? 'Valor da oferta'
                 : 'Valor não informado';
-            final canShowRates = confirmed ||
+            final canShowRates =
+                confirmed ||
                 (ride.status != RideStatus.completed &&
                     ride.offeredFare.isPositive);
             final tripRate = canShowRates
@@ -117,10 +118,22 @@ class FenixRidesPage extends ConsumerWidget {
                       spacing: 18,
                       runSpacing: 8,
                       children: [
-                        _Metric(label: 'Viagem', value: formatDistance(ride.tripDistanceMeters)),
-                        _Metric(label: 'Até embarque', value: formatDistance(ride.pickupDistanceMeters)),
-                        _Metric(label: 'Total', value: formatDistance(totalDistance)),
-                        _Metric(label: 'Tempo', value: formatDuration(duration)),
+                        _Metric(
+                          label: 'Viagem',
+                          value: formatDistance(ride.tripDistanceMeters),
+                        ),
+                        _Metric(
+                          label: 'Até embarque',
+                          value: formatDistance(ride.pickupDistanceMeters),
+                        ),
+                        _Metric(
+                          label: 'Total',
+                          value: formatDistance(totalDistance),
+                        ),
+                        _Metric(
+                          label: 'Tempo',
+                          value: formatDuration(duration),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 12),
@@ -146,12 +159,16 @@ class FenixRidesPage extends ConsumerWidget {
                         children: [
                           if (tripRate != null)
                             _Metric(
-                              label: confirmed ? 'R\$/km viagem' : 'Oferta/km viagem',
+                              label: confirmed
+                                  ? 'R\$/km viagem'
+                                  : 'Oferta/km viagem',
                               value: formatMoney(tripRate),
                             ),
                           if (totalRate != null)
                             _Metric(
-                              label: confirmed ? 'R\$/km total' : 'Oferta/km total',
+                              label: confirmed
+                                  ? 'R\$/km total'
+                                  : 'Oferta/km total',
                               value: formatMoney(totalRate),
                             ),
                         ],

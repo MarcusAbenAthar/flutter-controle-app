@@ -14,10 +14,7 @@ class RideMetrics {
     return pickupDistanceMeters + tripDistanceMeters;
   }
 
-  static Money? farePerKm({
-    required Money fare,
-    required int distanceMeters,
-  }) {
+  static Money? farePerKm({required Money fare, required int distanceMeters}) {
     if (!fare.isPositive || distanceMeters <= 0) return null;
     return Money((fare.cents * 1000 + distanceMeters ~/ 2) ~/ distanceMeters);
   }

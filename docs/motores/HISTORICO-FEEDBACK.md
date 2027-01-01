@@ -26,6 +26,7 @@ inventado.
 | 15 | 31/12/2026 13:43 | v91 (1.85.0) / V1 | moto g52, Android 13 | App interpretando que está em corrida e recusando comando de atualizar | Sequência provada: encerramento forte → evento/OCR → relato; resíduo de estado após encerramento (inferência, sem campo técnico no pacote). Foto mostrou card com valor em ponto decimal (`R$ 8.63`) | Corrigido na v93 (atualizar nunca bloqueado por estado preso) |
 | 16 | 31/12/2026 15:38 | v93 (1.87.0) / **V2** | Xiaomi Android 15 | Relato vazio; motor novo falhou também no primeiro dia | Pacote aberto e foto vista: bônus de missão capturado como valor (indício forte), rastreabilidade captureId majoritariamente ausente, card 99 fotografado sem pouso visível | Aberto; evidência de entrada do V3 |
 | 17 | 31/12/2026 16:43 | v93 (1.87.0) / **V2** | Xiaomi Android 15 | Relato vazio; segundo pacote do dia no motor novo | Pacote aberto, **sem imagem** (nenhuma captura OCR ≤30 min): inversão captureId (transições e corridas em ids diferentes), contadores de versões antigas negativos, bônus de missão R$ 28,00 repetido, fechadas com viagem 0 km, throttle como maior falha | Aberto; evidência de entrada do V3 |
+| 18 | 31/12/2026 23:12 | v93 (1.87.0) / **V2** | Xiaomi Android 15 | Relato vazio; feedback de fim de dia, print Conferir 6/Feitas 13 e vídeos do histórico Uber/99 | Pacote aberto (2.383 linhas), **sem imagem de novo** (nenhuma ≤30 min): aceites do ciclo **−67**, 18 captureIds com 0 transições/0 corridas e 33 corridas sem captureId, pendente mesmo com valor presente, duplicado R$ 31,99/13,2 km ×2; contra a rua, fragmentação da noite provada (20:33, 20:03, 19:40) | Aberto; evidência de entrada do V3 |
 
 ## Lacunas declaradas
 
@@ -34,11 +35,11 @@ inventado.
   triados/registrados — marcar como lacuna, não preencher de memória.
 - Id 3: só consta a leitura dos contadores; relato, versão e desfecho não
   registrados.
-- Pacotes completos (com imagem) foram abertos nos ids 13, 14 (sem imagem),
-  15, 16 e 17 (17 sem imagem no pacote). Nos demais, a evidência é o relato/contadores da
-  época.
-- Feedback de fim de dia de 31/12/2026 (V2 rodando o dia todo) ainda vai
-  chegar e entra nesta tabela antes do desenho do V3 fechar.
+- Pacotes completos foram abertos nos ids 13, 14 (sem imagem), 15, 16, 17
+  (sem imagem) e 18 (sem imagem). Nos demais, a evidência é o
+  relato/contadores da época.
+- Feedback de fim de dia de 31/12/2026 chegou: é o id 18, documentado
+  abaixo com pacote aberto e reconciliação contra a verdade de rua.
 
 ---
 
@@ -263,6 +264,56 @@ foi aberto. Contadores são os do pacote/diagnóstico da época, sanitizados.
 - Alteração gerada: nenhuma ainda; evidência de entrada do V3 (ver
   [MOTOR-V3.md](MOTOR-V3.md)). Status: **aberto**.
 
+### id 18 — 31/12/2026 23:12, relato vazio, feedback de fim de dia
+- Prova visual: **pacote aberto; sem imagem de novo** — 2.383 linhas,
+  nenhuma imagem recente (≤30 min) para enviar. É a segunda vez seguida
+  (ids 17 e 18) que a janela de 30 min perde a prova visual do fim do
+  dia; mecanismo já documentado no id 17
+  (`CorridaAccessibilityService.java:569-573`, `:2035`, `:6014-6113`;
+  `lib/services/feedback_central.dart:101-118`). Print do app às 23:11
+  (Conferir 6, Feitas 13) e vídeos do histórico Uber/99 são a prova
+  visual externa — reconciliação completa na seção própria abaixo.
+- Contadores globais do pacote: eventos 17.354, dumps 521; fases oferta
+  430, fraca 1.945, sem-fase 2.538; valor capturado do card **1** — um
+  dia inteiro de rua (19 corridas reais) e o contador de valor de card
+  continua em 1. OCR disparado 120, OCR com valor 60, **sem captura
+  162**: sem captura > disparado > com valor, funil em unidades que não
+  fecham (mecanismo no id 17: incrementos em pontos distintos,
+  `CorridaAccessibilityService.java:3840`, `:4894`, `:5106`, `:6045`).
+  Último destino: `ocr-conferir-sem-discriminador` — OCR achou valor e
+  o motor descartou por falta de discriminador, o mesmo destino do
+  diagnóstico do id 13.
+- Ciclo de leitura: ofertas 396, **aceites −67**, encerradas 10, cards
+  148. Aceite negativo é contador sem escopo de versão/subtração sem
+  trava, já provado no id 17 (`CorridaAccessibilityService.java:512-550`,
+  `:315-364`; `lib/services/leitura_servico.dart:1129-1138`): o número
+  não descreve a rua, descreve a contabilidade quebrada.
+- **captureId zerado:** 18 captureIds, **todos com 0 transições e 0
+  corridas**; 33 corridas recentes sem captureId. No id 16 eram 9 ids
+  com corrida e 33 sem; no id 17, inversão; no id 18, nenhum id carrega
+  transição nem pouso. A identidade prometida pelo V2 não aparece em
+  nenhum registro do fim do dia (mecanismo: id nasce só na oferta
+  `CorridaAccessibilityService.java:1992-1999`, aceite sem id
+  `:2083-2092`, id inventado por evento `leitura_filas.dart:1933-1935`).
+- Recentes em Conferir no pacote: 23:12 R$ 9,99/3,1 km pendente; 21:30
+  R$ 32,80/13,2 km pendente + reajuste; **21:17 R$ 31,99/13,2 km pendente
+  ×2, duplicado com captures diferentes**; 21:02 R$ 11,59 reajuste;
+  20:38 R$ 24,98 pendente + reajuste; 19:44 R$ 11,20 reajuste.
+  Divergências nomeadas: **pendente mesmo com valor e km presentes**
+  (valor existe e mesmo assim não fecha — nascimento/fecho de pendente
+  já documentado, `leitura_filas.dart:4118-4136`, `:4508-4513`) e
+  duplicidade mesmo valor/km com identidade diferente (tombstone/aceite
+  sem kmDestino, `leitura_filas.dart:183-187`, `:1102-1104`,
+  `:132-149`/`:527-534`).
+- Noite 19:40–20:36 no log de falhas: 16 registros entre 19:48 e 20:26
+  (siglas CAS/ENT/CLS) **sem valor nem km** — o log da janela em que a
+  rua fragmentou (19:40, 20:03, 20:33) não carrega o dado que
+  explicaria o mecanismo; a fragmentação está provada no resultado
+  contra a rua (seção abaixo), o mecanismo por fragmento continua
+  hipótese amarrada aos buracos já citados.
+- Alteração gerada: nenhuma ainda; evidência de entrada do V3 (ver
+  [MOTOR-V3.md](MOTOR-V3.md)). Status: **aberto**.
+
 ## Análise completa com prova no código (31/12/2026)
 
 Auditoria de leitura do código v93 (main de código `606e3d0`), defeito por
@@ -430,15 +481,15 @@ provada ou hipótese. Caminhos relativos à raiz do repo; nativo =
   18=18 é coincidência, não partição; frase que junta sugere o contrário
   (`leitura_servico.dart:373-381`).
 
-## Reconciliação verdade de rua 31/12/2026 — feedback 18 (em abertura)
+## Reconciliação verdade de rua 31/12/2026 — feedback 18 (pacote aberto)
 
 Fonte: vídeo do histórico Uber + vídeo do histórico 99 enviados pelo
 motorista na noite de 31/12, print do app às 23:11 (Conferir 6, Feitas 13)
 e feedbacks 16/17 já documentados acima. Sanitizado: só bairro/cidade, sem
 nome de passageiro nem endereço completo. Hora do histórico = hora exibida
 pela plataforma (provável início/registro; não presumir). Pacote do
-feedback 18 em abertura — o que depende dele está marcado como lacuna,
-não como fato.
+pacote do feedback 18 aberto e documentado no id 18 acima (sem imagem);
+o que o pacote não decide continua marcado como lacuna, não como fato.
 
 ### Verdade de rua — Uber Comfort (15 corridas, R$ 344,47, 122,34 km)
 
@@ -525,15 +576,19 @@ só o topo, parcial visível "99 R$ 18,40" (lacuna abaixo).
 
 ### Lacunas declaradas desta reconciliação
 
-- Feitas (13) sem lista no print: as 99 de 17:54 (R$ 68,83), 21:41,
-  21:07 e 15:26 não têm correspondência visível — pacote 18 decide.
+- Feitas (13) sem lista no print nem no pacote: as 99 de 17:54
+  (R$ 68,83), 21:41, 21:07 e 15:26 não têm correspondência visível; os
+  recentes do pacote são os Conferir listados no id 18.
 - Topo das Feitas "99 R$ 18,40" ≠ rua R$ 18,70 (21:07): divergência de
   R$ 0,30 a confirmar (leitura parcial do print).
 - Origem do fragmento R$ 5,00 (20:05) sem prova ainda.
 - Histórico 99 não exibe km/min: km/min das 4 corridas 99 desconhecidos.
-- Pacote do feedback 18 em abertura: sem ele, fragmentação da noite
-  (20:33/20:03/19:40) está provada no resultado, não no mecanismo —
-  o mecanismo candidato já documentado é captureId ausente/invertido
-  (id 16/17: `CorridaAccessibilityService.java:1992-1999`,
-  `:2083-2092`; `leitura_filas.dart:1933-1935`) e pendente sem
-  valor/km (`leitura_filas.dart:4118-4136`, `:4508-4513`).
+- Pacote do feedback 18 aberto **sem imagem** e com log da noite
+  (19:48–20:26, 16 registros CAS/ENT/CLS) sem valor/km: fragmentação
+  da noite (20:33/20:03/19:40) segue provada no resultado contra a
+  rua, não no mecanismo por fragmento — o mecanismo candidato já
+  documentado é captureId ausente/zerado (ids 16–18:
+  `CorridaAccessibilityService.java:1992-1999`, `:2083-2092`;
+  `leitura_filas.dart:1933-1935`) e pendente sem valor/km ou com
+  valor presente sem fechar (`leitura_filas.dart:4118-4136`,
+  `:4508-4513`). Origem do R$ 5,00 continua sem prova.

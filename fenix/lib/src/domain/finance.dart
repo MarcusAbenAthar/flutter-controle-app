@@ -67,17 +67,32 @@ class DailyLedger {
 class FinancialCalculator {
   const FinancialCalculator();
 
+  /// Integer division rounded half away from zero, matching [Money].
+  /// Truncation here would systematically understate cost and margin.
+  static int _divideRounded(int numerator, int denominator) {
+    final quotient = numerator ~/ denominator;
+    final remainder = numerator.remainder(denominator);
+    if (remainder.abs() * 2 >= denominator) {
+      return quotient + (numerator.isNegative ? -1 : 1);
+    }
+    return quotient;
+  }
+
   /// Returns 1/10000 of a cent per km.
   int vehicleCostRateScaled(DriverSettings settings) {
     settings.validate();
-    return (settings.vehicleCostPerWeek.cents * 10000000) ~/
-        settings.distanceBudgetPerWeekMeters;
+    return _divideRounded(
+      settings.vehicleCostPerWeek.cents * 10000000,
+      settings.distanceBudgetPerWeekMeters,
+    );
   }
 
   int fuelCostRateScaled(DriverSettings settings) {
     settings.validate();
-    return (settings.fuelPricePerLitre.cents * 10000000) ~/
-        settings.consumptionMilliKmPerLitre;
+    return _divideRounded(
+      settings.fuelPricePerLitre.cents * 10000000,
+      settings.consumptionMilliKmPerLitre,
+    );
   }
 
   int totalCostRateScaled(DriverSettings settings) {
@@ -87,14 +102,16 @@ class FinancialCalculator {
   /// App revenue per app km; never divides by total odometer km.
   int appRevenueRateScaled(DailyLedger day) {
     if (day.appTripDistanceMeters <= 0) return 0;
-    return (day.appGrossConfirmed.cents * 10000000) ~/
-        day.appTripDistanceMeters;
+    return _divideRounded(
+      day.appGrossConfirmed.cents * 10000000,
+      day.appTripDistanceMeters,
+    );
   }
 
   /// Only complete days participate in operational margin metrics.
   int? marginBasisPoints(DailyLedger day) {
-    if (!day.isOperationallyComplete || day.gross.isZero) return null;
-    return (day.net.cents * 10000) ~/ day.gross.cents;
+    if (!day.isOperationallyComplete || !day.gross.isPositive) return null;
+    return _divideRounded(day.net.cents * 10000, day.gross.cents);
   }
 
   Money projectedVehicleCostForDistance(
@@ -105,7 +122,7 @@ class FinancialCalculator {
       throw ArgumentError.value(distanceMeters, 'distanceMeters');
     }
     final scaledRate = totalCostRateScaled(settings);
-    final cents = (scaledRate * distanceMeters) ~/ 10000000;
+    final cents = _divideRounded(scaledRate * distanceMeters, 10000000);
     return Money(cents);
   }
 }

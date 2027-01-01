@@ -76,6 +76,7 @@ class DayClosing {
       throw ArgumentError.value(finalOdometerMeters, 'finalOdometerMeters');
     }
 
+    final localNow = (now ?? DateTime.now()).toLocal();
     final dayStart = DateTime.parse(date);
     final dayEnd = dayStart.add(const Duration(days: 1));
     final seenIds = <String>{};
@@ -98,7 +99,9 @@ class DayClosing {
         timestamp,
         isUtc: true,
       ).toLocal();
-      if (finishedAt.isBefore(dayStart) || !finishedAt.isBefore(dayEnd)) {
+      if (finishedAt.isAfter(localNow) ||
+          finishedAt.isBefore(dayStart) ||
+          !finishedAt.isBefore(dayEnd)) {
         continue;
       }
 

@@ -49,4 +49,35 @@ void main() {
       throwsArgumentError,
     );
   });
+
+  test('legacy automatic ride is preserved but held for explicit review', () {
+    final legacy = codec.encode(automaticRide(cycleId: 'cycle-legacy'));
+    legacy
+      ..['schemaVersion'] = 1
+      ..remove('captureId')
+      ..remove('appearanceId')
+      ..remove('cycleId');
+
+    final decoded = codec.decode('cycle-legacy', legacy);
+
+    expect(decoded.id, 'cycle-legacy');
+    expect(decoded.status, RideStatus.completed);
+    expect(decoded.finalFare, Money(2500));
+    expect(decoded.tripDistanceMeters, 8000);
+    expect(decoded.isAutomatic, isTrue);
+    expect(decoded.adjustmentNeedsReview, isTrue);
+    expect(decoded.valueConfirmed, isFalse);
+    expect(decoded.evidenceCode, 'legacy_identity_requires_review');
+    expect(decoded.contributesToConfirmedGross, isFalse);
+  });
+
+  test('malformed current automatic documents are rejected', () {
+    final malformed = codec.encode(automaticRide(cycleId: 'cycle-current'))
+      ..remove('appearanceId');
+
+    expect(
+      () => codec.decode('cycle-current', malformed),
+      throwsFormatException,
+    );
+  });
 }

@@ -1,3 +1,5 @@
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/src/application/native_offer_queue_processor.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/home/runner/work/flutter-controle-app/flutter-controle-app/fenix/analysis_options.yaml".
 import '../domain/trip.dart';
 import '../platform/native_reader_gateway.dart';
 import 'offer_read_engine.dart';
@@ -90,9 +92,8 @@ class NativeOfferQueueProcessor {
           .add(event.id);
       firstSeenByAppearance.update(
         appearanceId,
-        (existing) => existing < event.occurredAtUtcMs
-            ? existing
-            : event.occurredAtUtcMs,
+        (existing) =>
+            existing < event.occurredAtUtcMs ? existing : event.occurredAtUtcMs,
         ifAbsent: () => event.occurredAtUtcMs,
       );
       latestReadByAppearance[appearanceId] = result;
@@ -164,3 +165,4 @@ class NativeOfferQueueProcessor {
         offer.kind != OfferKind.unknown;
   }
 }
+Formatted 1 file (1 changed) in 0.00 seconds.

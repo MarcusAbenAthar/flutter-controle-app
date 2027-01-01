@@ -1,5 +1,6 @@
 name: Flutter quality
 # Integration revision: apply tolerance only to v14 backup preview tests.
+# Motor V3 audit: run against the isolated complement branch.
 
 on:
   push:

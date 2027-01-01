@@ -11,16 +11,16 @@ class BrazilianMoneyParser {
   const BrazilianMoneyParser();
 
   Money? parse(String input) {
-    var value = input
-        .trim()
-        .replaceAll(RegExp(r'r\$', caseSensitive: false), '')
-        .replaceAll(RegExp(r'\s+'), '');
+    var value = input.trim().replaceAll(RegExp(r'\s+'), '');
     if (value.isEmpty) return null;
 
     var negative = false;
     if (value.startsWith('-') || value.startsWith('+')) {
       negative = value.startsWith('-');
       value = value.substring(1);
+    }
+    if (value.toUpperCase().startsWith('R\$')) {
+      value = value.substring(2);
     }
     if (value.isEmpty || !RegExp(r'^[0-9.,]+$').hasMatch(value)) {
       return null;

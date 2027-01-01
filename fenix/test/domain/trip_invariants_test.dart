@@ -39,6 +39,25 @@ void main() {
     expect(ride(cycleId: '').contributesToConfirmedGross, isFalse);
   });
 
+  test('automatic identities must be distinct, not merely non-empty', () {
+    expect(
+      ride(captureId: 'app-1').contributesToConfirmedGross,
+      isFalse,
+    );
+    expect(
+      ride(appearanceId: 'cap-1').contributesToConfirmedGross,
+      isFalse,
+    );
+    expect(
+      ride(cycleId: 'cap-1').contributesToConfirmedGross,
+      isFalse,
+    );
+    expect(
+      ride(cycleId: 'app-1').contributesToConfirmedGross,
+      isFalse,
+    );
+  });
+
   test('manual completed ride does not require capture id', () {
     expect(
       ride(automatic: false, captureId: '').contributesToConfirmedGross,

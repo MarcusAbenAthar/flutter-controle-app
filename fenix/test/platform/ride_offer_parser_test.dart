@@ -51,6 +51,16 @@ void main() {
     expect(result.offer!.tripDurationSeconds, 720);
     expect(result.offer!.tripDistanceMeters, 6000);
     expect(result.offer!.category, 'UberX');
+    expect(result.offer!.pickupLocality, const Locality(
+      neighborhood: 'Centro',
+      municipality: 'Campinas',
+      stateCode: 'SP',
+    ));
+    expect(result.offer!.destinationLocality, const Locality(
+      neighborhood: 'Cambuí',
+      municipality: 'Campinas',
+      stateCode: 'SP',
+    ));
     expect(result.offer!.hasPlausibleIdentity, isTrue);
     expect(result.offer!.extractionAmbiguous, isFalse);
   });
@@ -102,6 +112,25 @@ void main() {
     expect(result.offer!.pickupDistanceMeters, 5200);
     expect(result.offer!.tripDistanceMeters, isNull);
     expect(result.offer!.hasPlausibleIdentity, isFalse);
+  });
+
+  test('rejects street addresses and temporal labels as localities', () {
+    final result = parser.parse(
+      event(
+        lines: const [
+          'UberX',
+          'R\\$ 18,50',
+          '4 min (1,2 km)',
+          '12 min (6,0 km)',
+          'Rua das Flores, 123 - Centro, Campinas - SP',
+          'Hoje, Campinas - SP',
+          'Exclusivo',
+        ],
+      ),
+    );
+
+    expect(result.offer!.pickupLocality, isNull);
+    expect(result.offer!.destinationLocality, isNull);
   });
 
   test('OCR source is recorded without retaining image content', () {

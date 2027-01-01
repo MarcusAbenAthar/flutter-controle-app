@@ -17,6 +17,20 @@ final class LeitorDecisoes {
     private LeitorDecisoes() {
     }
 
+    /** Uma captura so pode ser reutilizada enquanto a mesma oferta
+     *  continua aberta. Depois de aceite/encerramento/cancelamento,
+     *  um card visualmente identico e uma nova aparicao, nunca o
+     *  OCR atrasado do ciclo anterior. */
+    static boolean capturaPodeSerReutilizada(boolean aberta,
+            boolean mesmoPacote, boolean mesmaAssinatura,
+            long idadeMs, long janelaMs, long aceiteMs,
+            long encerradaMs, long canceladaMs) {
+        return aberta && mesmoPacote && mesmaAssinatura
+                && idadeMs >= 0 && idadeMs < janelaMs
+                && aceiteMs <= 0 && encerradaMs <= 0
+                && canceladaMs <= 0;
+    }
+
     /** Valor da arvore pode estar correto enquanto campos
      *  operacionais do card Uber ainda faltam. Nessa situacao a
      *  foto/OCR complementa a mesma captura; nunca substitui os

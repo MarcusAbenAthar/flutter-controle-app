@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import '../lib/src/platform/native_reader_gateway.dart';
+import '../lib/src/platform/native_reader_event.dart';
 import '../lib/src/platform/ride_offer_parser.dart';
 
 /// Runs the production parser against manually transcribed text from the

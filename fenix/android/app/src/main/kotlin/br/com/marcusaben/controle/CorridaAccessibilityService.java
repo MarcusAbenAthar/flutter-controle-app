@@ -4464,6 +4464,14 @@ public class CorridaAccessibilityService extends AccessibilityService {
                                 capturaPayload
                                         .origemIdentidade);
                     }
+                    if (capturaPayload != null
+                            && "card".equals(
+                                    capturaPayload.origemIdentidade)
+                            && capturaPayload.appearanceId != null
+                            && !capturaPayload.appearanceId.isEmpty()) {
+                        evento.put("appearanceId",
+                                capturaPayload.appearanceId);
+                    }
                 }
                 if (tipoOfertaPayload != null
                         && !tipoOfertaPayload.isEmpty()) {

@@ -48,6 +48,15 @@ Pipeline: evento bruto transitório -> classificação -> retrato imutável de o
 - Ambiguidade não é resolvida escolhendo arbitrariamente a mais recente.
 - OCR tardio enriquece lacunas, não sobrescreve conflito.
 - Corrida encadeada não funde registros.
+
+### Leitura de cards — estado da implementação
+
+- `PlatformRideOfferParser` interpreta valor, tempo, distância, categoria e localidade sem completar campos ausentes por inferência.
+- Valores de tarifa por km/min não são tratados como preço total; velocidade em km/h não é distância de corrida.
+- A tarifa automática respeita a faixa nativa de R$ 3,00 a R$ 600,00.
+- `OfferReadEngine` acumula árvore de acessibilidade e OCR da mesma aparição, permite completar leituras parciais e bloqueia divergências.
+- Capturas idênticas após aceite/encerramento/cancelamento recebem nova identidade; OCR atrasado permanece ligado à captura original.
+- **Ainda não é integração concluída:** falta ligar o acumulador ao consumidor da fila durável, persistir o resultado antes do ACK e validar o parser com capturas reais sanitizadas de Uber e 99. Os testes atuais são fixtures sintéticas.
 - Fechamento sem valor final ou km inválido vai para Conferir, fora do bruto.
 - Uma notificação por corrida, sem bloquear interação com Uber/99.
 

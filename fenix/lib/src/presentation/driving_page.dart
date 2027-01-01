@@ -80,9 +80,7 @@ class _FenixDrivingPageState extends State<FenixDrivingPage> {
       }
     } on PlatformException catch (error) {
       if (mounted) {
-        setState(
-          () => _feedback = 'Falha na síntese de voz (${error.code}).',
-        );
+        setState(() => _feedback = 'Falha na síntese de voz (${error.code}).');
       }
     } catch (_) {
       if (mounted) setState(() => _feedback = 'Síntese de voz indisponível.');

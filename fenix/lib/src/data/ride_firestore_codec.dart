@@ -18,8 +18,8 @@ class RideFirestoreCodec {
           cycleId == null ||
           cycleId.isEmpty ||
           captureId != ride.captureId ||
-          appearanceId != ride.appearanceId?.trim() ||
-          cycleId != ride.cycleId?.trim() ||
+          appearanceId != ride.appearanceId ||
+          cycleId != ride.cycleId ||
           captureId == appearanceId ||
           captureId == cycleId ||
           appearanceId == cycleId) {

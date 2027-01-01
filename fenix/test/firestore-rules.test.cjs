@@ -60,6 +60,20 @@ test('rejects unknown fields and malformed money values', async () => {
   await assertFails(setDoc(path, { ...valid, appGrossCents: 12.5 }));
 });
 
+test('accepts a valid driver settings document with an optional per-minute rate', async () => {
+  const db = env.authenticatedContext('alice').firestore();
+  await assertSucceeds(setDoc(doc(db, 'usuarios/alice/config/motorista'), {
+    schemaVersion: 1,
+    vehicleCostPerWeekCents: 93500,
+    distanceBudgetPerWeekMeters: 1500000,
+    fuelPricePerLitreCents: 370,
+    consumptionMilliKmPerLitre: 10000,
+    dailyNetTargetCents: 30000,
+    vehiclePaymentWeekday: 1,
+    valuePerMinuteCents: 50,
+  }));
+});
+
 test('allows a valid closing and rejects an invalid driver settings document', async () => {
   const db = env.authenticatedContext('alice').firestore();
   await assertSucceeds(setDoc(

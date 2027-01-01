@@ -132,7 +132,7 @@ service cloud.firestore {
           'schemaVersion', 'vehicleCostPerWeekCents',
           'distanceBudgetPerWeekMeters', 'fuelPricePerLitreCents',
           'consumptionMilliKmPerLitre', 'dailyNetTargetCents',
-          'vehiclePaymentWeekday'
+          'vehiclePaymentWeekday', 'valuePerMinuteCents'
         ])
         && d.keys().hasAll([
           'schemaVersion', 'vehicleCostPerWeekCents',
@@ -152,7 +152,9 @@ service cloud.firestore {
         && nonNegativeInt(d.dailyNetTargetCents, 100000000)
         && d.vehiclePaymentWeekday is int
         && d.vehiclePaymentWeekday >= 1
-        && d.vehiclePaymentWeekday <= 7;
+        && d.vehiclePaymentWeekday <= 7
+        && (!('valuePerMinuteCents' in d) ||
+            nonNegativeInt(d.valuePerMinuteCents, 1000000));
     }
 
     function validUserRoot(uid) {

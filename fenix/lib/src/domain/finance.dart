@@ -5,6 +5,7 @@ class DriverSettings {
     required this.vehicleCostPerWeek,
     required this.distanceBudgetPerWeekMeters,
     required this.fuelPricePerLitre,
+    this.valuePerMinute = Money.zero,
     required this.consumptionMilliKmPerLitre,
     required this.dailyNetTarget,
     required this.vehiclePaymentWeekday,
@@ -13,6 +14,7 @@ class DriverSettings {
   final Money vehicleCostPerWeek;
   final int distanceBudgetPerWeekMeters;
   final Money fuelPricePerLitre;
+  final Money valuePerMinute;
 
   /// 10 km/L is represented as 10000 milli-km/L.
   final int consumptionMilliKmPerLitre;
@@ -25,6 +27,7 @@ class DriverSettings {
     if (vehicleCostPerWeek.isNegative ||
         distanceBudgetPerWeekMeters <= 0 ||
         fuelPricePerLitre.isNegative ||
+        valuePerMinute.isNegative ||
         consumptionMilliKmPerLitre <= 0 ||
         dailyNetTarget.isNegative ||
         vehiclePaymentWeekday < 1 ||

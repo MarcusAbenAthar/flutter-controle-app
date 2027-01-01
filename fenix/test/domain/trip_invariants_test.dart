@@ -38,13 +38,16 @@ void main() {
     );
   });
 
-  test('cancelled, unconfirmed, zero-km and review rides stay out of gross', () {
-    expect(
-      ride(status: RideStatus.cancelled).contributesToConfirmedGross,
-      isFalse,
-    );
-    expect(ride(confirmed: false).contributesToConfirmedGross, isFalse);
-    expect(ride(km: 0).contributesToConfirmedGross, isFalse);
-    expect(ride(review: true).contributesToConfirmedGross, isFalse);
-  });
+  test(
+    'cancelled, unconfirmed, zero-km and review rides stay out of gross',
+    () {
+      expect(
+        ride(status: RideStatus.cancelled).contributesToConfirmedGross,
+        isFalse,
+      );
+      expect(ride(confirmed: false).contributesToConfirmedGross, isFalse);
+      expect(ride(km: 0).contributesToConfirmedGross, isFalse);
+      expect(ride(review: true).contributesToConfirmedGross, isFalse);
+    },
+  );
 }

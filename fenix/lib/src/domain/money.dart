@@ -39,7 +39,8 @@ extension type const Money(int cents) {
       final divisor = BigInt.from(10).pow(-shift);
       final quotient = digits ~/ divisor;
       final remainder = digits.remainder(divisor);
-      magnitude = quotient +
+      magnitude =
+          quotient +
           (remainder * BigInt.two >= divisor ? BigInt.one : BigInt.zero);
     }
 

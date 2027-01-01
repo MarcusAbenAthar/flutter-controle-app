@@ -47,14 +47,18 @@ class AcceptancePolicy {
       AcceptanceEvidence.tripStarted ||
       AcceptanceEvidence.platformConfirmedTransition =>
         const AcceptanceDecision.confirmed('positive_platform_evidence'),
-      AcceptanceEvidence.offerButtonOnly =>
-        const AcceptanceDecision.rejected('offer_selection_is_not_acceptance'),
-      AcceptanceEvidence.toastOnly =>
-        const AcceptanceDecision.rejected('toast_is_not_unique_evidence'),
-      AcceptanceEvidence.screenDisappeared =>
-        const AcceptanceDecision.rejected('disappearance_is_not_evidence'),
-      AcceptanceEvidence.unknown =>
-        const AcceptanceDecision.rejected('insufficient_evidence'),
+      AcceptanceEvidence.offerButtonOnly => const AcceptanceDecision.rejected(
+        'offer_selection_is_not_acceptance',
+      ),
+      AcceptanceEvidence.toastOnly => const AcceptanceDecision.rejected(
+        'toast_is_not_unique_evidence',
+      ),
+      AcceptanceEvidence.screenDisappeared => const AcceptanceDecision.rejected(
+        'disappearance_is_not_evidence',
+      ),
+      AcceptanceEvidence.unknown => const AcceptanceDecision.rejected(
+        'insufficient_evidence',
+      ),
     };
   }
 }

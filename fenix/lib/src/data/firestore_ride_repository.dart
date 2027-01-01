@@ -38,13 +38,15 @@ class FirestoreRideRepository {
         .orderBy('createdAtUtcMs', descending: true)
         .snapshots(includeMetadataChanges: true)
         .map((snapshot) {
-          return snapshot.docs.map((document) {
-            return SyncedRide(
-              ride: _codec.decode(document.id, document.data()),
-              isFromCache: snapshot.metadata.isFromCache,
-              hasPendingWrites: document.metadata.hasPendingWrites,
-            );
-          }).toList(growable: false);
+          return snapshot.docs
+              .map((document) {
+                return SyncedRide(
+                  ride: _codec.decode(document.id, document.data()),
+                  isFromCache: snapshot.metadata.isFromCache,
+                  hasPendingWrites: document.metadata.hasPendingWrites,
+                );
+              })
+              .toList(growable: false);
         });
   }
 

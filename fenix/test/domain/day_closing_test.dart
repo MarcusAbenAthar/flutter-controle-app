@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+
 import 'package:controle_fenix/src/domain/daily_entry.dart';
 import 'package:controle_fenix/src/domain/day_closing.dart';
 import 'package:controle_fenix/src/domain/money.dart';
@@ -16,7 +17,8 @@ Ride _ride({
   id: id,
   platform: platform,
   status: RideStatus.completed,
-  createdAtUtcMs: finishedAt.subtract(const Duration(minutes: 5))
+  createdAtUtcMs: finishedAt
+      .subtract(const Duration(minutes: 5))
       .millisecondsSinceEpoch,
   updatedAtUtcMs: finishedAt.millisecondsSinceEpoch,
   finishedAtUtcMs: finishedAt.millisecondsSinceEpoch,
@@ -54,6 +56,7 @@ void main() {
       rideCount: 12,
     );
     expect(() => closing.validate(), returnsNormally);
+
     const invalid = DayClosing(
       date: '2027-01-01',
       finalOdometerMeters: -1,
@@ -61,6 +64,7 @@ void main() {
       rideCount: 12,
     );
     expect(() => invalid.validate(), throwsArgumentError);
+
     const invalidDate = DayClosing(
       date: '2027-02-30',
       finalOdometerMeters: 150000,
@@ -139,50 +143,57 @@ void main() {
     expect(preview.closing.expenses, Money.zero);
   });
 
-  test('deduplicates ride IDs and flags legacy income instead of adding it', () {
-    final ride = _ride(
-      id: 'same-id',
-      platform: RidePlatform.uber,
-      finishedAt: DateTime(2027, 1, 1, 8),
-      fareCents: 25000,
-    );
-    final preview = DayClosing.reconcile(
-      date: '2027-01-01',
-      finalOdometerMeters: 150000,
-      rides: [ride, ride],
-      entry: _entry(appGross: 25000, privateIncome: 9000),
-      appLegacyIncomeResolution: LegacyIncomeResolution.confirmedDuplicate,
-      privateLegacyIncomeResolution: LegacyIncomeResolution.confirmedDuplicate,
-    );
+  test(
+    'deduplicates ride IDs and flags legacy income instead of adding it',
+    () {
+      final ride = _ride(
+        id: 'same-id',
+        platform: RidePlatform.uber,
+        finishedAt: DateTime(2027, 1, 1, 8),
+        fareCents: 25000,
+      );
+      final preview = DayClosing.reconcile(
+        date: '2027-01-01',
+        finalOdometerMeters: 150000,
+        rides: [ride, ride],
+        entry: _entry(appGross: 25000, privateIncome: 9000),
+        appLegacyIncomeResolution: LegacyIncomeResolution.confirmedDuplicate,
+        privateLegacyIncomeResolution:
+            LegacyIncomeResolution.confirmedDuplicate,
+      );
 
-    expect(preview.closing.confirmedAppGross, const Money(25000));
-    expect(preview.closing.gross, const Money(25000));
-    expect(preview.closing.rideCount, 1);
-    expect(preview.legacyIncomeNeedsReview, isFalse);
-    expect(preview.canFinalize, isTrue);
-  });
+      expect(preview.closing.confirmedAppGross, const Money(25000));
+      expect(preview.closing.gross, const Money(25000));
+      expect(preview.closing.rideCount, 1);
+      expect(preview.legacyIncomeNeedsReview, isFalse);
+      expect(preview.canFinalize, isTrue);
+    },
+  );
 
-  test('adds legacy income only after explicit supplemental classification', () {
-    final preview = DayClosing.reconcile(
-      date: '2027-01-01',
-      finalOdometerMeters: 150000,
-      now: DateTime(2027, 1, 1, 12),
-      rides: [
-        _ride(
-          id: 'app',
-          platform: RidePlatform.uber,
-          finishedAt: DateTime(2027, 1, 1, 8),
-          fareCents: 25000,
-        ),
-      ],
-      entry: _entry(appGross: 3000, privateIncome: 1500),
-      appLegacyIncomeResolution: LegacyIncomeResolution.supplemental,
-      privateLegacyIncomeResolution: LegacyIncomeResolution.supplemental,
-    );
+  test(
+    'adds legacy income only after explicit supplemental classification',
+    () {
+      final preview = DayClosing.reconcile(
+        date: '2027-01-01',
+        finalOdometerMeters: 150000,
+        now: DateTime(2027, 1, 1, 12),
+        rides: [
+          _ride(
+            id: 'app',
+            platform: RidePlatform.uber,
+            finishedAt: DateTime(2027, 1, 1, 8),
+            fareCents: 25000,
+          ),
+        ],
+        entry: _entry(appGross: 3000, privateIncome: 1500),
+        appLegacyIncomeResolution: LegacyIncomeResolution.supplemental,
+        privateLegacyIncomeResolution: LegacyIncomeResolution.supplemental,
+      );
 
-    expect(preview.closing.confirmedAppGross, const Money(25000));
-    expect(preview.closing.manualAdditionalIncome, const Money(4500));
-    expect(preview.closing.gross, const Money(29500));
-    expect(preview.canFinalize, isTrue);
-  });
+      expect(preview.closing.confirmedAppGross, const Money(25000));
+      expect(preview.closing.manualAdditionalIncome, const Money(4500));
+      expect(preview.closing.gross, const Money(29500));
+      expect(preview.canFinalize, isTrue);
+    },
+  );
 }

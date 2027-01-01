@@ -1,11 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
+
 import 'package:controle_fenix/src/application/day_closing_finalizer.dart';
 import 'package:controle_fenix/src/application/day_closing_reconciler.dart';
 import 'package:controle_fenix/src/application/financial_repository.dart';
 import 'package:controle_fenix/src/application/ride_repository.dart';
 import 'package:controle_fenix/src/application/sync_metadata.dart';
-import 'package:controle_fenix/src/domain/day_closing.dart';
 import 'package:controle_fenix/src/domain/daily_entry.dart';
+import 'package:controle_fenix/src/domain/day_closing.dart';
 import 'package:controle_fenix/src/domain/money.dart';
 import 'package:controle_fenix/src/domain/trip.dart';
 
@@ -19,7 +20,8 @@ class _FakeFinancialRepository implements FinancialRepository {
   }
 
   @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  dynamic noSuchMethod(Invocation invocation) =>
+      super.noSuchMethod(invocation);
 }
 
 Ride _ride() => Ride(
@@ -46,11 +48,11 @@ void main() {
         isFromCache: false,
         hasPendingWrites: false,
         values: [
-        SyncedRide(
-          ride: _ride(),
-          isFromCache: false,
-          hasPendingWrites: false,
-        ),
+          SyncedRide(
+            ride: _ride(),
+            isFromCache: false,
+            hasPendingWrites: false,
+          ),
         ],
       ),
       entries: const SyncedCollection(
@@ -92,11 +94,13 @@ void main() {
       entries: SyncedCollection(
         isFromCache: false,
         hasPendingWrites: false,
-        values: [SyncedValue(
-        value: entry,
-        isFromCache: false,
-        hasPendingWrites: false,
-      )],
+        values: [
+          SyncedValue(
+            value: entry,
+            isFromCache: false,
+            hasPendingWrites: false,
+          ),
+        ],
       ),
     );
 

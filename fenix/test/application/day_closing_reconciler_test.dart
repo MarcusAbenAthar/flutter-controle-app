@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+
 import 'package:controle_fenix/src/application/day_closing_reconciler.dart';
 import 'package:controle_fenix/src/application/financial_repository.dart';
 import 'package:controle_fenix/src/application/ride_repository.dart';
@@ -72,31 +73,34 @@ void main() {
     expect(result.canFinalize, isFalse);
   });
 
-  test('cached server-confirmed records are usable for preview but block finalization', () {
-    final result = const DayClosingReconciler().reconcile(
-      date: '2027-01-01',
-      now: DateTime(2027, 1, 1, 12),
-      finalOdometerMeters: 150000,
-      rides: SyncedCollection(
-        isFromCache: true,
-        hasPendingWrites: false,
-        values: [
-          SyncedRide(
-            ride: _ride('cached'),
-            isFromCache: true,
-            hasPendingWrites: false,
-          ),
-        ],
-      ),
-      entries: const SyncedCollection(
-        values: [],
-        isFromCache: false,
-        hasPendingWrites: false,
-      ),
-    );
+  test(
+    'cached server-confirmed records are usable for preview but block finalization',
+    () {
+      final result = const DayClosingReconciler().reconcile(
+        date: '2027-01-01',
+        now: DateTime(2027, 1, 1, 12),
+        finalOdometerMeters: 150000,
+        rides: SyncedCollection(
+          isFromCache: true,
+          hasPendingWrites: false,
+          values: [
+            SyncedRide(
+              ride: _ride('cached'),
+              isFromCache: true,
+              hasPendingWrites: false,
+            ),
+          ],
+        ),
+        entries: const SyncedCollection(
+          values: [],
+          isFromCache: false,
+          hasPendingWrites: false,
+        ),
+      );
 
-    expect(result.preview.closing.confirmedAppGross, const Money(2500));
-    expect(result.hasCachedData, isTrue);
-    expect(result.canFinalize, isFalse);
-  });
+      expect(result.preview.closing.confirmedAppGross, const Money(2500));
+      expect(result.hasCachedData, isTrue);
+      expect(result.canFinalize, isFalse);
+    },
+  );
 }

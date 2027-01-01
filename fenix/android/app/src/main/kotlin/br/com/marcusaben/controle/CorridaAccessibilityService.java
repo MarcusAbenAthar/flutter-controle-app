@@ -5115,10 +5115,12 @@ public class CorridaAccessibilityService extends AccessibilityService {
             boolean alternativa) {
         synchronized (travaCapturas) {
             for (Captura c : capturas.values()) {
-                if (c.aberta && c.pacote.equals(pacote)
-                        && c.assinatura.equals(assinatura)
-                        && quando - c.quandoMs
-                                < SILENCIO_NOVA_APARICAO_MS) {
+                if (LeitorDecisoes.capturaPodeSerReutilizada(
+                        c.aberta, c.pacote.equals(pacote),
+                        c.assinatura.equals(assinatura),
+                        quando - c.quandoMs,
+                        SILENCIO_NOVA_APARICAO_MS,
+                        c.aceiteMs, c.encerradaMs, c.canceladaMs)) {
                     capturaAtivaPorPacote.put(pacote, c.id);
                     ultimaIdentidadePorPacote.put(pacote, c.id);
                     return c;

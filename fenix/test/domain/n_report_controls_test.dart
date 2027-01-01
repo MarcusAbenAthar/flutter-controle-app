@@ -163,7 +163,7 @@ void main() {
       createdAtUtcMs: 100000,
       updatedAtUtcMs: 100000,
     );
-    const result = RideEventEngine().process(
+    final result = RideEventEngine().process(
       offer: scheduledOffer,
       cycles: [candidate],
       event: const CycleEvent(

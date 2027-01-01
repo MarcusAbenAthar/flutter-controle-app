@@ -61,3 +61,28 @@ Texto bruto e imagem existem apenas no escopo transitório da captura. Persistir
 - Migração é versionada, idempotente, retomável e com contagem/hash de origem/destino.
 - Não misturar dados entre UIDs. Dados locais sem dono ficam isolados até decisão explícita de migração.
 - Exclusão de conta percorre documentos, subcoleções, autenticação e caches gerenciáveis; falhas parciais são explícitas e retomáveis.
+
+## Andaime Android legado — substituição obrigatória
+
+**Estado atual: andaime de compatibilidade temporário; não é a arquitetura-alvo.**
+
+A inspeção do diretório `fenix/android` encontrou 35 arquivos-fonte/teste Android, todos em Java e armazenados sob diretórios chamados `kotlin`; não há arquivos `.kt` nessa árvore. O serviço de acessibilidade legado é um monólito e não deve ser tratado como implementação modular Fênix.
+
+Regras para esta fase:
+- O código legado existe apenas para manter o contrato Android atual enquanto a nova implementação é construída.
+- Nenhuma feature nova deve ser implementada nos arquivos Java copiados.
+- Nenhum arquivo Java legado deve ser movido/renomeado para parecer Kotlin.
+- Toda nova lógica Android Fênix deve ser escrita em Kotlin, em módulos pequenos com contratos explícitos e testes.
+- O andaime só pode ser removido quando o módulo Kotlin substituto passar pelos testes de contrato e assumir o mesmo ponto de integração de produção.
+- A migração é módulo a módulo; cada etapa deve listar arquivos legados substituídos, novo módulo Kotlin, testes de paridade e dependências restantes.
+
+Ordem de substituição proposta:
+1. Contratos de captura/eventos e canal Flutter-Dart.
+2. Fila durável e política de retry/idempotência.
+3. Extração de texto e normalização dos cards.
+4. Classificação de plataforma/tipo de card e evidências de aceite.
+5. Casamento de aparições com ciclos de corrida.
+6. Notificações e projeção de estado.
+7. Serviço de acessibilidade como adaptador fino, sem regras de negócio.
+
+**Critério de conclusão:** o serviço de acessibilidade não contém parser, regra de aceite, casamento, persistência ou política financeira; apenas observa eventos nativos e delega aos módulos Kotlin. Até lá, o legado permanece explicitamente marcado como andaime e não como código novo.

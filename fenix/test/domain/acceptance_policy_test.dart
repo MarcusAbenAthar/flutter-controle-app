@@ -7,6 +7,7 @@ void main() {
   const policy = AcceptancePolicy();
   const offer = OfferSnapshot(
     captureId: 'capture-1',
+    appearanceId: 'appearance-1',
     platform: RidePlatform.ninetyNine,
     kind: OfferKind.list,
     capturedAtUtcMs: 100000,

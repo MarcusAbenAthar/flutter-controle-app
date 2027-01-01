@@ -7,6 +7,8 @@ void main() {
     RideStatus status = RideStatus.completed,
     bool automatic = true,
     String captureId = 'cap-1',
+    String appearanceId = 'app-1',
+    String cycleId = 'cycle-1',
     bool confirmed = true,
     bool review = false,
     int km = 10000,
@@ -18,6 +20,8 @@ void main() {
       createdAtUtcMs: 100,
       updatedAtUtcMs: 200,
       captureId: captureId,
+      appearanceId: appearanceId,
+      cycleId: cycleId,
       isAutomatic: automatic,
       finalFare: const Money(2500),
       tripDistanceMeters: km,
@@ -28,9 +32,11 @@ void main() {
     );
   }
 
-  test('automated completed ride contributes only with capture identity', () {
+  test('automated completed ride requires all three identities', () {
     expect(ride().contributesToConfirmedGross, isTrue);
     expect(ride(captureId: '').contributesToConfirmedGross, isFalse);
+    expect(ride(appearanceId: '').contributesToConfirmedGross, isFalse);
+    expect(ride(cycleId: '').contributesToConfirmedGross, isFalse);
   });
 
   test('manual completed ride does not require capture id', () {

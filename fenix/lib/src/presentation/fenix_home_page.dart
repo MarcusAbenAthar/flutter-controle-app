@@ -10,7 +10,6 @@ import '../domain/brazilian_quantity_parser.dart';
 import '../domain/daily_entry.dart';
 import '../domain/day_closing.dart';
 import '../domain/ride_reports.dart';
-import '../domain/trip.dart';
 import 'daily_expenses_editor.dart';
 import 'financial_providers.dart';
 import 'formatters.dart';

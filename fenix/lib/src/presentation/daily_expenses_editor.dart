@@ -98,13 +98,16 @@ class _DailyExpensesEditorState extends State<DailyExpensesEditor> {
     );
   }
 
-  Money _parseExpense(String value) =>
-      value.trim().isEmpty ? Money.zero : _moneyParser.parse(value) ?? Money(-1);
+  Money? _parseExpense(String value) =>
+      value.trim().isEmpty ? Money.zero : _moneyParser.parse(value);
 
-  Money get _parsedTotal =>
-      _parseExpense(_fuel.text) +
-      _parseExpense(_food.text) +
-      _parseExpense(_other.text);
+  Money get _parsedTotal {
+    final fuel = _parseExpense(_fuel.text);
+    final food = _parseExpense(_food.text);
+    final other = _parseExpense(_other.text);
+    if (fuel == null || food == null || other == null) return Money.zero;
+    return fuel + food + other;
+  }
 
   Widget _field(String label, TextEditingController controller) =>
       Padding(

@@ -1,6 +1,5 @@
 import '../domain/daily_entry.dart';
 import '../domain/day_closing.dart';
-import '../domain/trip.dart';
 import 'financial_repository.dart';
 import 'ride_repository.dart';
 import 'sync_metadata.dart';

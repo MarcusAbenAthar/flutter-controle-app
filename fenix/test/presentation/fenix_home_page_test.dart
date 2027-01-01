@@ -153,6 +153,11 @@ void main() {
     expect(find.text('R\$ 25,00'), findsOneWidget);
     expect(find.text('Corridas particulares confirmadas'), findsOneWidget);
     expect(find.text('R\$ 90,00'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Fechamento diário'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Fechamento diário'), findsOneWidget);
   });
 }

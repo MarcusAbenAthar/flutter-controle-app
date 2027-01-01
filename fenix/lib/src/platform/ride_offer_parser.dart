@@ -64,9 +64,10 @@ class PlatformRideOfferParser {
     final fareTokens = <String>[];
     for (final line in lines) {
       fareTokens.addAll(
-        RegExp(r'R\s*\$\s*[0-9][0-9.,]*', caseSensitive: false)
-            .allMatches(line)
-            .map((match) => match.group(0)!),
+        RegExp(
+          r'R\s*\$\s*[0-9][0-9.,]*',
+          caseSensitive: false,
+        ).allMatches(line).map((match) => match.group(0)!),
       );
     }
 
@@ -85,10 +86,7 @@ class PlatformRideOfferParser {
         r'([0-9]+(?:[.,][0-9]+)?)\s*(?:min|minuto|minutos)\b',
         caseSensitive: false,
       ).allMatches(line)) {
-        final scaled = _quantityParser.parseScaled(
-          match.group(1)!,
-          scale: 2,
-        );
+        final scaled = _quantityParser.parseScaled(match.group(1)!, scale: 2);
         if (scaled != null) {
           durations.add((scaled * 60 / 100).round());
         }
@@ -192,9 +190,8 @@ class PlatformRideOfferParser {
         ),
         '',
       );
-      final match = RegExp(
-        r'^(.{2,45}?),\s*(.{2,45}?)\s*[-/]\s*([A-Za-z]{2})$',
-      ).firstMatch(line);
+      final match = RegExp(r'^(.{2,45}?),\s*(.{2,45}?)\s*[-/]\s*([A-Za-z]{2})$')
+          .firstMatch(line);
       if (match == null) continue;
       final neighborhood = match.group(1)!.trim();
       final municipality = match.group(2)!.trim();

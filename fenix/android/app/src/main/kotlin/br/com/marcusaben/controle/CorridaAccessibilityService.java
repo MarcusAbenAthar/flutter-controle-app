@@ -4433,6 +4433,9 @@ public class CorridaAccessibilityService extends AccessibilityService {
                 evento.put("id", java.util.UUID.randomUUID().toString());
                 evento.put("quando", quando);
                 evento.put("pacote", pacote);
+                // Fase classificada pelo proprio servico, usando o contexto
+                // do app dono. Dart nao deve inferir aceite pelo texto cru.
+                evento.put("fase", fase);
                 evento.put("textos", new JSONArray(saida));
                 // Integridade: captureId nascido antes do OCR
                 // propagado no payload. cycleId NAO vai daqui:

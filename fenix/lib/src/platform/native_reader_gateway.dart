@@ -16,6 +16,7 @@ class NativeReaderEvent {
     this.identityOrigin,
     this.offerType,
     this.captureOrigin,
+    this.phase,
   });
 
   final String id;
@@ -26,6 +27,7 @@ class NativeReaderEvent {
   final String? identityOrigin;
   final String? offerType;
   final String? captureOrigin;
+  final String? phase;
 
   factory NativeReaderEvent.fromJson(Object? value) {
     if (value is! Map) {
@@ -69,6 +71,7 @@ class NativeReaderEvent {
       identityOrigin: optionalString('origemIdentidade'),
       offerType: optionalString('tipoOferta'),
       captureOrigin: optionalString('origemCaptura'),
+      phase: optionalString('fase', maxLength: 32),
     );
   }
 }

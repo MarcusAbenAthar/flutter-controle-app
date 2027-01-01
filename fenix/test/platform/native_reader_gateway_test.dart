@@ -27,6 +27,7 @@ void main() {
                 'origemIdentidade': 'card',
                 'tipoOferta': 'radar',
                 'origemCaptura': 'arvore',
+                'fase': 'oferta',
               },
             ]),
             _ => null,
@@ -53,6 +54,7 @@ void main() {
     expect(events.single.identityOrigin, 'card');
     expect(events.single.offerType, 'radar');
     expect(events.single.captureOrigin, 'arvore');
+    expect(events.single.phase, 'oferta');
     expect(calls.map((call) => call.method), ['espiarFila']);
   });
 

@@ -68,11 +68,7 @@ class _FakeFinancialRepository implements FinancialRepository {
   @override
   Stream<List<SyncedValue<DayClosing>>> watchClosings() => Stream.value([
     for (final closing in closings)
-      SyncedValue(
-        value: closing,
-        isFromCache: false,
-        hasPendingWrites: false,
-      ),
+      SyncedValue(value: closing, isFromCache: false, hasPendingWrites: false),
   ]);
 
   @override

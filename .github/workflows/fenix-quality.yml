@@ -36,9 +36,6 @@ jobs:
         run: flutter --version
       - name: Resolve Flutter dependencies
         run: flutter pub get
-      - name: Show formatter output for active changes
-        run: |
-          dart format --output=show lib/src/presentation/fenix_home_page.dart test/platform/android_voice_gateway_test.dart test/presentation/fenix_home_page_test.dart
       - name: Format, analyze and test
         run: bash tool/verify.sh
       - name: Build Android debug flavors

@@ -34,10 +34,11 @@ void main() {
     expect(await gateway.listen(), 'anotar observação');
     await gateway.speak('teste');
 
-    expect(
-      calls.map((call) => call.method).toList(),
-      ['permissaoMicrofone', 'ouvir', 'falar'],
-    );
+    expect(calls.map((call) => call.method).toList(), [
+      'permissaoMicrofone',
+      'ouvir',
+      'falar',
+    ]);
     expect(calls.last.arguments, {'texto': 'teste'});
   });
 }

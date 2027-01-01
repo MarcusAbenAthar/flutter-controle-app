@@ -413,9 +413,7 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
                 child: const Text('Reabrir fechamento'),
               ),
             FilledButton.icon(
-              onPressed: canFinalize
-                  ? () => _finalize(reconciliation)
-                  : null,
+              onPressed: canFinalize ? () => _finalize(reconciliation) : null,
               icon: _saving
                   ? const SizedBox(
                       width: 18,

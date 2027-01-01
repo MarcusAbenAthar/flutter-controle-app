@@ -8,6 +8,7 @@ on:
       - main
       - v3-antigravity
       - audit/motor-v3-complemento-20270101
+      - fix/motor-v3-piloto-20270101
       - release/v93-20261231
       - fix/v90-integridade-casamento-20261230
       - fix/feedback13-fragmento-20261231

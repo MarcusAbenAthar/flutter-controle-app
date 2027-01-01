@@ -77,4 +77,3 @@ void main() {
     expect(finished.finishedAtUtcMs, 3000);
   });
 }
-Formatted 1 file (1 changed) in 0.00 seconds.

@@ -1,3 +1,4 @@
+import '../domain/trip.dart';
 import '../platform/native_reader_gateway.dart';
 import 'offer_read_engine.dart';
 
@@ -57,17 +58,13 @@ class NativeOfferQueueProcessor {
     final events = await _queue.peek();
     final eventIdsByAppearance = <String, Set<String>>{};
     final firstSeenByAppearance = <String, int>{};
+    final latestReadByAppearance = <String, OfferReadResult>{};
     final acknowledged = <String>{};
-    final persistedThisBatch = <String>{};
-    final conflictPersistedThisBatch = <String>{};
-    final deferredAppearanceIds = <String>{};
 
-    var persistedOffers = 0;
-    var conflictedOffers = 0;
-    var expiredOffers = 0;
-    var deferredAppearances = 0;
     var unhandledEvents = 0;
 
+    // First read the entire batch. Do not expire a partial tree read before
+    // seeing a later OCR event for the same appearance in this same batch.
     for (final event in events) {
       if (event.phase != 'oferta') {
         // Acceptance, start, pickup, completion and cancellation are handled
@@ -88,11 +85,9 @@ class NativeOfferQueueProcessor {
         continue;
       }
 
-      final ids = eventIdsByAppearance.putIfAbsent(
-        appearanceId,
-        () => <String>{},
-      );
-      ids.add(event.id);
+      eventIdsByAppearance
+          .putIfAbsent(appearanceId, () => <String>{})
+          .add(event.id);
       firstSeenByAppearance.update(
         appearanceId,
         (existing) => existing < event.occurredAtUtcMs
@@ -100,30 +95,34 @@ class NativeOfferQueueProcessor {
             : event.occurredAtUtcMs,
         ifAbsent: () => event.occurredAtUtcMs,
       );
+      latestReadByAppearance[appearanceId] = result;
+    }
+
+    var persistedOffers = 0;
+    var conflictedOffers = 0;
+    var expiredOffers = 0;
+    final deferredAppearanceIds = <String>{};
+
+    for (final entry in latestReadByAppearance.entries) {
+      final appearanceId = entry.key;
+      final result = entry.value;
+      final eventIds = eventIdsByAppearance[appearanceId]!;
 
       if (result.status == OfferReadStatus.conflictingAppearance) {
-        if (conflictPersistedThisBatch.add(appearanceId)) {
-          await _persist(appearanceId, result);
-          conflictedOffers++;
-        }
-        acknowledged.addAll(ids);
-        persistedThisBatch.add(appearanceId);
+        await _persist(appearanceId, result);
+        acknowledged.addAll(eventIds);
+        conflictedOffers++;
         continue;
       }
 
       if (_isUsable(result)) {
-        if (!persistedThisBatch.contains(appearanceId) ||
-            result.status != OfferReadStatus.duplicate) {
-          await _persist(appearanceId, result);
-          persistedOffers++;
-          persistedThisBatch.add(appearanceId);
-        }
-        acknowledged.addAll(ids);
+        await _persist(appearanceId, result);
+        acknowledged.addAll(eventIds);
+        persistedOffers++;
         continue;
       }
 
-      final firstSeen = firstSeenByAppearance[appearanceId]!;
-      final ageMs = nowUtcMs - firstSeen;
+      final ageMs = nowUtcMs - firstSeenByAppearance[appearanceId]!;
       if (ageMs >= maxIncompleteAgeMs) {
         final expired = OfferReadResult(
           status: OfferReadStatus.expiredIncomplete,
@@ -131,8 +130,7 @@ class NativeOfferQueueProcessor {
           issues: [...result.issues, 'offer_read_expired'],
         );
         await _persist(appearanceId, expired);
-        acknowledged.addAll(ids);
-        persistedThisBatch.add(appearanceId);
+        acknowledged.addAll(eventIds);
         expiredOffers++;
       } else {
         deferredAppearanceIds.add(appearanceId);

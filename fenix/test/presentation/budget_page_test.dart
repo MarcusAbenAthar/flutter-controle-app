@@ -112,7 +112,9 @@ void main() {
       find.byKey(const ValueKey('budget-additional')),
       '5,00',
     );
+    await tester.ensureVisible(find.text('Incluir pedágios da volta'));
     await tester.tap(find.text('Incluir pedágios da volta'));
+    await tester.ensureVisible(find.byKey(const ValueKey('calculate-budget')));
     await tester.tap(find.byKey(const ValueKey('calculate-budget')));
     await tester.pumpAndSettle();
 

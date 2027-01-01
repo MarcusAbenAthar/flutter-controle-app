@@ -1,4 +1,4 @@
-# Motor V3 — fusão do V1 com o V2 (a criar)
+# Motor V3 — fusão do V1 com o V2 (implementação em auditoria)
 
 **Definição do Marcus (31/12/2026): o V3 é a FUSÃO do V1 e do V2 — pegar o
 melhor dos dois mundos e transformar no definitivo. Não é um terceiro
@@ -119,7 +119,7 @@ substituído pelo transplante, não remendado.
    varredura de segredos/dados pessoais no diff (repo público).
 7. Atualizar a tabela versão→motor em [README.md](README.md) na publicação.
 
-## Status da branch `v3-antigravity` (31/12/2026)
+## Status da implementação inicial (`v3-antigravity`, 31/12/2026)
 
 Implementação inicial do Motor V3 criada em branch separada (`v3-antigravity`, a partir de `bd961f1`) **cobrindo tanto Uber quanto 99**, pronta para auditoria do Piloto e validação no CI:
 
@@ -129,6 +129,18 @@ Implementação inicial do Motor V3 criada em branch separada (`v3-antigravity`,
 - **Replay de rua sanitizado:** `test/fixtures/rua/casos_reais_v3.json` (`R$36,18`/`21.12 km`, `R$ 8.63` + `Est. R$2,78/km` + `+15%`, `R$ 13,90` com `R$ 1,91/km` e `por espera`, 99 exclusiva sem botão `R$54,89`, 99 `R$ 19,10` com base/parada/dinâmico, e missão `R$ 28,00` marcada **provisória até foto/árvore real**).
 - **CI:** `flutter-quality.yml` inclui `v3-antigravity` e verificação anti-e-mail em `test/fixtures/rua/`; `build-apk.yml` confere `RegrasV3`, `OlhosV3`, `PortaoColetaV3` e `PoliticaCofreFotosV3` no `classes.dex`.
 - **Pendências / limitações declaradas:** comparação histórica exata `v92 × v93` na detecção 99 (os sinais `card99SemBotao` já foram preservados em `RegrasV3`/`OlhosV3`), abertura do pacote do feedback 18, foto/árvore real da tela de missão `7/7 viagens` (filtro de missão segue provisório), e **prova de rua** (≥30 corridas, ≥3 dias, ≥95% completas, zero duplicadas, zero nomes).
+
+## Auditoria independente e complemento (01/01/2027)
+
+A auditoria do diff e o complemento em branch separada estão documentados em
+[ AUDITORIA-V3-20270101.md ](AUDITORIA-V3-20270101.md). Veredito atual:
+**não fundir ainda**. O bloqueador principal é que `OlhosV3` existe e tem
+testes puros, mas não está chamado pelo caminho de classificação do serviço
+nativo; portanto, a separação Uber/99 anunciada não está provada no pipeline
+real. Também faltam a árvore/foto real da missão 7/7, o pacote técnico do
+feedback 18 e integração nativa de ponta a ponta. O complemento corrigiu o
+vínculo entre slot da foto e metadata global de captureId; isso não elimina
+os bloqueadores restantes.
 
 ## Critério de prova (rua)
 

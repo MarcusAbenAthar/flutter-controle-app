@@ -44,7 +44,7 @@ void main() {
     expect(result.offer, isNotNull);
     expect(result.offer!.platform, RidePlatform.uber);
     expect(result.offer!.captureId, 'capture-uber-1');
-    expect(result.offer!.appearanceId, 'capture-uber-1');
+    expect(result.offer!.appearanceId, 'appearance-capture-uber-1');
     expect(result.offer!.kind, OfferKind.exclusive);
     expect(result.offer!.exclusiveProof, isTrue);
     expect(result.offer!.fare!.cents, 1850);

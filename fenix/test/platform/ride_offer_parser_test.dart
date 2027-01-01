@@ -178,7 +178,9 @@ void main() {
     expect(aboveMaximum.issues, contains('fare_out_of_range'));
   });
 
-  test('ignores Uber wait supplement and keeps the exact fare and route legs', () {
+  test(
+    'ignores Uber wait supplement and keeps the exact fare and route legs',
+    () {
     final result = parser.parse(
       event(
         lines: const [
@@ -202,7 +204,9 @@ void main() {
     expect(result.offer!.extractionAmbiguous, isFalse);
   });
 
-  test('keeps Comfort Exclusivo as the exact category with decimal point fare', () {
+  test(
+    'keeps Comfort Exclusivo as the exact category with decimal point fare',
+    () {
     final result = parser.parse(
       event(
         lines: const [
@@ -225,7 +229,9 @@ void main() {
     expect(result.offer!.extractionAmbiguous, isFalse);
   });
 
-  test('ignores 99 dynamic base and stop fee, not the offered fare', () {
+  test(
+    'ignores 99 dynamic base and stop fee, not the offered fare',
+    () {
     final result = parser.parse(
       event(
         package: 'com.app99.driver',

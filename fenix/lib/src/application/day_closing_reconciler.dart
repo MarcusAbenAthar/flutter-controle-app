@@ -3,6 +3,7 @@ import '../domain/day_closing.dart';
 import '../domain/trip.dart';
 import 'financial_repository.dart';
 import 'ride_repository.dart';
+import 'sync_metadata.dart';
 
 /// Application boundary that prevents local, unacknowledged Firestore writes
 /// from being treated as confirmed financial facts.
@@ -11,8 +12,8 @@ class DayClosingReconciler {
 
   DayClosingReconciliation reconcile({
     required String date,
-    required Iterable<SyncedRide> rides,
-    required SyncedValue<DailyEntry>? entry,
+    required SyncedCollection<SyncedRide> rides,
+    required SyncedCollection<SyncedValue<DailyEntry>> entries,
     required int finalOdometerMeters,
     LegacyIncomeResolution appLegacyIncomeResolution =
         LegacyIncomeResolution.unresolved,
@@ -20,12 +21,29 @@ class DayClosingReconciler {
         LegacyIncomeResolution.unresolved,
     DateTime? now,
   }) {
-    final rideValues = rides.toList(growable: false);
-    final confirmedRides = rideValues
+    final dayRides = rides.values.where((item) {
+      final ride = item.ride;
+      final timestamp = ride.finishedAtUtcMs != null &&
+              ride.finishedAtUtcMs! > 0
+          ? ride.finishedAtUtcMs!
+          : ride.createdAtUtcMs;
+      final local = DateTime.fromMillisecondsSinceEpoch(
+        timestamp,
+        isUtc: true,
+      ).toLocal();
+      final key = '${local.year.toString().padLeft(4, '0')}-'
+          '${local.month.toString().padLeft(2, '0')}-'
+          '${local.day.toString().padLeft(2, '0')}';
+      return key == date;
+    }).toList(growable: false);
+    final dayEntry = entries.values
+        .where((item) => item.value.date == date)
+        .firstOrNull;
+    final confirmedRides = dayRides
         .where((item) => !item.hasPendingWrites)
         .map((item) => item.ride);
-    final confirmedEntry = entry != null && !entry.hasPendingWrites
-        ? entry.value
+    final confirmedEntry = dayEntry != null && !dayEntry.hasPendingWrites
+        ? dayEntry.value
         : null;
     final preview = DayClosing.reconcile(
       date: date,
@@ -37,14 +55,16 @@ class DayClosingReconciler {
       now: now,
     );
     final pendingRideCount =
-        rideValues.where((item) => item.hasPendingWrites).length;
-    final pendingEntry = entry?.hasPendingWrites ?? false;
+        dayRides.where((item) => item.hasPendingWrites).length;
+    final pendingEntry = dayEntry?.hasPendingWrites ?? false;
     return DayClosingReconciliation(
       preview: preview,
       pendingRideCount: pendingRideCount,
       hasPendingEntry: pendingEntry,
-      hasCachedData: rideValues.any((item) => item.isFromCache) ||
-          (entry?.isFromCache ?? false),
+      hasCachedData: rides.isFromCache ||
+          entries.isFromCache ||
+          dayRides.any((item) => item.isFromCache) ||
+          (dayEntry?.isFromCache ?? false),
     );
   }
 }

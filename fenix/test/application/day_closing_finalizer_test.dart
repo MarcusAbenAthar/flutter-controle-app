@@ -3,6 +3,7 @@ import 'package:controle_fenix/src/application/day_closing_finalizer.dart';
 import 'package:controle_fenix/src/application/day_closing_reconciler.dart';
 import 'package:controle_fenix/src/application/financial_repository.dart';
 import 'package:controle_fenix/src/application/ride_repository.dart';
+import 'package:controle_fenix/src/application/sync_metadata.dart';
 import 'package:controle_fenix/src/domain/day_closing.dart';
 import 'package:controle_fenix/src/domain/daily_entry.dart';
 import 'package:controle_fenix/src/domain/money.dart';
@@ -41,14 +42,22 @@ void main() {
       date: '2027-01-01',
       now: DateTime(2027, 1, 1, 12),
       finalOdometerMeters: 150000,
-      rides: [
+      rides: SyncedCollection(
+        isFromCache: false,
+        hasPendingWrites: false,
+        values: [
         SyncedRide(
           ride: _ride(),
           isFromCache: false,
           hasPendingWrites: false,
         ),
-      ],
-      entry: null,
+        ],
+      ),
+      entries: const SyncedCollection(
+        values: [],
+        isFromCache: false,
+        hasPendingWrites: false,
+      ),
     );
     final finalizer = DayClosingFinalizer(repository);
 
@@ -75,11 +84,19 @@ void main() {
       date: '2027-01-01',
       now: DateTime(2027, 1, 1, 12),
       finalOdometerMeters: 150000,
-      rides: const [],
-      entry: SyncedValue(
+      rides: const SyncedCollection(
+        values: [],
+        isFromCache: false,
+        hasPendingWrites: false,
+      ),
+      entries: SyncedCollection(
+        isFromCache: false,
+        hasPendingWrites: false,
+        values: [SyncedValue(
         value: entry,
         isFromCache: false,
         hasPendingWrites: false,
+      )],
       ),
     );
 

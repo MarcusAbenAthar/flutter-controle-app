@@ -11,6 +11,7 @@ void main() {
     String phase = 'oferta',
     String offerType = 'exclusiva',
     String captureId = 'capture-uber-1',
+    String? appearanceId,
     String identityOrigin = 'card',
     String captureOrigin = 'arvore',
     List<String> lines = const [

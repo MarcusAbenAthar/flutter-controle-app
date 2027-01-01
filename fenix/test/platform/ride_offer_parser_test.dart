@@ -30,6 +30,7 @@ void main() {
     packageName: package,
     textLines: lines,
     captureId: captureId,
+    appearanceId: appearanceId ?? 'appearance-$captureId',
     identityOrigin: identityOrigin,
     offerType: offerType,
     captureOrigin: captureOrigin,

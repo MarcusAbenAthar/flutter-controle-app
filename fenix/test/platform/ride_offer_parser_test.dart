@@ -130,12 +130,12 @@ void main() {
   });
 
 
-  test('does not count R\\$/km as the offered fare', () {
+  test('does not count R\$/km as the offered fare', () {
     final result = parser.parse(
       event(
         lines: const [
           'UberX',
-          'R\\$ 1,83/km',
+          'R\$ 1,83/km',
           '4 min (1,2 km)',
           '12 min (6,0 km)',
           'Exclusivo',
@@ -154,7 +154,7 @@ void main() {
       event(
         lines: const [
           'UberX',
-          'R\\$ 18,50',
+          'R\$ 18,50',
           '4 min (1,2 km)',
           '12 min (6,0 km)',
           '30 km/h',

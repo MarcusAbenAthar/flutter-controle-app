@@ -129,6 +129,45 @@ void main() {
     expect(result.offer!.destinationLocality, isNull);
   });
 
+
+  test('does not count R$/km as the offered fare', () {
+    final result = parser.parse(
+      event(
+        lines: const [
+          'UberX',
+          'R\\$ 1,83/km',
+          '4 min (1,2 km)',
+          '12 min (6,0 km)',
+          'Exclusivo',
+        ],
+      ),
+    );
+
+    expect(result.status, OfferParseStatus.parsed);
+    expect(result.offer!.fare, isNull);
+    expect(result.issues, contains('fare_missing'));
+    expect(result.offer!.hasPlausibleIdentity, isFalse);
+  });
+
+  test('does not interpret speed in km/h as a trip distance', () {
+    final result = parser.parse(
+      event(
+        lines: const [
+          'UberX',
+          'R\\$ 18,50',
+          '4 min (1,2 km)',
+          '12 min (6,0 km)',
+          '30 km/h',
+          'Exclusivo',
+        ],
+      ),
+    );
+
+    expect(result.offer!.pickupDistanceMeters, 1200);
+    expect(result.offer!.tripDistanceMeters, 6000);
+    expect(result.issues, isNot(contains('distance_ambiguous')));
+  });
+
   test('OCR source is recorded without retaining image content', () {
     final result = parser.parse(event(captureOrigin: 'ocr'));
     expect(result.offer!.source, CaptureSource.onDeviceOcr);

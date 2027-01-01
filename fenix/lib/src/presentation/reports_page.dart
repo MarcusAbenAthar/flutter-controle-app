@@ -76,8 +76,16 @@ class _FenixReportsPageState extends ConsumerState<FenixReportsPage> {
               value: '${overall.rideCount}',
             ),
             _MetricCard(
-              label: 'Faturamento confirmado',
+              label: 'Faturamento confirmado — Uber e 99',
               value: formatMoney(overall.gross),
+            ),
+            _MetricCard(
+              label: 'Receita particular (separada)',
+              value: formatMoney(summary.privateRides.gross),
+            ),
+            _MetricCard(
+              label: 'Corridas particulares',
+              value: '${summary.privateRides.rideCount}',
             ),
             _MetricCard(
               label: 'Distância das viagens',

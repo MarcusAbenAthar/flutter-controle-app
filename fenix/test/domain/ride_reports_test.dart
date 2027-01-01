@@ -31,6 +31,33 @@ Ride _ride({
     estimatedDurationSeconds: estimatedSeconds,
     valueConfirmed: confirmed,
   );
+  test('private ride income stays outside app-platform gross', () {
+    final summary = RideReportSummary.calculate(
+      rides: [
+        _ride(
+          id: 'uber-app',
+          platform: RidePlatform.uber,
+          finishedAt: DateTime(2027, 1, 1, 8),
+          fareCents: 2500,
+        ),
+        _ride(
+          id: 'private',
+          platform: RidePlatform.private,
+          finishedAt: DateTime(2027, 1, 1, 9),
+          fareCents: 9000,
+        ),
+      ],
+      now: now,
+      period: RideReportPeriod.allTime,
+    );
+
+    expect(summary.overall.gross, const Money(2500));
+    expect(summary.overall.rideCount, 1);
+    expect(summary.privateRides.gross, const Money(9000));
+    expect(summary.privateRides.rideCount, 1);
+    expect(summary.byPlatform[RidePlatform.private]?.gross, const Money(9000));
+  });
+
 }
 
 void main() {

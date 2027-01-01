@@ -27,9 +27,15 @@ class RideReportTotals {
 }
 
 class RideReportSummary {
-  const RideReportSummary({required this.overall, required this.byPlatform});
+  const RideReportSummary({
+    required this.overall,
+    required this.privateRides,
+    required this.byPlatform,
+  });
 
+  /// Confirmed Uber and 99 totals. Private income is intentionally excluded.
   final RideReportTotals overall;
+  final RideReportTotals privateRides;
   final Map<RidePlatform, RideReportTotals> byPlatform;
 
   factory RideReportSummary.calculate({
@@ -49,6 +55,7 @@ class RideReportSummary {
     };
 
     final overall = _RideTotalsBuilder();
+    final privateRides = _RideTotalsBuilder();
     final platforms = <RidePlatform, _RideTotalsBuilder>{};
 
     for (final ride in rides) {
@@ -72,7 +79,11 @@ class RideReportSummary {
       final duration = ride.actualDurationSeconds > 0
           ? ride.actualDurationSeconds
           : ride.estimatedDurationSeconds;
-      overall.add(ride, duration);
+      if (ride.platform == RidePlatform.private) {
+        privateRides.add(ride, duration);
+      } else {
+        overall.add(ride, duration);
+      }
       platforms
           .putIfAbsent(ride.platform, () => _RideTotalsBuilder())
           .add(ride, duration);
@@ -80,6 +91,7 @@ class RideReportSummary {
 
     return RideReportSummary(
       overall: overall.build(),
+      privateRides: privateRides.build(),
       byPlatform: Map.unmodifiable({
         for (final entry in platforms.entries) entry.key: entry.value.build(),
       }),

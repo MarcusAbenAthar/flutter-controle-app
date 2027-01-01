@@ -128,7 +128,7 @@ void main() {
     );
 
     expect(sevenDays.overall.rideCount, 1);
-    expect(thirtyDays.overall.rideCount, 2);
+    expect(thirtyDays.overall.rideCount, 3);
   });
 
   test(

@@ -9,11 +9,17 @@ class RideFirestoreCodec {
       throw ArgumentError.value(ride.id, 'ride.id', 'ID cannot be empty');
     }
     if (ride.isAutomatic) {
+      final captureId = ride.captureId.trim();
+      final appearanceId = ride.appearanceId?.trim();
       final cycleId = ride.cycleId?.trim();
-      if (ride.captureId.trim().isEmpty ||
-          ride.appearanceId?.trim().isNotEmpty != true ||
+      if (captureId.isEmpty ||
+          appearanceId == null ||
+          appearanceId.isEmpty ||
           cycleId == null ||
-          cycleId.isEmpty) {
+          cycleId.isEmpty ||
+          captureId == appearanceId ||
+          captureId == cycleId ||
+          appearanceId == cycleId) {
         throw ArgumentError('Automatic rides require all three identities.');
       }
       if (ride.id != cycleId) {
@@ -67,6 +73,9 @@ class RideFirestoreCodec {
         captureId.trim().isNotEmpty &&
         appearanceId?.trim().isNotEmpty == true &&
         cycleId?.trim().isNotEmpty == true &&
+        captureId != appearanceId &&
+        captureId != cycleId &&
+        appearanceId != cycleId &&
         cycleId == documentId;
 
     // v1 documents predate the three-part identity contract. Preserve their

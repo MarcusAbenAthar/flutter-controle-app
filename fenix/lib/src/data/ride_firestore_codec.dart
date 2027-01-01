@@ -17,6 +17,9 @@ class RideFirestoreCodec {
           appearanceId.isEmpty ||
           cycleId == null ||
           cycleId.isEmpty ||
+          captureId != ride.captureId ||
+          appearanceId != ride.appearanceId?.trim() ||
+          cycleId != ride.cycleId?.trim() ||
           captureId == appearanceId ||
           captureId == cycleId ||
           appearanceId == cycleId) {
@@ -36,9 +39,9 @@ class RideFirestoreCodec {
       'status': ride.status.name,
       'createdAtUtcMs': ride.createdAtUtcMs,
       'updatedAtUtcMs': ride.updatedAtUtcMs,
-      'captureId': ride.captureId,
-      'appearanceId': ride.appearanceId,
-      'cycleId': ride.cycleId,
+      'captureId': ride.captureId.trim(),
+      'appearanceId': ride.appearanceId?.trim(),
+      'cycleId': ride.cycleId?.trim(),
       'isAutomatic': ride.isAutomatic,
       'category': ride.category,
       'offeredFareCents': ride.offeredFare.cents,
@@ -73,9 +76,12 @@ class RideFirestoreCodec {
         captureId.trim().isNotEmpty &&
         appearanceId?.trim().isNotEmpty == true &&
         cycleId?.trim().isNotEmpty == true &&
-        captureId != appearanceId &&
-        captureId != cycleId &&
-        appearanceId != cycleId &&
+        captureId == captureId.trim() &&
+        appearanceId == appearanceId?.trim() &&
+        cycleId == cycleId?.trim() &&
+        captureId.trim() != appearanceId?.trim() &&
+        captureId.trim() != cycleId?.trim() &&
+        appearanceId?.trim() != cycleId?.trim() &&
         cycleId == documentId;
 
     // v1 documents predate the three-part identity contract. Preserve their

@@ -38,6 +38,10 @@ jobs:
         run: flutter pub get
       - name: Format, analyze and test
         run: bash tool/verify.sh
+      - name: Native Android unit tests
+        run: |
+          cd android
+          ./gradlew testDiretaDebugUnitTest testLojaDebugUnitTest
       - name: Build Android debug flavors
         run: |
           flutter build apk --debug --flavor direta

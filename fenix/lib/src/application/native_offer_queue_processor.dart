@@ -59,6 +59,8 @@ class NativeOfferQueueProcessor {
     final firstSeenByAppearance = <String, int>{};
     final acknowledged = <String>{};
     final persistedThisBatch = <String>{};
+    final conflictPersistedThisBatch = <String>{};
+    final deferredAppearanceIds = <String>{};
 
     var persistedOffers = 0;
     var conflictedOffers = 0;
@@ -100,10 +102,12 @@ class NativeOfferQueueProcessor {
       );
 
       if (result.status == OfferReadStatus.conflictingAppearance) {
-        await _persist(appearanceId, result);
+        if (conflictPersistedThisBatch.add(appearanceId)) {
+          await _persist(appearanceId, result);
+          conflictedOffers++;
+        }
         acknowledged.addAll(ids);
         persistedThisBatch.add(appearanceId);
-        conflictedOffers++;
         continue;
       }
 
@@ -131,7 +135,7 @@ class NativeOfferQueueProcessor {
         persistedThisBatch.add(appearanceId);
         expiredOffers++;
       } else {
-        deferredAppearances++;
+        deferredAppearanceIds.add(appearanceId);
       }
     }
 
@@ -145,7 +149,7 @@ class NativeOfferQueueProcessor {
       persistedOffers: persistedOffers,
       conflictedOffers: conflictedOffers,
       expiredOffers: expiredOffers,
-      deferredAppearances: deferredAppearances,
+      deferredAppearances: deferredAppearanceIds.length,
       unhandledEvents: unhandledEvents,
       acknowledgedEventIds: Set.unmodifiable(acknowledged),
     );

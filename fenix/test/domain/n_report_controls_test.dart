@@ -145,6 +145,42 @@ void main() {
     expect(noTarget.notification, isNull);
   });
 
+  test('scheduled booking is centrally processed without a ride alert', () {
+    const scheduledOffer = OfferSnapshot(
+      captureId: 'capture-scheduled-engine',
+      appearanceId: 'appearance-scheduled-engine',
+      platform: RidePlatform.uber,
+      kind: OfferKind.scheduled,
+      capturedAtUtcMs: 100000,
+      source: CaptureSource.accessibilityTree,
+      fare: Money(3500),
+      tripDistanceMeters: 12000,
+    );
+    const candidate = RideCycle(
+      id: 'cycle-scheduled-engine',
+      platform: RidePlatform.uber,
+      state: CycleState.candidate,
+      createdAtUtcMs: 100000,
+      updatedAtUtcMs: 100000,
+    );
+    const result = RideEventEngine().process(
+      offer: scheduledOffer,
+      cycles: [candidate],
+      event: const CycleEvent(
+        id: 'schedule-event',
+        platform: RidePlatform.uber,
+        type: CycleEventType.scheduled,
+        occurredAtUtcMs: 110000,
+        targetCycleId: 'cycle-scheduled-engine',
+        appearanceId: 'appearance-scheduled-engine',
+        acceptanceEvidence: AcceptanceEvidence.scheduledBookingConfirmed,
+      ),
+    );
+    expect(result.applied, isTrue);
+    expect(result.cycle?.state, CycleState.scheduled);
+    expect(result.notification, isNull);
+  });
+
   test('cycle factory creates identity independent of appearance IDs', () {
     final factory = RideCycleFactory();
     final first = factory.create(

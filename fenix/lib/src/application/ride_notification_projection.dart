@@ -1,16 +1,10 @@
 import '../domain/ride_lifecycle.dart';
 import 'ride_acceptance_processor.dart';
 
-enum RideNotificationKind {
-  scheduled,
-  accepted,
-  started,
-  completed,
-  cancelled,
-  review,
-}
+enum RideNotificationKind { accepted, started }
 
 /// Presentation-only projection. It has no API to approve or mutate a cycle.
+/// Scheduled bookings are not completed rides and produce no ride alert.
 class RideNotificationProjection {
   const RideNotificationProjection();
 
@@ -20,13 +14,9 @@ class RideNotificationProjection {
       return null;
     }
     return switch (result.cycle.state) {
-      CycleState.scheduled => RideNotificationKind.scheduled,
       CycleState.accepted => RideNotificationKind.accepted,
       CycleState.inProgress => RideNotificationKind.started,
-      CycleState.completed => RideNotificationKind.completed,
-      CycleState.cancelled => RideNotificationKind.cancelled,
-      CycleState.review => RideNotificationKind.review,
-      CycleState.candidate => null,
+      _ => null,
     };
   }
 }

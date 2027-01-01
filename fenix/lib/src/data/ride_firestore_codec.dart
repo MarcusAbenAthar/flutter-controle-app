@@ -8,11 +8,19 @@ class RideFirestoreCodec {
     if (ride.id.trim().isEmpty) {
       throw ArgumentError.value(ride.id, 'ride.id', 'ID cannot be empty');
     }
-    if (ride.isAutomatic &&
-        (ride.captureId.trim().isEmpty ||
-            ride.appearanceId?.trim().isNotEmpty != true ||
-            ride.cycleId?.trim().isNotEmpty != true)) {
-      throw ArgumentError('Automatic rides require all three identities.');
+    if (ride.isAutomatic) {
+      final cycleId = ride.cycleId?.trim();
+      if (ride.captureId.trim().isEmpty ||
+          ride.appearanceId?.trim().isNotEmpty != true ||
+          cycleId == null ||
+          cycleId.isEmpty) {
+        throw ArgumentError('Automatic rides require all three identities.');
+      }
+      if (ride.id != cycleId) {
+        throw ArgumentError(
+          'Automatic ride document ID must equal its trip-cycle ID.',
+        );
+      }
     }
 
     return {

@@ -168,9 +168,9 @@ class Ride {
               captureId == captureId.trim() &&
               appearanceId == appearanceId!.trim() &&
               cycleId == cycleId!.trim() &&
-              captureId.trim() != appearanceId.trim() &&
-              captureId.trim() != cycleId.trim() &&
-              appearanceId.trim() != cycleId.trim()));
+              captureId.trim() != appearanceId!.trim() &&
+              captureId.trim() != cycleId!.trim() &&
+              appearanceId!.trim() != cycleId!.trim()));
 
   Ride copyWith({
     RideStatus? status,

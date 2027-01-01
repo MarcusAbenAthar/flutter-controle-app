@@ -384,4 +384,18 @@ public class LeitorDecisoesTest {
                 DetectorOferta.farejar(Arrays.asList(
                         "UberX", "30 km/h")));
     }
+
+    @Test
+    public void capturaIdenticaNaoEReutilizadaDepoisDeTransicaoForte() {
+        assertTrue(LeitorDecisoes.capturaPodeSerReutilizada(
+                true, true, true, 2000, 10000, 0, 0, 0));
+        assertFalse(LeitorDecisoes.capturaPodeSerReutilizada(
+                true, true, true, 2000, 10000, 1100, 0, 0));
+        assertFalse(LeitorDecisoes.capturaPodeSerReutilizada(
+                true, true, true, 2000, 10000, 0, 1200, 0));
+        assertFalse(LeitorDecisoes.capturaPodeSerReutilizada(
+                true, true, true, 2000, 10000, 0, 0, 1300));
+        assertFalse(LeitorDecisoes.capturaPodeSerReutilizada(
+                true, true, true, 10000, 10000, 0, 0, 0));
+    }
 }

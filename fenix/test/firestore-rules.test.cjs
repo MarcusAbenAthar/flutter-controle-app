@@ -74,6 +74,10 @@ test('schema 2 automatic ride requires three independent identities', async () =
     automaticRideV2({ appearanceId: 'cycle-1' }),
   ));
   await assertFails(setDoc(
+    doc(db, 'usuarios/alice/corridas/cycle-1'),
+    automaticRideV2({ captureId: 'capture 1' }),
+  ));
+  await assertFails(setDoc(
     doc(db, 'usuarios/alice/corridas/cycle-2'),
     automaticRideV2({ id: 'cycle-2' }),
   ));

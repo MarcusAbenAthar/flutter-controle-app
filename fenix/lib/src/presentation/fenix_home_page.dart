@@ -382,8 +382,8 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
                       initialMeters <= 0 ||
                       meters <= initialMeters ||
                       !reconciliation.canFinalize
-                  ? null
-                  : () => _finalize(reconciliation),
+                      ? null
+                      : () => _finalize(reconciliation),
               icon: _saving
                   ? const SizedBox(
                       width: 18,

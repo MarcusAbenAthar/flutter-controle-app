@@ -187,8 +187,9 @@ class FirestoreFinancialRepository implements FinancialRepository {
     final closing = DayClosing(
       date: id,
       finalOdometerMeters: data['finalOdometerMeters'] as int,
-      initialOdometerMeters:
-          version < 3 ? 0 : data['initialOdometerMeters'] as int,
+      initialOdometerMeters: version < 3
+          ? 0
+          : data['initialOdometerMeters'] as int,
       confirmedAppGross: Money(data['confirmedAppGrossCents'] as int),
       confirmedPrivateGross: Money(
         version == 1 ? 0 : data['confirmedPrivateGrossCents'] as int,

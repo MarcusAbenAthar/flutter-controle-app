@@ -9,12 +9,14 @@ void main() {
   const processor = RideAcceptanceProcessor();
   const offer = OfferSnapshot(
     captureId: 'capture-uber-1',
+    appearanceId: 'appearance-uber-1',
     platform: RidePlatform.uber,
     kind: OfferKind.exclusive,
     capturedAtUtcMs: 100000,
     source: CaptureSource.accessibilityTree,
     fare: Money(2450),
     tripDistanceMeters: 8200,
+    exclusiveProof: true,
   );
   const cycle = RideCycle(
     id: 'cycle-1',
@@ -26,6 +28,7 @@ void main() {
 
   CycleEvent acceptedEvent({
     String id = 'event-1',
+    String appearanceId = 'appearance-uber-1',
     RidePlatform platform = RidePlatform.uber,
     AcceptanceEvidence evidence = AcceptanceEvidence.acceptedScreen,
     int at = 110000,
@@ -35,6 +38,8 @@ void main() {
     platform: platform,
     type: type,
     occurredAtUtcMs: at,
+    targetCycleId: 'cycle-1',
+    appearanceId: appearanceId,
     acceptanceEvidence: evidence,
   );
 
@@ -70,10 +75,13 @@ void main() {
     final ambiguous = processor.process(
       offer: const OfferSnapshot(
         captureId: 'capture-ambiguous',
+        appearanceId: 'appearance-ambiguous',
         platform: RidePlatform.uber,
         kind: OfferKind.unknown,
         capturedAtUtcMs: 100000,
         source: CaptureSource.onDeviceOcr,
+        fare: Money(1800),
+        tripDistanceMeters: 6000,
         extractionAmbiguous: true,
       ),
       cycle: cycle,
@@ -85,6 +93,7 @@ void main() {
     final invalid = processor.process(
       offer: const OfferSnapshot(
         captureId: '',
+        appearanceId: 'appearance-invalid',
         platform: RidePlatform.uber,
         kind: OfferKind.exclusive,
         capturedAtUtcMs: 100000,
@@ -129,6 +138,78 @@ void main() {
     expect(first.accepted, isTrue);
     expect(duplicate.status, AcceptanceProcessingStatus.rejectedByLifecycle);
     expect(duplicate.cycle.state, CycleState.accepted);
+  });
+
+  test('exclusive offer requires positive exclusive proof', () {
+    const unproven = OfferSnapshot(
+      captureId: 'capture-unproven',
+      appearanceId: 'appearance-unproven',
+      platform: RidePlatform.uber,
+      kind: OfferKind.exclusive,
+      capturedAtUtcMs: 100000,
+      source: CaptureSource.accessibilityTree,
+      fare: Money(2450),
+      tripDistanceMeters: 8200,
+    );
+    final result = processor.process(
+      offer: unproven,
+      cycle: cycle,
+      event: acceptedEvent(appearanceId: 'appearance-unproven'),
+    );
+    expect(result.status, AcceptanceProcessingStatus.rejectedByPolicy);
+    expect(result.reason, 'exclusive_offer_without_positive_proof');
+  });
+
+  test('retroactive acceptance requires explicit identity and confidence', () {
+    const laterCycle = RideCycle(
+      id: 'cycle-1',
+      platform: RidePlatform.uber,
+      state: CycleState.candidate,
+      createdAtUtcMs: 100000,
+      updatedAtUtcMs: 110000,
+    );
+    final accepted = processor.process(
+      offer: offer,
+      cycle: laterCycle,
+      nowUtcMs: 120000,
+      event: CycleEvent(
+        id: 'retroactive-accepted',
+        platform: RidePlatform.uber,
+        type: CycleEventType.accepted,
+        occurredAtUtcMs: 105000,
+        targetCycleId: 'cycle-1',
+        appearanceId: 'appearance-uber-1',
+        acceptanceEvidence: AcceptanceEvidence.acceptedScreen,
+        isRetroactive: true,
+        confidence: 0.95,
+        evaluatedAtUtcMs: 120000,
+      ),
+    );
+    expect(accepted.accepted, isTrue);
+    expect(accepted.cycle.state, CycleState.accepted);
+    expect(accepted.cycle.updatedAtUtcMs, 110000);
+
+    final lowConfidence = processor.process(
+      offer: offer,
+      cycle: laterCycle,
+      nowUtcMs: 120000,
+      event: const CycleEvent(
+        id: 'retroactive-low-confidence',
+        platform: RidePlatform.uber,
+        type: CycleEventType.accepted,
+        occurredAtUtcMs: 105000,
+        targetCycleId: 'cycle-1',
+        appearanceId: 'appearance-uber-1',
+        acceptanceEvidence: AcceptanceEvidence.acceptedScreen,
+        isRetroactive: true,
+        confidence: 0.50,
+        evaluatedAtUtcMs: 120000,
+      ),
+    );
+    expect(
+      lowConfidence.status,
+      AcceptanceProcessingStatus.rejectedByRetroactivePolicy,
+    );
   });
 
   test('acceptance evidence cannot be smuggled on another event type', () {

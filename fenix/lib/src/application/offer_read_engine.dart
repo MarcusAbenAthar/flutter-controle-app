@@ -106,9 +106,14 @@ class OfferReadEngine {
       );
     }
 
-    final classified = _classify(merged, parsed.issues);
+    final classified = _classify(
+      merged,
+      merged.extractionAmbiguous ? parsed.issues : const [],
+    );
     return OfferReadResult(
-      status: OfferReadStatus.updated,
+      status: classified.status == OfferReadStatus.ready
+          ? OfferReadStatus.updated
+          : classified.status,
       offer: classified.offer,
       issues: classified.issues,
     );
@@ -132,9 +137,16 @@ class OfferReadEngine {
           issue == 'fare_invalid' ||
           issue == 'fare_out_of_range',
     );
-    if (ambiguous || offer.extractionAmbiguous) {
+    if (ambiguous) {
       return OfferReadResult(
-        status: ambiguous ? OfferReadStatus.ambiguous : OfferReadStatus.incomplete,
+        status: OfferReadStatus.ambiguous,
+        offer: offer,
+        issues: issues,
+      );
+    }
+    if (offer.extractionAmbiguous) {
+      return OfferReadResult(
+        status: OfferReadStatus.incomplete,
         offer: offer,
         issues: issues,
       );

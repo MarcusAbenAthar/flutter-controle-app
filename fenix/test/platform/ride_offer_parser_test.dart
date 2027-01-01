@@ -235,6 +235,17 @@ void main() {
     );
   });
 
+  test('capture and appearance identities must be distinct and canonical', () {
+    expect(
+      parser.parse(event(appearanceId: 'capture-uber-1')).status,
+      OfferParseStatus.missingAppearanceIdentity,
+    );
+    expect(
+      parser.parse(event(appearanceId: 'appearance with spaces')).status,
+      OfferParseStatus.missingAppearanceIdentity,
+    );
+  });
+
   test('non-card identity cannot become an appearance', () {
     expect(
       parser.parse(event(identityOrigin: 'intencao-aceite')).status,

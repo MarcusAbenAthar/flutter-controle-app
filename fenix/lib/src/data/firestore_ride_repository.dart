@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../application/ride_repository.dart';
+import '../application/sync_metadata.dart';
 import '../domain/trip.dart';
 import 'firebase_session.dart';
 import 'ride_firestore_codec.dart';
@@ -23,20 +24,27 @@ class FirestoreRideRepository implements RideRepository {
   }
 
   @override
-  Stream<List<SyncedRide>> watchRides() {
+  Stream<List<SyncedRide>> watchRides() =>
+      watchRideCollection().map((snapshot) => snapshot.values);
+
+  @override
+  Stream<SyncedCollection<SyncedRide>> watchRideCollection() {
     return _rides
         .orderBy('createdAtUtcMs', descending: true)
         .snapshots(includeMetadataChanges: true)
         .map((snapshot) {
-          return snapshot.docs
-              .map((document) {
-                return SyncedRide(
-                  ride: _codec.decode(document.id, document.data()),
-                  isFromCache: snapshot.metadata.isFromCache,
-                  hasPendingWrites: document.metadata.hasPendingWrites,
-                );
-              })
-              .toList(growable: false);
+          final values = snapshot.docs.map((document) {
+            return SyncedRide(
+              ride: _codec.decode(document.id, document.data()),
+              isFromCache: snapshot.metadata.isFromCache,
+              hasPendingWrites: document.metadata.hasPendingWrites,
+            );
+          }).toList(growable: false);
+          return SyncedCollection(
+            values: values,
+            isFromCache: snapshot.metadata.isFromCache,
+            hasPendingWrites: snapshot.metadata.hasPendingWrites,
+          );
         });
   }
 

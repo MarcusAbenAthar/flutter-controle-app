@@ -1,8 +1,11 @@
 import '../domain/trip.dart';
+import 'sync_metadata.dart';
 
 /// Read/write boundary consumed by application and presentation code.
 abstract interface class RideRepository {
   Stream<List<SyncedRide>> watchRides();
+
+  Stream<SyncedCollection<SyncedRide>> watchRideCollection();
 
   Future<void> putRide(Ride ride);
 }

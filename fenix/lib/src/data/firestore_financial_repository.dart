@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../application/financial_repository.dart';
+import '../application/sync_metadata.dart';
 import '../domain/daily_entry.dart';
 import '../domain/day_closing.dart';
 import '../domain/finance.dart';
@@ -29,20 +30,30 @@ class FirestoreFinancialRepository implements FinancialRepository {
       _root.collection('config').doc('motorista');
 
   @override
-  Stream<List<SyncedValue<DailyEntry>>> watchEntries() => _entries
-      .orderBy('date', descending: true)
-      .snapshots(includeMetadataChanges: true)
-      .map(
-        (snapshot) => snapshot.docs
-            .map(
-              (doc) => SyncedValue(
-                value: _decodeEntry(doc.id, doc.data()),
-                isFromCache: snapshot.metadata.isFromCache,
-                hasPendingWrites: doc.metadata.hasPendingWrites,
-              ),
-            )
-            .toList(growable: false),
-      );
+  Stream<List<SyncedValue<DailyEntry>>> watchEntries() =>
+      watchEntryCollection().map((snapshot) => snapshot.values);
+
+  @override
+  Stream<SyncedCollection<SyncedValue<DailyEntry>>> watchEntryCollection() =>
+      _entries
+          .orderBy('date', descending: true)
+          .snapshots(includeMetadataChanges: true)
+          .map((snapshot) {
+            final values = snapshot.docs
+                .map(
+                  (doc) => SyncedValue(
+                    value: _decodeEntry(doc.id, doc.data()),
+                    isFromCache: snapshot.metadata.isFromCache,
+                    hasPendingWrites: doc.metadata.hasPendingWrites,
+                  ),
+                )
+                .toList(growable: false);
+            return SyncedCollection(
+              values: values,
+              isFromCache: snapshot.metadata.isFromCache,
+              hasPendingWrites: snapshot.metadata.hasPendingWrites,
+            );
+          });
 
   @override
   Future<void> putEntry(DailyEntry entry) async {

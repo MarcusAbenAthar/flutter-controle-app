@@ -266,7 +266,7 @@ class _FenixAccountPageState extends ConsumerState<FenixAccountPage> {
               const SizedBox(height: 16),
               _moneyField(
                 key: const ValueKey('settings-weekly-vehicle-cost'),
-                label: 'Custo do carro por semana (R$)',
+                label: 'Custo do carro por semana (R\$)',
                 controller: _weeklyVehicleCost,
               ),
               _quantityField(
@@ -278,7 +278,7 @@ class _FenixAccountPageState extends ConsumerState<FenixAccountPage> {
               ),
               _moneyField(
                 key: const ValueKey('settings-fuel-price'),
-                label: 'Preço do combustível por litro (R$)',
+                label: 'Preço do combustível por litro (R\$)',
                 controller: _fuelPrice,
               ),
               _quantityField(
@@ -290,13 +290,13 @@ class _FenixAccountPageState extends ConsumerState<FenixAccountPage> {
               ),
               _moneyField(
                 key: const ValueKey('settings-value-per-minute'),
-                label: 'Valor desejado por minuto (R$)',
+                label: 'Valor desejado por minuto (R\$)',
                 controller: _valuePerMinute,
                 helperText: 'Usado no orçamento particular.',
               ),
               _moneyField(
                 key: const ValueKey('settings-daily-target'),
-                label: 'Meta líquida diária (R$)',
+                label: 'Meta líquida diária (R\$)',
                 controller: _dailyNetTarget,
               ),
               const SizedBox(height: 8),

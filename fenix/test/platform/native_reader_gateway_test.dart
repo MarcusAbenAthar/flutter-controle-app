@@ -62,15 +62,12 @@ void main() {
     await gateway.confirmProcessed(['event-1', 'event-2', 'event-1']);
 
     expect(calls.single.method, 'confirmarFila');
-    expect(
-      calls.single.arguments,
-      {
-        'eventos': jsonEncode([
-          {'id': 'event-1'},
-          {'id': 'event-2'},
-        ]),
-      },
-    );
+    expect(calls.single.arguments, {
+      'eventos': jsonEncode([
+        {'id': 'event-1'},
+        {'id': 'event-2'},
+      ]),
+    });
   });
 
   test('rejects malformed queue payload', () async {

@@ -309,7 +309,7 @@ class PlatformRideOfferParser {
     // on one line. Never combine a service name with a separate badge.
     final exactComfortExclusive = lines.any(
       (line) => RegExp(
-        r'(^|[^a-z0-9])comfort\\s+exclusivo([^a-z0-9]|$)',
+        r'(^|[^a-z0-9])comfort\s+exclusivo([^a-z0-9]|$)',
         caseSensitive: false,
       ).hasMatch(line.trim()),
     );

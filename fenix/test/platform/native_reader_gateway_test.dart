@@ -24,6 +24,7 @@ void main() {
                 'pacote': 'com.ubercab.driver',
                 'textos': ['R\$ 32,50', '8,2 km'],
                 'captureId': 'capture-1',
+                'appearanceId': 'appearance-1',
                 'origemIdentidade': 'card',
                 'tipoOferta': 'radar',
                 'origemCaptura': 'arvore',
@@ -52,7 +53,7 @@ void main() {
     expect(events.single.textLines, ['R\$ 32,50', '8,2 km']);
     expect(events.single.captureId, 'capture-1');
     expect(events.single.identityOrigin, 'card');
-    expect(events.single.appearanceId, 'capture-1');
+    expect(events.single.appearanceId, 'appearance-1');
     expect(events.single.offerType, 'radar');
     expect(events.single.captureOrigin, 'arvore');
     expect(events.single.phase, 'oferta');
@@ -66,6 +67,7 @@ void main() {
       packageName: 'com.ubercab.driver',
       textLines: [],
       captureId: 'intent-1',
+      appearanceId: 'appearance-intent',
       identityOrigin: 'intencao-aceite',
     );
     expect(event.appearanceId, isNull);

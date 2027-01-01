@@ -623,13 +623,88 @@ Corridas: **Conferir (7)**, todos **R$ 0,00 aguardando valor**:
 - **99 mais fraca no print:** o registro 99 das 14:34 não tem km, min
   nem bairro exibidos.
 
-### Limite declarado
+### Complemento — pacote aberto (extrato sanitizado)
 
-O aviso da vigia não traz o pacote diagnóstico nem a foto por desenho.
-Nesta documentação, o pacote completo e a foto do id 19 **não foram
-abertos**; portanto contadores, captureId, disparo/foto/OCR/pouso e
-causa por arquivo:linha seguem **não provados** para este feedback.
-Não atribuir a falha a throttle, parser, OCR ou casamento sem abrir o
-pacote. Próximo passo obrigatório: abrir pacote+foto no painel e
-complementar esta seção com funil por captureId e causa provada ×
-hipótese, sanitizado.
+Pacote do id 19 aberto no painel e reduzido a contadores, sem nome,
+e-mail ou endereço completo:
+
+| Contador do pacote | Valor |
+|---|---|
+| Eventos recebidos | 11.328 |
+| Cards de oferta vistos | 122 |
+| OCR disparado | 119 |
+| OCR com valor | 53 |
+| Valor capturado do card | **0 corrida(s)** |
+| Valor lido da tela | **0 corrida(s)** |
+| captureIds listados | 22 |
+| Transições no log por captureId | **0** |
+| Cofre de fotos | **4/4 slots** |
+| Corridas recentes | as 7 em Conferir do print, todas R$ 0,00 |
+
+#### O que o funil prova
+
+- **O olho vê dinheiro; o pouso não.** OCR achou valor em 53 de 119
+  disparos (44,5%), mas nenhuma corrida nasceu com valor do card nem
+  com valor lido da tela. A quebra está **depois** do OCR nativo e
+  **antes** do registro com valor — não é "OCR nunca leu".
+- **Cofre de fotos funcionou:** 4/4 slots, contra a ausência de foto
+  dos ids 17 e 18. Coleta obrigatória provada neste pacote.
+- **Identidade continua muda:** 22 captureIds nas corridas recentes e
+  0 transições no log. O pacote lista quem nasceu, mas não reconstrói
+  o caminho de nenhuma captura.
+- Registro sem valor ficou fora do bruto (Conferir), sem valor
+  inventado — a invariante de dinheiro segurou; a de captura, não.
+
+#### Causa provada × hipótese (arquivo:linha, main do merge do id 19)
+
+Provado pelo código + contadores:
+
+1. `contOfertaOcrValor` incrementa em
+   `CorridaAccessibilityService.java:6744` (`if (r.valor > 0)`)
+   **antes** do discriminador pós-OCR (`:6756-6820`) e do
+   enfileiramento (`:6845-6848`). Logo, 53 é "OCR reconheceu número",
+   não "53 pousaram": descarte por sem-discriminador
+   (`:6795-6819`, motivo `ocr-sem-discriminador-descartado`) acontece
+   depois do contador e não aparece nele.
+2. Os contadores de pouso só sobem no casamento Dart:
+   `valoresDoCard`/`valoresLidosDaTela` em
+   `lib/services/leitura_filas.dart:2430-2431` (casamento retroativo)
+   e `:4211-4217` (`cardConfirmado` com valor). Zero nos dois prova
+   que **nenhum** retrato com valor casou com aceite/registro — nem
+   pelo caminho normal, nem pelo retroativo.
+3. Transição 0 é defeito de observabilidade provado no resultado: a
+   tabela conta `cap=` do log mascarado
+   (`lib/services/motor_v3_invariantes.dart:163-166`) e a linha
+   `[CICLO]` só carrega `cap=` se `captureId` não estiver vazio
+   (`lib/services/rastreio_ciclo.dart:114-118`). Com 22 ids nas
+   corridas e 0 `cap=` no log, ou as transições Dart nasceram sem
+   captureId, ou a janela do log não as reteve — o pacote não
+   distingue, e essa indistinguibilidade é o defeito.
+4. Aceite sem retrato casado nasce sem valor por desenho atual e só
+   etiqueta a falha (`lib/services/leitura_filas.dart:3853-3876`,
+   `aceite-sem-retrato`/`aceite-ambiguo`): é o caminho compatível com
+   as 7 em Conferir R$ 0,00 com km/bairro.
+
+Hipótese, **não** provada sem as linhas por captura do pacote:
+
+- Repartição dos 53 entre descarte sem discriminador, retrato
+  expirado antes do aceite, casamento ambíguo recusado e parse Dart
+  do evento OCR. O extrato não traz `pouso=` por captureId
+  (`CorridaAccessibilityService.java:5149-5160` grava o resumo
+  nativo; ele não veio no extrato), então nenhuma dessas saídas pode
+  ser nomeada como a causa das sete.
+- Fragmento das 14:50 segue provável, não provado: sem verdade de
+  rua, dois registros no mesmo minuto não fecham duplicidade.
+
+#### Correção que este feedback exige (entrada V3/Fênix)
+
+1. Contador de OCR com valor tem de ter contrapartida de destino:
+   cada OCR com valor termina em pouso nomeado (enfileirado,
+   descartado-sem-discriminador, missão, captura encerrada) e o
+   pacote soma os destinos — 53 sem destino é o buraco.
+2. Transição `[CICLO]` sem `cap=` com corrida tendo captureId é
+   proibida: ou a transição carrega o id, ou o pacote declara quantas
+   transições perderam o id e por quê.
+3. Valor reconhecido pelo OCR e não casado não pode sumir: retrato
+   com valor que expira sem aceite vira Conferir com o valor
+   provisório e motivo, fora do bruto — nunca R$ 0,00 silencioso.

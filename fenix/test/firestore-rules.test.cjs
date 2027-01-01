@@ -102,6 +102,41 @@ test('allows a valid closing and rejects an invalid driver settings document', a
   }));
 });
 
+test('schema 3 closing requires a positive initial reading below final reading', async () => {
+  const db = env.authenticatedContext('alice').firestore();
+  const path = doc(db, 'usuarios/alice/fechamentos/2027-01-02');
+  const valid = {
+    schemaVersion: 3,
+    date: '2027-01-02',
+    initialOdometerMeters: 120000,
+    finalOdometerMeters: 152345,
+    confirmedAppGrossCents: 25000,
+    confirmedPrivateGrossCents: 9000,
+    manualAdditionalIncomeCents: 0,
+    expensesCents: 5000,
+    rideCount: 8,
+    totalRideDistanceMeters: 30000,
+    appTripDistanceMeters: 20000,
+  };
+
+  await assertSucceeds(setDoc(path, valid));
+  await assertFails(setDoc(doc(db, 'usuarios/alice/fechamentos/2027-01-03'), {
+    ...valid,
+    date: '2027-01-03',
+    initialOdometerMeters: 0,
+  }));
+  await assertFails(setDoc(doc(db, 'usuarios/alice/fechamentos/2027-01-04'), {
+    ...valid,
+    date: '2027-01-04',
+    finalOdometerMeters: 120000,
+  }));
+  await assertFails(setDoc(doc(db, 'usuarios/alice/fechamentos/2027-01-05'), {
+    ...valid,
+    date: '2027-01-05',
+    finalOdometerMeters: 119999,
+  }));
+});
+
 test('daily closing is immutable after finalization', async () => {
   const db = env.authenticatedContext('alice').firestore();
   const path = doc(db, 'usuarios/alice/fechamentos/2027-01-01');

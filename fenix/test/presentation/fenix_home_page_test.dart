@@ -42,18 +42,32 @@ class _FakeRideRepository implements RideRepository {
 }
 
 class _FakeFinancialRepository implements FinancialRepository {
-  _FakeFinancialRepository({this.closings = const []});
+  _FakeFinancialRepository({
+    this.closings = const [],
+    this.entries = const [],
+  });
 
   final List<DayClosing> closings;
+  final List<DailyEntry> entries;
 
   @override
-  Stream<List<SyncedValue<DailyEntry>>> watchEntries() => Stream.value([]);
+  Stream<List<SyncedValue<DailyEntry>>> watchEntries() => Stream.value([
+    for (final entry in entries)
+      SyncedValue(value: entry, isFromCache: false, hasPendingWrites: false),
+  ]);
 
   @override
   Stream<SyncedCollection<SyncedValue<DailyEntry>>> watchEntryCollection() =>
       Stream.value(
-        const SyncedCollection(
-          values: [],
+        SyncedCollection(
+          values: [
+            for (final entry in entries)
+              SyncedValue(
+                value: entry,
+                isFromCache: false,
+                hasPendingWrites: false,
+              ),
+          ],
           isFromCache: false,
           hasPendingWrites: false,
         ),
@@ -170,7 +184,7 @@ void main() {
     final date = now.toIso8601String().substring(0, 10);
     final saved = DayClosing(
       date: date,
-      initialOdometerMeters: 140000,
+      initialOdometerMeters: 0,
       finalOdometerMeters: 152345,
       confirmedAppGross: const Money(12345),
       confirmedPrivateGross: const Money(5000),
@@ -188,7 +202,22 @@ void main() {
             _FakeRideRepository(const []),
           ),
           financialRepositoryProvider.overrideWithValue(
-            _FakeFinancialRepository(closings: [saved]),
+            _FakeFinancialRepository(
+              closings: [saved],
+              entries: [
+                DailyEntry(
+                  date: date,
+                  appGross: const Money(12345),
+                  privateAndBonusIncome: const Money(5000),
+                  fuelExpense: Money.zero,
+                  foodExpense: Money.zero,
+                  otherExpense: Money.zero,
+                  odometerDistanceMeters: 0,
+                  appTripDistanceMeters: 0,
+                  manualDistance: false,
+                ),
+              ],
+            ),
           ),
         ],
         child: const MaterialApp(home: Scaffold(body: FenixHomePage())),
@@ -211,5 +240,15 @@ void main() {
     );
     expect(finalizeButton.onPressed, isNull);
     expect(find.text('152,345'), findsOneWidget);
+    expect(find.text('Não registrado'), findsOneWidget);
+    expect(find.text('Valor manual antigo de aplicativos:'), findsNothing);
+    expect(
+      find.text('Valor manual antigo particular/bonificação:'),
+      findsNothing,
+    );
+    expect(
+      find.text('Classifique os valores manuais antigos para continuar.'),
+      findsNothing,
+    );
   });
 }

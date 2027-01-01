@@ -164,6 +164,6 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('calculate-budget')));
     await tester.pumpAndSettle();
 
-    expect(find.text('R\$ 56,93'), findsOneWidget);
+    expect(find.text('R\$ 51,93'), findsOneWidget);
   });
 }

@@ -58,9 +58,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [financialRepositoryProvider.overrideWithValue(repository)],
-        child: const MaterialApp(
-          home: Scaffold(body: FenixAccountPage()),
-        ),
+        child: const MaterialApp(home: Scaffold(body: FenixAccountPage())),
       ),
     );
     await tester.pumpAndSettle();

@@ -104,42 +104,45 @@ void main() {
     expect(thirtyDays.overall.rideCount, 3);
   });
 
-  test('summary separates platforms and computes trip and total route rates', () {
-    final summary = RideReportSummary.calculate(
-      rides: [
-        _ride(
-          id: 'uber',
-          platform: RidePlatform.uber,
-          finishedAt: DateTime(2027, 1, 1, 8),
-        ),
-        _ride(
-          id: '99',
-          platform: RidePlatform.ninetyNine,
-          finishedAt: DateTime(2027, 1, 1, 9),
-          fareCents: 4000,
-          pickupMeters: 3000,
-          tripMeters: 7000,
-          actualSeconds: 0,
-          estimatedSeconds: 1200,
-        ),
-      ],
-      now: now,
-      period: RideReportPeriod.allTime,
-    );
+  test(
+    'summary separates platforms and computes trip and total route rates',
+    () {
+      final summary = RideReportSummary.calculate(
+        rides: [
+          _ride(
+            id: 'uber',
+            platform: RidePlatform.uber,
+            finishedAt: DateTime(2027, 1, 1, 8),
+          ),
+          _ride(
+            id: '99',
+            platform: RidePlatform.ninetyNine,
+            finishedAt: DateTime(2027, 1, 1, 9),
+            fareCents: 4000,
+            pickupMeters: 3000,
+            tripMeters: 7000,
+            actualSeconds: 0,
+            estimatedSeconds: 1200,
+          ),
+        ],
+        now: now,
+        period: RideReportPeriod.allTime,
+      );
 
-    expect(summary.overall.rideCount, 2);
-    expect(summary.overall.gross, const Money(6500));
-    expect(summary.overall.tripDistanceMeters, 15000);
-    expect(summary.overall.totalDistanceMeters, 20000);
-    expect(summary.overall.durationSeconds, 3000);
-    expect(summary.overall.revenuePerTripKm, const Money(433));
-    expect(summary.overall.revenuePerTotalKm, const Money(325));
-    expect(summary.byPlatform[RidePlatform.uber]?.rideCount, 1);
-    expect(
-      summary.byPlatform[RidePlatform.ninetyNine]?.gross,
-      const Money(4000),
-    );
-  });
+      expect(summary.overall.rideCount, 2);
+      expect(summary.overall.gross, const Money(6500));
+      expect(summary.overall.tripDistanceMeters, 15000);
+      expect(summary.overall.totalDistanceMeters, 20000);
+      expect(summary.overall.durationSeconds, 3000);
+      expect(summary.overall.revenuePerTripKm, const Money(433));
+      expect(summary.overall.revenuePerTotalKm, const Money(325));
+      expect(summary.byPlatform[RidePlatform.uber]?.rideCount, 1);
+      expect(
+        summary.byPlatform[RidePlatform.ninetyNine]?.gross,
+        const Money(4000),
+      );
+    },
+  );
 
   test('private ride income stays outside app-platform gross', () {
     final summary = RideReportSummary.calculate(
@@ -165,6 +168,9 @@ void main() {
     expect(summary.overall.rideCount, 1);
     expect(summary.privateRides.gross, const Money(9000));
     expect(summary.privateRides.rideCount, 1);
-    expect(summary.byPlatform[RidePlatform.private]?.gross, const Money(9000));
+    expect(
+      summary.byPlatform[RidePlatform.private]?.gross,
+      const Money(9000),
+    );
   });
 }

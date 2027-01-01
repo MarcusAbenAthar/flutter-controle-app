@@ -121,6 +121,13 @@ service cloud.firestore {
         'manualAdditionalIncomeCents', 'expensesCents', 'rideCount',
         'totalRideDistanceMeters', 'appTripDistanceMeters'
       ];
+      let latestKeys = [
+        'schemaVersion', 'date', 'finalOdometerMeters',
+        'initialOdometerMeters', 'confirmedAppGrossCents',
+        'confirmedPrivateGrossCents', 'manualAdditionalIncomeCents',
+        'expensesCents', 'rideCount', 'totalRideDistanceMeters',
+        'appTripDistanceMeters'
+      ];
       return validDate(d.date)
         && d.date == docId
         && nonNegativeInt(d.finalOdometerMeters, 2000000000)
@@ -134,6 +141,18 @@ service cloud.firestore {
           (d.schemaVersion == 2
             && d.keys().hasOnly(currentKeys)
             && d.keys().hasAll(currentKeys)
+            && nonNegativeInt(d.confirmedPrivateGrossCents, 100000000)
+            && nonNegativeInt(d.manualAdditionalIncomeCents, 100000000)
+            && nonNegativeInt(d.expensesCents, 100000000)
+            && nonNegativeInt(d.totalRideDistanceMeters, 2000000)
+            && nonNegativeInt(d.appTripDistanceMeters, 2000000))
+          ||
+          (d.schemaVersion == 3
+            && d.keys().hasOnly(latestKeys)
+            && d.keys().hasAll(latestKeys)
+            && nonNegativeInt(d.initialOdometerMeters, 2000000000)
+            && d.initialOdometerMeters > 0
+            && d.finalOdometerMeters > d.initialOdometerMeters
             && nonNegativeInt(d.confirmedPrivateGrossCents, 100000000)
             && nonNegativeInt(d.manualAdditionalIncomeCents, 100000000)
             && nonNegativeInt(d.expensesCents, 100000000)

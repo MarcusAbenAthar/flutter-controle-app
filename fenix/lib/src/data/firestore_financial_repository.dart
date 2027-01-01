@@ -163,9 +163,10 @@ class FirestoreFinancialRepository implements FinancialRepository {
   }
 
   Map<String, dynamic> _encodeClosing(DayClosing closing) => {
-    'schemaVersion': 2,
+    'schemaVersion': 3,
     'date': closing.date,
     'finalOdometerMeters': closing.finalOdometerMeters,
+    'initialOdometerMeters': closing.initialOdometerMeters,
     'confirmedAppGrossCents': closing.confirmedAppGross.cents,
     'confirmedPrivateGrossCents': closing.confirmedPrivateGross.cents,
     'manualAdditionalIncomeCents': closing.manualAdditionalIncome.cents,
@@ -176,7 +177,9 @@ class FirestoreFinancialRepository implements FinancialRepository {
   };
 
   DayClosing _decodeClosing(String id, Map<String, dynamic> data) {
-    if ((data['schemaVersion'] != 1 && data['schemaVersion'] != 2) ||
+    if ((data['schemaVersion'] != 1 &&
+            data['schemaVersion'] != 2 &&
+            data['schemaVersion'] != 3) ||
         data['date'] != id) {
       throw FormatException('Invalid day closing document: $id');
     }
@@ -184,6 +187,8 @@ class FirestoreFinancialRepository implements FinancialRepository {
     final closing = DayClosing(
       date: id,
       finalOdometerMeters: data['finalOdometerMeters'] as int,
+      initialOdometerMeters:
+          version < 3 ? 0 : data['initialOdometerMeters'] as int,
       confirmedAppGross: Money(data['confirmedAppGrossCents'] as int),
       confirmedPrivateGross: Money(
         version == 1 ? 0 : data['confirmedPrivateGrossCents'] as int,

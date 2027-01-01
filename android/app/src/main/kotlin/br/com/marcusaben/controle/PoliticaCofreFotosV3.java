@@ -70,6 +70,22 @@ final class PoliticaCofreFotosV3 {
         return slot != null && SLOTS.contains(slot);
     }
 
+    /**
+     * Recupera o slot da metadata da ultima foto persistida.
+     * A metadata de captureId e global; portanto o pacote deve
+     * ler exatamente o slot gravado por essa mesma captura,
+     * antes de recorrer a slots antigos como compatibilidade.
+     */
+    static String slotDaDescricao(String descricao) {
+        if (descricao == null) return "";
+        int inicio = descricao.lastIndexOf("[slot=");
+        if (inicio < 0) return "";
+        int fim = descricao.indexOf(']', inicio);
+        if (fim < 0) return "";
+        String slot = descricao.substring(inicio + 6, fim).trim();
+        return slotValido(slot) ? slot : "";
+    }
+
     /** Dimensoes proporcionais cabendo dentro de MAX_LADO_PX. */
     static int[] calcularDimensoes(int largura, int altura) {
         if (largura <= 0 || altura <= 0) {

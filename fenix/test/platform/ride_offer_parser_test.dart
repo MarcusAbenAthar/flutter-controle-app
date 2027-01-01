@@ -107,6 +107,26 @@ void main() {
     );
 
     expect(result.offer!.category, isNull);
+    expect(result.offer!.extractionAmbiguous, isTrue);
+    expect(result.issues, contains('category_ambiguous'));
+  });
+
+  test('does not let a distinct category override exact Comfort Exclusivo', () {
+    final result = parser.parse(
+      event(
+        lines: const [
+          'UberX',
+          'Comfort Exclusivo',
+          'R\\$ 18,50',
+          '4 min (1,2 km)',
+          '12 min (6,0 km)',
+        ],
+      ),
+    );
+
+    expect(result.offer!.category, isNull);
+    expect(result.offer!.extractionAmbiguous, isTrue);
+    expect(result.issues, contains('category_ambiguous'));
   });
 
   test('radar offer keeps pickup metrics without inventing trip metrics', () {

@@ -382,8 +382,8 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
                       initialMeters <= 0 ||
                       meters <= initialMeters ||
                       !reconciliation.canFinalize
-                      ? null
-                      : () => _finalize(reconciliation),
+                  ? null
+                  : () => _finalize(reconciliation),
               icon: _saving
                   ? const SizedBox(
                       width: 18,
@@ -424,9 +424,9 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
     try {
       await widget.financialRepository.deleteClosing(widget.date);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Fechamento reaberto.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Fechamento reaberto.')));
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

@@ -137,6 +137,7 @@ class Ride {
     Money? finalFare,
     int? tripDistanceMeters,
     int? actualDurationSeconds,
+    int? startedAtUtcMs,
     int? finishedAtUtcMs,
     Locality? destinationLocality,
     bool? adjustmentNeedsReview,
@@ -160,8 +161,8 @@ class Ride {
       estimatedDurationSeconds: estimatedDurationSeconds,
       actualDurationSeconds:
           actualDurationSeconds ?? this.actualDurationSeconds,
-      startedAtUtcMs: startedAtUtcMs,
-      finishedAtUtcMs: finishedAtUtcMs,
+      startedAtUtcMs: startedAtUtcMs ?? this.startedAtUtcMs,
+      finishedAtUtcMs: finishedAtUtcMs ?? this.finishedAtUtcMs,
       pickupLocality: pickupLocality,
       destinationLocality: destinationLocality ?? this.destinationLocality,
       valueReadFromScreen: valueReadFromScreen,

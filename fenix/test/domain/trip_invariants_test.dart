@@ -23,6 +23,8 @@ void main() {
       tripDistanceMeters: km,
       valueConfirmed: confirmed,
       adjustmentNeedsReview: review,
+      startedAtUtcMs: 1000,
+      finishedAtUtcMs: 2000,
     );
   }
 
@@ -50,4 +52,13 @@ void main() {
       expect(ride(review: true).contributesToConfirmedGross, isFalse);
     },
   );
+
+  test('copyWith preserves start and finish timestamps', () {
+    final copied = ride().copyWith(status: RideStatus.review);
+    expect(copied.startedAtUtcMs, 1000);
+    expect(copied.finishedAtUtcMs, 2000);
+    final finished = ride().copyWith(finishedAtUtcMs: 3000);
+    expect(finished.startedAtUtcMs, 1000);
+    expect(finished.finishedAtUtcMs, 3000);
+  });
 }

@@ -114,7 +114,10 @@ void main() {
     );
     await tester.ensureVisible(find.text('Incluir pedágios da volta'));
     await tester.tap(find.text('Incluir pedágios da volta'));
-    await tester.ensureVisible(find.byKey(const ValueKey('calculate-budget')));
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('calculate-budget')),
+      100,
+    );
     await tester.tap(find.byKey(const ValueKey('calculate-budget')));
     await tester.pumpAndSettle();
 

@@ -9,20 +9,23 @@ class RideFirestoreCodec {
       throw ArgumentError.value(ride.id, 'ride.id', 'ID cannot be empty');
     }
     if (ride.isAutomatic &&
-        (ride.captureId.trim().isEmpty || ride.cycleId?.trim().isEmpty != false)) {
+        (ride.captureId.trim().isEmpty ||
+            ride.appearanceId?.trim().isNotEmpty != true ||
+            ride.cycleId?.trim().isNotEmpty != true)) {
       throw ArgumentError(
-        'Automatic rides require capture and trip-cycle identities.',
+        'Automatic rides require capture, appearance and trip-cycle identities.',
       );
     }
 
     return {
-      'schemaVersion': 1,
+      'schemaVersion': 2,
       'id': ride.id,
       'platform': ride.platform.name,
       'status': ride.status.name,
       'createdAtUtcMs': ride.createdAtUtcMs,
       'updatedAtUtcMs': ride.updatedAtUtcMs,
       'captureId': ride.captureId,
+      'appearanceId': ride.appearanceId,
       'cycleId': ride.cycleId,
       'isAutomatic': ride.isAutomatic,
       'category': ride.category,
@@ -44,7 +47,8 @@ class RideFirestoreCodec {
   }
 
   Ride decode(String documentId, Map<String, dynamic> data) {
-    if (data['schemaVersion'] != 1 || data['id'] != documentId) {
+    if ((data['schemaVersion'] != 1 && data['schemaVersion'] != 2) ||
+        data['id'] != documentId) {
       throw FormatException('Unsupported or inconsistent ride document.');
     }
 
@@ -55,6 +59,7 @@ class RideFirestoreCodec {
       createdAtUtcMs: data['createdAtUtcMs'] as int,
       updatedAtUtcMs: data['updatedAtUtcMs'] as int,
       captureId: data['captureId'] as String? ?? '',
+      appearanceId: data['appearanceId'] as String?,
       cycleId: data['cycleId'] as String?,
       isAutomatic: data['isAutomatic'] as bool? ?? false,
       category: data['category'] as String?,

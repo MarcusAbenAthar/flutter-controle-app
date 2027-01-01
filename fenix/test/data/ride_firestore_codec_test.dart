@@ -13,6 +13,7 @@ void main() {
     createdAtUtcMs: 100000,
     updatedAtUtcMs: 200000,
     captureId: 'capture-1',
+    appearanceId: 'appearance-1',
     cycleId: cycleId,
     isAutomatic: true,
     finalFare: Money(2500),
@@ -24,10 +25,12 @@ void main() {
     final ride = automaticRide(cycleId: 'cycle-uuid-1');
     final encoded = codec.encode(ride);
     expect(encoded['captureId'], 'capture-1');
+    expect(encoded['appearanceId'], 'appearance-1');
     expect(encoded['cycleId'], 'cycle-uuid-1');
 
     final decoded = codec.decode('ride-1', encoded);
     expect(decoded.captureId, 'capture-1');
+    expect(decoded.appearanceId, 'appearance-1');
     expect(decoded.cycleId, 'cycle-uuid-1');
     expect(decoded.contributesToConfirmedGross, isTrue);
   });

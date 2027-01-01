@@ -334,7 +334,7 @@ class PlatformRideOfferParser {
     for (final (needle, label) in categories) {
       if (exactComfortExclusive && label == 'Comfort') continue;
       final pattern = RegExp(
-        '(^|[^a-z0-9])${RegExp.escape(needle)}([^a-z0-9]|' + r'
+        '(^|[^a-z0-9])${RegExp.escape(needle)}(?![a-z0-9])',
       );
       if (lines.any((line) => pattern.hasMatch(line.toLowerCase()))) {
         found.add(label);

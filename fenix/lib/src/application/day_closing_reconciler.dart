@@ -36,9 +36,10 @@ class DayClosingReconciler {
           '${local.day.toString().padLeft(2, '0')}';
       return key == date;
     }).toList(growable: false);
-    final dayEntry = entries.values
+    final matchingEntries = entries.values
         .where((item) => item.value.date == date)
-        .firstOrNull;
+        .toList(growable: false);
+    final dayEntry = matchingEntries.isEmpty ? null : matchingEntries.first;
     final confirmedRides = dayRides
         .where((item) => !item.hasPendingWrites)
         .map((item) => item.ride);

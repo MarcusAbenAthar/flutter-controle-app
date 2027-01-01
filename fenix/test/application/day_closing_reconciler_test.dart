@@ -30,36 +30,38 @@ void main() {
         isFromCache: false,
         hasPendingWrites: false,
         values: [
-        SyncedRide(
-          ride: _ride('server'),
-          isFromCache: false,
-          hasPendingWrites: false,
-        ),
-        SyncedRide(
-          ride: _ride('pending', fare: 9000),
-          isFromCache: false,
-          hasPendingWrites: true,
-        ),
+          SyncedRide(
+            ride: _ride('server'),
+            isFromCache: false,
+            hasPendingWrites: false,
+          ),
+          SyncedRide(
+            ride: _ride('pending', fare: 9000),
+            isFromCache: false,
+            hasPendingWrites: true,
+          ),
         ],
       ),
       entries: SyncedCollection(
         isFromCache: false,
         hasPendingWrites: true,
-        values: [SyncedValue(
-        value: DailyEntry(
-          date: '2027-01-01',
-          appGross: Money.zero,
-          privateAndBonusIncome: Money.zero,
-          fuelExpense: Money(5000),
-          foodExpense: Money.zero,
-          otherExpense: Money.zero,
-          odometerDistanceMeters: 0,
-          appTripDistanceMeters: 0,
-          manualDistance: false,
-        ),
-        isFromCache: false,
-        hasPendingWrites: true,
-      )],
+        values: [
+          SyncedValue(
+            value: DailyEntry(
+              date: '2027-01-01',
+              appGross: Money.zero,
+              privateAndBonusIncome: Money.zero,
+              fuelExpense: Money(5000),
+              foodExpense: Money.zero,
+              otherExpense: Money.zero,
+              odometerDistanceMeters: 0,
+              appTripDistanceMeters: 0,
+              manualDistance: false,
+            ),
+            isFromCache: false,
+            hasPendingWrites: true,
+          ),
+        ],
       ),
     );
 
@@ -79,11 +81,11 @@ void main() {
         isFromCache: true,
         hasPendingWrites: false,
         values: [
-        SyncedRide(
-          ride: _ride('cached'),
-          isFromCache: true,
-          hasPendingWrites: false,
-        ),
+          SyncedRide(
+            ride: _ride('cached'),
+            isFromCache: true,
+            hasPendingWrites: false,
+          ),
         ],
       ),
       entries: const SyncedCollection(

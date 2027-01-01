@@ -87,7 +87,10 @@ void main() {
       find.byKey(const ValueKey('settings-daily-target')),
       'R\$ 300,00',
     );
-    await tester.tap(find.byKey(const ValueKey('settings-save')));
+    final saveButton = find.byKey(const ValueKey('settings-save'));
+    await tester.ensureVisible(saveButton);
+    await tester.pumpAndSettle();
+    await tester.tap(saveButton);
     await tester.pumpAndSettle();
 
     expect(repository.saved, isNotNull);

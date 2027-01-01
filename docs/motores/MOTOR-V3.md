@@ -190,6 +190,192 @@ arquivo:linha já documentado (nenhuma linha nova sem conferir código):
    `CorridaAccessibilityService.java:2789-2805`/`:2956-2972`
    (já documentado no id 16).
 
+## Proposta GPT 31/12 — aguardando aprovação Marcus
+
+> Registrada em 31/12/2026 23:40, colada pelo Marcus no canal. Executor GPT
+> sob o Piloto (maestro), desenho antes de qualquer código, nenhum arquivo
+> de código alterado. Base lida: `docs/motores/` (README, MOTOR-V1, MOTOR-V2,
+> MOTOR-V3, HISTORICO-FEEDBACK). Honestidade declarada pelo GPT: clone raso
+> (`--depth 1`), comparação linha a linha v92 (V1) × v93 (V2) do olho 99 é
+> **verificação obrigatória pré-código**, não fato medido.
+> **Status: aguardando aprovação do Marcus — não aprovada por esta
+> documentação.**
+
+### Princípio
+
+V3 é fusão cirúrgica V1 (até v92) + V2 (v93), fechando buracos provados
+pelos feedbacks 13–18 no pacote e contra a verdade de rua. Ideia central:
+**um evento de tela nunca decide dinheiro nem cria corrida sozinho** — alimenta
+máquina de ciclo de vida por `captureId`, dois olhos isolados por app, um
+cérebro de dinheiro, promoção só com evidência positiva e **destino nomeado**
+para todo card, foto e transição. Conformidade declarada: sem IA no leitor
+(determinístico, OCR local), somente leitura, valor nasce no card e confirma
+só no aceite (Radar/`Selecionar` e lista 99/`Escolher` nunca registram;
+agendada só no embarque), privacidade por descarte (só bairro/cidade/UF),
+coleta obrigatória invisível + feedback 1 toque com logs zerados 10 s depois
+(falha de envio não zera), multiusuário leve/fluido, entrega desenho aprovado
+→ branch → auditoria Piloto → CI verde SHA exato → merge Piloto → rua
+(≥30 corridas, ≥3 dias, ≥95%, zero duplicadas, zero nomes).
+
+### O que vem do V1 / do V2 / o que morre (proposta)
+
+- **Do V1:** detecção card 99 (transplante condicional, comparada lado a lado
+  contra olho 99 V2 na tag v92; entra o que provar maior detecção/pouso) e
+  comportamentos provados em entrada bruta (card completo fechando certo,
+  encadeada perto/longe, agendada no embarque, Radar/lista sem registro,
+  fail-closed contra total do dia, gêmeos mesmo valor, endereço→bairro).
+- **Do V2:** dois olhos + cérebro único; `captureId` ponta a ponta (agora de
+  fato em todas as etapas); coleta obrigatória sem gate silencioso + OCR
+  ancorado e formatos reais; aceite confirma nunca cria, repetido idempotente,
+  confirmada final; diagnóstico invisível 1 toque; manual de atualizar nunca
+  bloqueado (id 15) e favoritos/recentes Orçamento (v93).
+- **Morre do V1:** pipeline único Uber+99, identidade perdida/imagem solta
+  (id 13), gate silencioso/sniff bloqueando OCR (id 13: 25/26 `ocr=0`),
+  diagnóstico verboso com toggle, testes com cenário já classificado.
+- **Morre do V2:** `captureId` só na oferta/inventado no Dart (ids 16–18),
+  janela 30 min/slot único de foto (id 17), contadores sem escopo de versão
+  (id 17: −1.040), throttle engolindo card (id 17: 90), exclusão
+  missão/base/parada incompleta por linha (ids 16–18), fechar 0 km cheio e
+  trava de confirmada furada (ids 14/17), olho 99 novo se perder o comparativo.
+
+### Peça a peça (proposta)
+
+1. **Envelope de identidade:** `captureId` criado só pelo nativo na primeira
+   aparição; `captureId`+`app`+`versaoCodigo`+`motor`+`etapa`
+   (disparo|foto|ocr|pouso|aceite|andamento|encerrada|cancelada|descarte)
+   em todos os eventos. Aceite sem id vincula ao card aberto compatível ou
+   espera curta sem fragmento; cancelamento carrega id do alvo ou fica
+   `cancelamento-sem-alvo`, nunca cria registro; nenhuma corrida sem
+   `captureId`/destino (legado pré-V3 com tag `legado-sem-captureId`, fora
+   dos contadores V3).
+2. **Portão de coleta anti-throttle:** cota/throttle/fila separados por app;
+   card fura throttle — inclusive árvore vazia em folha de rodapé (99/Radar)
+   — ou retry garantido (1 tentativa curta, subcausa contada). Card com
+   CTA/selo de oferta nunca é "tela ignorada" por dinâmico/+15%; vocabulário
+   de exclusão único espelhado Java×Dart. Foto na janela do `captureId` nas
+   duas polaridades; aceite rápido não mata OCR em voo sem desfecho logado.
+3. **Dois olhos:** Uber exclusiva/Radar/Reserva/dinâmico/formatos com ponto e
+   sem espaço; 99 exclusiva escura sem botão Aceitar/lista `Escolher`/
+   dinâmico/vírgula. Gate pré-código: matriz v92×v93 dos sinais 99,
+   transplantar vencedores mantendo isolamento e `captureId` do V2.
+4. **Filtro único de exclusões:** lista/regra única árvore+OCR nativo+Dart.
+   Missão/bônus/campanha (`missão`, `parabéns`, `bônus`, `ganhos garantidos`,
+   `campanha`, `X/Y viagens`) desarma `encerradaForte` mesmo com "você
+   ganhou"; tela classificada `promocao/missao`, nunca valor/destino.
+   Parcelas nomeadas (R$/km, tarifa base, dinâmica-parcela, taxa de
+   parada/espera, total do dia etc.) nunca candidatas a valor principal.
+   Regra por token/região, não linha inteira (ressalva id 15).
+5. **Cérebro único e ciclo de vida:** estados `candidato`,
+   `aguardando_aceite`, `em_andamento` (nunca fragmento; sem card aguarda
+   graça ou nasce `pendente-sem-card` com motivo), `encerrada_conferir`,
+   `confirmada` (final imutável), `descartada`/`cancelada`/`expirada` com
+   motivo. Valor/km/duração fecham do mesmo `captureId`; embarque/estimativa
+   nunca sobrescrevem km real; `kmViagem==0`/ausente + valor cheio sempre
+   `encerrada_conferir`; pendente sem valor/km nunca fecha completa. Mesmo
+   app+valor+janela com km divergente/ausente → `conferir`
+   (`suspeita-duplicidade`); tombstone app+valor+janela+tolerância km; aceite
+   pontua `kmDestino`. Confirmada imutável mesmo sem `valorFinalVisto`,
+   final menor ou ≤3×; `valorFinalVisto` não sobrescrito após confirmação.
+   "Em corrida" expira por evidência; manual sempre liberado.
+6. **Cofre diagnóstico e contadores:** fotos por `captureId` sem janela
+   30 min/slot único — buffer circular local por quantidade/tamanho
+   (oferta, encerrada suspeita, missão/descarte), local até o toque, limite
+   200.000 chars do pacote com redução. Contadores escopo versão/motor,
+   nunca negativos: base congelada por versão, `zerarContadores` recongela
+   base junto, clamp `>=0` com flag. Unidade única `captureId` no funil com
+   4 etapas (disparo→foto→ocr→pouso/destino); tentativas/retries em campo
+   separado rotulado (`tentativas_ocr`).
+
+### Tabela prova → código → correção (proposta GPT)
+
+| Prova | Onde falha hoje | Correção V3 proposta |
+|---|---|---|
+| ids 16–18 missão R$ 28 ×2 | `leitura_parser.dart:345-381`,`:885-929`,`:1038-1086`; `leitura_filas.dart:4176`,`:4549-4551`; `CorridaAccessibilityService.java:890-893`,`:3306-3338`; `LeitorDecisoes.java:213-227` | Filtro único missão/bônus/parabéns/`X/Y` nas 3 vias; "você ganhou" de missão ≠ encerrada forte; regressão entrada bruta |
+| ids 16–18 captureId ausente/invertido, fragmentação | `CorridaAccessibilityService.java:1992-1999`,`:2083-2092`,`:2789-2805`,`:2956-2972`; `leitura_filas.dart:1933-1935`; `leitura_servico.dart:486-502` | Envelope só nativo na aparição até aceite/encerrada/cancelada; proibido inventar id no Dart; cancelamento não cria registro |
+| id 17 pacote sem foto | `CorridaAccessibilityService.java:569-573`,`:2035`,`:6014-6113`; `feedback_central.dart:101-118` | Buffer circular por captureId sem expirar 30 min; fotografa oferta/encerrada suspeita/descarte |
+| id 16 card 99 R$ 19,10 sem pouso | `CorridaAccessibilityService.java:6055-6127`,`:4697-4703`,`:4529` | Destino nomeado obrigatório; aceite rápido não mata OCR sem log |
+| id 17 throttle 90/290 | `CorridaAccessibilityService.java:1518-1557`,`:1608-1627`,`:1630-1675`; `DetectorOferta.java:224-226` | Card farejado fura throttle ou retry garantido com subcausa |
+| id 17 contadores negativos | `CorridaAccessibilityService.java:315-364`,`:512-550`; `leitura_servico.dart:1129-1138` | Zerar recongela base; escopo versão/motor; clamp |
+| ids 17/18 0 km cheio, km trocado | `leitura_parser.dart:1584-1603`; `leitura_filas.dart:4506-4517`; `lancamento.dart:418-424` | 0 km → conferir fora do bruto; 3 campos mesmo captureId |
+| ids 17/18 duplicado R$ 16,21 | `leitura_filas.dart:132-149`,`:183-187`,`:527-534`,`:1102-1104`,`:3393-3407` | Mesmo app+valor+janela km divergente → conferir; tombstone tolerância; kmDestino |
+| ids 16/18 pendente vazio | `leitura_filas.dart:4118-4136`,`:4508-4513`,`:4833-4836` | Motivo+destino nomeados; sem valor/km nunca completa |
+| id 17 unidades diferentes 18=18 | `CorridaAccessibilityService.java:3840`,`:4894`,`:5106`,`:6045`; `leitura_filas.dart:2420`; `leitura_servico.dart:373-381` | Unidade captureId; tentativas em campo separado |
+| id 13 dinâmico morto no gate nativo | `CorridaAccessibilityService.java:936-949`,`:3482`,`:3518-3558` × `leitura_parser.dart:380-398` | Vocabulário único; CTA nunca "tela ignorada" |
+| id 14 confirmada voltando | `leitura_filas.dart:4453-4468`,`:4459-4462`,`:4596-4598` | Confirmada imutável com/sem valorFinalVisto |
+| id 15 "em corrida" preso 90 min | `CorridaAccessibilityService.java:1351-1360`; `AtualizacaoAutomatica.java:129`,`:355-368`; `atualizacao.dart:259-274` | Expiração por evidência; texto honesto; manual liberado |
+| id 16 base/parada candidatos | `leitura_parser.dart:904`,`:1011-1015`,`:1231-1236`; `LeitorDecisoes.java:213-226` | Exclusão unificada por token/rótulo |
+| ids 13/15 formatos reais | `leitura_parser.dart:877-879`,`:1126`,`:309-312`; nativo `:955-964` | Manter + regressão exata `R$ 8.63`+`Est. R$2,78/km`+`+15%` |
+
+### Riscos e trade-offs (proposta)
+
+Buffer de fotos sem 30 min → disco/pacote: teto quantidade (4–6 miniaturas
+comprimidas, FIFO), declarar se imagem não couber nos 200.000 chars. Card
+furando throttle → bateria/fluidez: só sinal de card/folha vazia + 1 retry +
+teto por app. Filtro missão amplo → esconder corrida real: bloquear por
+conjunção (`parabéns`/`missão`/`X/Y`), nunca "bônus"/"ganhou" solto;
+regressões positivas (dinâmico/Uber Pro) e negativas (missão R$ 28). Exigir
+km>0 → mais `Conferir`: trade-off consciente, melhor conferir que fechar
+errado no bruto. Comparativo 99 v92×v93 antes do código, registrado no PR.
+Risco de termos das plataformas baixo, não zero, inalterado (100% passivo).
+
+### Lacunas e o que só a rua prova (proposta)
+
+Lacunas: pacote feedback 18 confirmar fragmentação noturna, origem do
+fragmento R$ 5,00, lista das 13 Feitas e R$ 18,40 × R$ 18,70; comparativo
+v92×v93 com histórico completo; evidência visual da tela de missão real
+(`7/7 viagens`) para calibrar exclusão. Só a rua prova: OCR real
+sol/tema/aparelhos, throttle/foco/`takeScreenshot()` com Uber+99 abertas,
+notificação app fechado pós-update/reinício, taxa de `Conferir` confortável.
+Critério definitivo: ≥30 corridas, ≥3 dias, ≥95% completas, zero
+duplicadas, zero nomes.
+
+### Ordem de execução sugerida (após aprovação Marcus)
+
+1. Abrir pacote feedback 18 e anexar achados pendentes.
+2. Branch separada (ex. `feat/motor-v3`) da main com histórico completo;
+   diff detecção 99 v92×v93.
+3. Blocos auditáveis: A captureId+contadores+unidade única; B buffer fotos+
+   destino nomeado; C filtro exclusões+vocabulário único; D anti-throttle+
+   transplante 99; E cérebro único (0 km, duplicidade, confirmada imutável,
+   cancelamento sem registro).
+4. Regressão entradas brutas reais (`R$ 8.63`, `R$36,18`/`21.12 km`, missão
+   R$ 28, card 99 R$ 19,10, duplicado R$ 16,21, fragmentação noite).
+5. Piloto audita, verifica APK por dentro, CI verde SHA exato, merge,
+   atualiza índice dos motores e MANUAL.
+
+**Aguardando aprovação ou ajustes do Marcus e do Piloto. Nada aqui está
+aprovado nem implementado por este registro.**
+
+### Ajustes Piloto aceitos pelo GPT (31/12, pós-proposta)
+
+1. **Intenção de aceite fora de tudo:** intenção de aceite fica fora de
+   qualquer registro até evidência; `encerrada-sem-card` só nasce no fim do
+   ciclo, nunca fragmento no meio.
+2. **Buffer de fotos dimensionado:** 4 fotos em slots 2+1+1, ≤720 px,
+   JPEG qualidade 55, ≤60 KB cada / 240 KB total; apaga 10 s após envio
+   confirmado; declarado na tela Conta (coleta visível ao motorista).
+3. **Missão provisória:** filtro de missão é provisório até existir fixture
+   da tela real de missão/bônus para calibrar a conjunção de exclusão.
+
+### Blindagens estruturais GPT 23:44
+
+1. **Fonte única de regras Java↔Dart** com teste de paridade no CI —
+   vocabulário/exclusões não divergem entre nativo e Dart.
+2. **Fatiar monólitos** em módulos nomeados:
+   `CorridaAccessibilityService` (6.014 linhas), `leitura_filas` (5.277),
+   parser (1.675), serviço (1.527).
+3. **Replay de rua:** fixtures sanitizadas; cada feedback vira fixture;
+   merge só com 100% do histórico passando.
+4. **5 invariantes antes de gravar** qualquer registro (checagem prévia
+   obrigatória no cérebro de dinheiro).
+5. **Linha do tempo compacta** no pacote: 1 linha por `captureId`.
+6. **Alerta de deriva de layout** quando card/tela mudar de forma.
+7. **Gate de publicação no CI:** dex presente, paridade Java↔Dart, fixtures
+   de replay e privacidade — sem os quatro, não publica.
+
+**Status segue: aguardando aprovação do Marcus. Ele disse que não aprova
+ainda e quer mexer no desenho. Nada aprovado nem implementado.**
+
 ## Entradas do pacote do feedback 18 (aberto, sem imagem)
 
 Prova: pacote 23:12, 2.383 linhas, sem imagem ≤30 min pela segunda vez

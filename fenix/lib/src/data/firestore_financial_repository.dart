@@ -25,7 +25,7 @@ class FirestoreFinancialRepository {
 
   final FirebaseSession _session;
 
-  CollectionReference<Map<String, dynamic>> get _root {
+  DocumentReference<Map<String, dynamic>> get _root {
     _session.requireCurrent();
     return _session.firestore
         .collection('usuarios')

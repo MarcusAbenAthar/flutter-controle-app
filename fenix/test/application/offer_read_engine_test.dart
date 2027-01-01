@@ -214,6 +214,6 @@ void main() {
 
     expect(missingIdentity.status, OfferReadStatus.missingAppearanceIdentity);
     expect(notOffer.status, OfferReadStatus.notOffer);
-    expect(engine.snapshotFor('capture-cycle'), isNull);
+    expect(engine.snapshotFor('appearance-capture-cycle'), isNull);
   });
 }

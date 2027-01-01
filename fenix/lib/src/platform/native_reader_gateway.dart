@@ -18,7 +18,7 @@ class NativeReaderEvent {
     this.offerType,
     this.captureOrigin,
     this.phase,
-  }) : rawAppearanceId = appearanceId;;
+  }) : rawAppearanceId = appearanceId;
 
   final String id;
   final int occurredAtUtcMs;
@@ -31,7 +31,7 @@ class NativeReaderEvent {
   final String? captureOrigin;
   final String? phase;
 
-  /// A card-origin capture ID is the identity of that visual appearance.
+  /// A card appearance is independent from the capture operation ID.
   /// Intentional-acceptance and no-card identities are not card appearances.
   String? get appearanceId =>
       identityOrigin == 'card' ? rawAppearanceId : null;

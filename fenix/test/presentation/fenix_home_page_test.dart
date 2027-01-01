@@ -216,5 +216,4 @@ void main() {
     expect(find.text('Finalizar dia'), findsNothing);
     expect(find.text('152,345'), findsOneWidget);
   });
-
 }

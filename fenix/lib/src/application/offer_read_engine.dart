@@ -1,8 +1,8 @@
 import 'dart:collection';
 
+import '../domain/trip.dart';
 import '../platform/native_reader_gateway.dart';
 import '../platform/ride_offer_parser.dart';
-import '../domain/trip.dart';
 
 enum OfferReadStatus {
   ready,
@@ -87,6 +87,15 @@ class OfferReadEngine {
       return _classify(incoming, parsed.issues);
     }
 
+    if (_hasAmbiguousFields(parsed.issues)) {
+      _conflicted.add(id);
+      return OfferReadResult(
+        status: OfferReadStatus.conflictingAppearance,
+        offer: previous,
+        issues: [...parsed.issues, 'supplemental_read_is_ambiguous'],
+      );
+    }
+
     final merged = _merge(previous, incoming);
     if (merged == null) {
       _conflicted.add(id);
@@ -129,6 +138,13 @@ class OfferReadEngine {
     _appearances.clear();
     _conflicted.clear();
   }
+
+  bool _hasAmbiguousFields(List<String> issues) => issues.any(
+    (issue) =>
+        issue.endsWith('_ambiguous') ||
+        issue == 'fare_invalid' ||
+        issue == 'fare_out_of_range',
+  );
 
   OfferReadResult _classify(OfferSnapshot offer, List<String> issues) {
     final ambiguous = issues.any(

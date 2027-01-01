@@ -1,5 +1,3 @@
-Warning: Package resolution error when reading "analysis_options.yaml" file for "test/application/native_offer_queue_processor_test.dart":
-Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/home/runner/work/flutter-controle-app/flutter-controle-app/fenix/analysis_options.yaml".
 import 'package:flutter_test/flutter_test.dart';
 import 'package:controle_fenix/src/application/native_offer_queue_processor.dart';
 import 'package:controle_fenix/src/application/offer_read_engine.dart';

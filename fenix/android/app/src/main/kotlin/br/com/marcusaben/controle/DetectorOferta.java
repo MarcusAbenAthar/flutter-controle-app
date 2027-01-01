@@ -192,7 +192,7 @@ final class DetectorOferta {
                 temMin = true;
             }
             if (!temKm
-                    && l.matches(".*\\d+([.,]\\d+)?\\s*km\\b.*")) {
+                    && l.matches(".*\\d+([.,]\\d+)?\\s*km\\b(?!\\s*/\\s*h\\b).*")) {
                 temKm = true;
             }
             if (!temCategoria) {

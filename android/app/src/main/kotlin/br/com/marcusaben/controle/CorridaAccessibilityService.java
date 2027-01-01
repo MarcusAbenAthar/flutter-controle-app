@@ -5264,6 +5264,20 @@ public class CorridaAccessibilityService extends AccessibilityService {
                         new ArrayList<>(), new Rect[1], false,
                         new long[5]);
                 raiz.recycle();
+                // Motor V3: OlhosV3 participa da classificacao
+                // nativa em producao, nao apenas dos testes unitarios.
+                // Mantem o classificador legado como fallback para fases
+                // de corrida; o olho so promove oferta quando tem sinal
+                // positivo do card, evitando inferir aceite por ausencia.
+                OlhosV3.LeituraOlho olho = OlhosV3.avaliar(
+                        pacote, linhas, temMinKm(linhas),
+                        !categoriaDaTela(linhas).isEmpty(),
+                        maiorValor(linhas), linhas.isEmpty());
+                if (olho.app != OlhosV3.App.DESCONHECIDO
+                        && "oferta".equals(olho.fase)
+                        && olho.sinalCard) {
+                    return "oferta";
+                }
                 String fase = faseDaTela(linhas);
                 if ("oferta".equals(fase)) return "oferta";
                 if (ciclo == null

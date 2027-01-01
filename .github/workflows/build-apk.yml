@@ -52,13 +52,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           APK=build/app/outputs/flutter-apk/app-direta-release.apk
-          # Mesmo gate do flutter-quality: simbolos podem estar em
-          # qualquer classes*.dex, nao so no classes.dex.
+          # Release (R8) renomeia classe interna: RegrasV3/OlhosV3/
+          # PortaoColetaV3/PoliticaCofreFotosV3 nao aparecem pelo nome
+          # no DEX (provado na v94, run 53122213801). Componente do
+          # manifest mantem o nome; codigo V3 se prova por literal de
+          # string distintivo de cada arquivo, que sobrevive ao R8:
+          #   provisorio_aguardando_foto_missao = RegrasV3
+          #   99-dinamico-sem-card              = OlhosV3
+          #   furo-sinal-forte                  = PortaoColetaV3
+          #   encerrada_suspeita                = PoliticaCofreFotosV3
           dump="$(mktemp)"
           for entry in $(unzip -Z1 "$APK" | grep -E '^classes([0-9]+)?[.]dex$'); do
             unzip -p "$APK" "$entry" >> "$dump"
           done
-          for symbol in MainActivity CorridaAccessibilityService RegrasV3 OlhosV3 PortaoColetaV3 PoliticaCofreFotosV3; do
+          for symbol in MainActivity CorridaAccessibilityService provisorio_aguardando_foto_missao 99-dinamico-sem-card furo-sinal-forte encerrada_suspeita; do
             if ! strings "$dump" | grep -Fq "$symbol"; then
               echo "::error::APK release sem simbolo DEX $symbol"
               exit 1

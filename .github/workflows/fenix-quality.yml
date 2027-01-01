@@ -36,6 +36,19 @@ jobs:
         run: flutter --version
       - name: Resolve Flutter dependencies
         run: flutter pub get
+      - name: Validate photos and evaluate parser against real-card labels
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          mkdir -p /tmp/base-leitor
+          git archive origin/main docs/motores/base-leitor-fotos | tar -x -C /tmp/base-leitor
+          BASE=/tmp/base-leitor/docs/motores/base-leitor-fotos
+          for encoded in "$BASE"/imagens-sanitizadas/*.jpg.b64; do
+            base64 --decode "$encoded" > "${encoded%.b64}"
+          done
+          python3 "$BASE/ferramentas/validar.py"
+          dart run tool/evaluate_reader_photos.dart > /tmp/leitor-extracoes.jsonl
+          python3 "$BASE/ferramentas/avaliar.py" /tmp/leitor-extracoes.jsonl
       - name: Format, analyze and test
         run: bash tool/verify.sh
       - name: Native Android unit tests

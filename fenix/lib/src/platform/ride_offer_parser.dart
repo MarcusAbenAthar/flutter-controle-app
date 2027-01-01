@@ -79,7 +79,11 @@ class PlatformRideOfferParser {
         .map(_moneyParser.parse)
         .whereType<Money>()
         .toList(growable: false);
-    final fare = fareTokens.length == 1 && parsedFares.length == 1
+    final fareIsInRange =
+        parsedFares.length == 1 &&
+        parsedFares.single.cents >= 300 &&
+        parsedFares.single.cents <= 60000;
+    final fare = fareTokens.length == 1 && fareIsInRange
         ? parsedFares.single
         : null;
 
@@ -114,8 +118,14 @@ class PlatformRideOfferParser {
     final category = _extractCategory(lines, platform);
     final localities = _extractLocalities(lines);
     final issues = <String>[];
-    if (fareTokens.length != 1 || parsedFares.length != 1) {
-      issues.add(fareTokens.isEmpty ? 'fare_missing' : 'fare_ambiguous');
+    if (fareTokens.isEmpty) {
+      issues.add('fare_missing');
+    } else if (fareTokens.length > 1) {
+      issues.add('fare_ambiguous');
+    } else if (parsedFares.isEmpty) {
+      issues.add('fare_invalid');
+    } else if (!fareIsInRange) {
+      issues.add('fare_out_of_range');
     }
     if (durations.length > 2) issues.add('duration_ambiguous');
     if (distances.length > 2) issues.add('distance_ambiguous');

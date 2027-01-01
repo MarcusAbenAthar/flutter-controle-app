@@ -137,7 +137,7 @@ void main() {
       cycle: cycle,
       event: acceptedEvent(type: CycleEventType.started),
     );
-    expect(result.status, AcceptanceProcessingStatus.rejectedByPolicy);
+    expect(result.status, AcceptanceProcessingStatus.rejectedByLifecycle);
     expect(result.cycle.state, CycleState.candidate);
   });
 }

@@ -38,6 +38,7 @@ class Locality {
 class OfferSnapshot {
   const OfferSnapshot({
     required this.captureId,
+    required this.appearanceId,
     required this.platform,
     required this.kind,
     required this.capturedAtUtcMs,
@@ -51,9 +52,15 @@ class OfferSnapshot {
     this.pickupLocality,
     this.destinationLocality,
     this.extractionAmbiguous = false,
+    this.exclusiveProof = false,
   });
 
+  /// Native capture identity, retained for source traceability.
   final String captureId;
+
+  /// Identity of this card appearance. It is not a trip-cycle ID.
+  final String appearanceId;
+
   final RidePlatform platform;
   final OfferKind kind;
   final int capturedAtUtcMs;
@@ -68,8 +75,23 @@ class OfferSnapshot {
   final Locality? destinationLocality;
   final bool extractionAmbiguous;
 
+  /// True only when the source supplies positive structural proof of exclusivity.
+  final bool exclusiveProof;
+
+  /// Stable card structure fingerprint. It is not used as an appearance ID.
+  String get structuralFingerprint => [
+    platform.name,
+    kind.name,
+    fare?.cents ?? 0,
+    pickupDistanceMeters ?? 0,
+    tripDistanceMeters ?? 0,
+    pickupDurationSeconds ?? 0,
+    tripDurationSeconds ?? 0,
+  ].join('|');
+
   bool get hasPlausibleIdentity =>
-      captureId.isNotEmpty &&
+      captureId.trim().isNotEmpty &&
+      appearanceId.trim().isNotEmpty &&
       (fare?.isPositive ?? false) &&
       (tripDistanceMeters ?? 0) > 0;
 }
@@ -83,6 +105,8 @@ class Ride {
     required this.createdAtUtcMs,
     required this.updatedAtUtcMs,
     required this.captureId,
+    this.appearanceId,
+    this.cycleId,
     this.isAutomatic = false,
     this.category,
     this.offeredFare = Money.zero,
@@ -107,6 +131,13 @@ class Ride {
   final int createdAtUtcMs;
   final int updatedAtUtcMs;
   final String captureId;
+
+  /// Card appearance identity, distinct from the trip-cycle identity.
+  final String? appearanceId;
+
+  /// Stable trip identity generated independently from capture/appearance IDs.
+  final String? cycleId;
+
   final bool isAutomatic;
   final String? category;
   final Money offeredFare;
@@ -130,7 +161,10 @@ class Ride {
       valueConfirmed &&
       finalFare.isPositive &&
       tripDistanceMeters > 0 &&
-      (!isAutomatic || captureId.isNotEmpty);
+      (!isAutomatic ||
+          (captureId.trim().isNotEmpty &&
+              appearanceId?.trim().isNotEmpty == true &&
+              cycleId?.trim().isNotEmpty == true));
 
   Ride copyWith({
     RideStatus? status,
@@ -152,6 +186,8 @@ class Ride {
       createdAtUtcMs: createdAtUtcMs,
       updatedAtUtcMs: updatedAtUtcMs ?? this.updatedAtUtcMs,
       captureId: captureId,
+      appearanceId: appearanceId,
+      cycleId: cycleId,
       isAutomatic: isAutomatic,
       category: category,
       offeredFare: offeredFare,

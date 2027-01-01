@@ -24,6 +24,8 @@ void main() {
     platform: platform,
     type: type,
     occurredAtUtcMs: at,
+    targetCycleId: 'cycle-1',
+    appearanceId: 'appearance-1',
     acceptanceEvidence: evidence,
   );
 
@@ -128,6 +130,58 @@ void main() {
           .status,
       CycleApplyStatus.rejectedOutOfOrder,
     );
+  });
+
+  test('andamento without an explicit target is rejected', () {
+    final result = reducer.apply(
+      initial,
+      const CycleEvent(
+        id: 'missing-target',
+        platform: RidePlatform.uber,
+        type: CycleEventType.started,
+        occurredAtUtcMs: 120000,
+      ),
+    );
+    expect(result.status, CycleApplyStatus.rejectedMissingTarget);
+    expect(result.cycle.state, CycleState.candidate);
+  });
+
+  test('offer appearance IDs deduplicate without collapsing cycle IDs', () {
+    final first = reducer.apply(
+      initial,
+      event('appearance-1', CycleEventType.offerObserved),
+    );
+    expect(first.status, CycleApplyStatus.applied);
+    final duplicate = reducer.apply(
+      first.cycle,
+      event('appearance-2', CycleEventType.offerObserved),
+    );
+    expect(duplicate.status, CycleApplyStatus.duplicateAppearance);
+    expect(duplicate.cycle.id, initial.id);
+  });
+
+  test('scheduled cycle advances through the same lifecycle reducer', () {
+    final scheduled = reducer.apply(
+      initial,
+      event(
+        'scheduled',
+        CycleEventType.scheduled,
+        evidence: AcceptanceEvidence.scheduledBookingConfirmed,
+      ),
+    );
+    expect(scheduled.status, CycleApplyStatus.applied);
+    expect(scheduled.cycle.state, CycleState.scheduled);
+    final accepted = reducer.apply(
+      scheduled.cycle,
+      event(
+        'scheduled-accepted',
+        CycleEventType.accepted,
+        at: 120000,
+        evidence: AcceptanceEvidence.platformConfirmedTransition,
+      ),
+    );
+    expect(accepted.status, CycleApplyStatus.applied);
+    expect(accepted.cycle.state, CycleState.accepted);
   });
 
   test('an offer expires after ten minutes', () {

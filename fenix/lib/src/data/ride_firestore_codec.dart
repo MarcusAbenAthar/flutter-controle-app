@@ -8,18 +8,31 @@ class RideFirestoreCodec {
     if (ride.id.trim().isEmpty) {
       throw ArgumentError.value(ride.id, 'ride.id', 'ID cannot be empty');
     }
-    if (ride.isAutomatic && ride.captureId.trim().isEmpty) {
-      throw ArgumentError('Automatic rides require a capture identity.');
+    if (ride.isAutomatic) {
+      final cycleId = ride.cycleId?.trim();
+      if (ride.captureId.trim().isEmpty ||
+          ride.appearanceId?.trim().isNotEmpty != true ||
+          cycleId == null ||
+          cycleId.isEmpty) {
+        throw ArgumentError('Automatic rides require all three identities.');
+      }
+      if (ride.id != cycleId) {
+        throw ArgumentError(
+          'Automatic ride document ID must equal its trip-cycle ID.',
+        );
+      }
     }
 
     return {
-      'schemaVersion': 1,
+      'schemaVersion': 2,
       'id': ride.id,
       'platform': ride.platform.name,
       'status': ride.status.name,
       'createdAtUtcMs': ride.createdAtUtcMs,
       'updatedAtUtcMs': ride.updatedAtUtcMs,
       'captureId': ride.captureId,
+      'appearanceId': ride.appearanceId,
+      'cycleId': ride.cycleId,
       'isAutomatic': ride.isAutomatic,
       'category': ride.category,
       'offeredFareCents': ride.offeredFare.cents,
@@ -40,7 +53,8 @@ class RideFirestoreCodec {
   }
 
   Ride decode(String documentId, Map<String, dynamic> data) {
-    if (data['schemaVersion'] != 1 || data['id'] != documentId) {
+    if ((data['schemaVersion'] != 1 && data['schemaVersion'] != 2) ||
+        data['id'] != documentId) {
       throw FormatException('Unsupported or inconsistent ride document.');
     }
 
@@ -51,6 +65,8 @@ class RideFirestoreCodec {
       createdAtUtcMs: data['createdAtUtcMs'] as int,
       updatedAtUtcMs: data['updatedAtUtcMs'] as int,
       captureId: data['captureId'] as String? ?? '',
+      appearanceId: data['appearanceId'] as String?,
+      cycleId: data['cycleId'] as String?,
       isAutomatic: data['isAutomatic'] as bool? ?? false,
       category: data['category'] as String?,
       offeredFare: Money(data['offeredFareCents'] as int? ?? 0),

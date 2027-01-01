@@ -11,12 +11,14 @@ class DailyExpensesEditor extends StatefulWidget {
     required this.date,
     required this.repository,
     required this.entry,
+    this.readOnly = false,
     super.key,
   });
 
   final String date;
   final FinancialRepository repository;
   final DailyEntry? entry;
+  final bool readOnly;
 
   @override
   State<DailyExpensesEditor> createState() => _DailyExpensesEditorState();
@@ -86,9 +88,11 @@ class _DailyExpensesEditorState extends State<DailyExpensesEditor> {
             ),
             const SizedBox(height: 8),
             FilledButton.tonal(
-              onPressed: _saving ? null : _save,
+              onPressed: _saving || widget.readOnly ? null : _save,
               child: Text(_saving ? 'Salvando...' : 'Salvar despesas'),
             ),
+            if (widget.readOnly)
+              const Text('Dia finalizado: despesas bloqueadas.'),
             if (existing != null)
               const Text('Os valores de receita antigos são preservados e '
                   'serão reconciliados separadamente no fechamento.'),
@@ -115,6 +119,7 @@ class _DailyExpensesEditorState extends State<DailyExpensesEditor> {
         child: TextField(
           controller: controller,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          readOnly: widget.readOnly,
           decoration: InputDecoration(labelText: label),
           onChanged: (_) => setState(() => _dirty = true),
         ),

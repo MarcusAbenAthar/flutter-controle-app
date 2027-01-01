@@ -67,7 +67,24 @@ class FenixHomePage extends ConsumerWidget {
               period: RideReportPeriod.today,
             );
 
-            return ListView(
+            final date = _dateKey(now);
+            return StreamBuilder<List<SyncedValue<DayClosing>>>(
+              stream: financialRepository.watchClosings(),
+              builder: (context, closingSnapshot) {
+                if (closingSnapshot.hasError) {
+                  return const Center(
+                    child: Text('Erro ao carregar fechamentos.'),
+                      );
+              },
+            );
+                }
+                if (!closingSnapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final isFinalized = closingSnapshot.data!.any(
+                  (item) => item.value.date == date,
+                );
+                return ListView(
               padding: const EdgeInsets.all(20),
               children: [
                 Text(
@@ -101,13 +118,15 @@ class FenixHomePage extends ConsumerWidget {
                 ),
                 const SizedBox(height: 16),
                 DailyExpensesEditor(
-                  date: _dateKey(now),
+                  date: date,
+                  readOnly: isFinalized,
                   repository: financialRepository,
                   entry: _entryForDate(entrySnapshot.data!.values, _dateKey(now)),
                 ),
                 const SizedBox(height: 16),
                 _DailyClosingPanel(
-                  date: _dateKey(now),
+                  date: date,
+                  isFinalized: isFinalized,
                   rides: rideSnapshot.data!,
                   entries: entrySnapshot.data!,
                   financialRepository: financialRepository,
@@ -155,12 +174,14 @@ class FenixHomePage extends ConsumerWidget {
 class _DailyClosingPanel extends ConsumerStatefulWidget {
   const _DailyClosingPanel({
     required this.date,
+    required this.isFinalized,
     required this.rides,
     required this.entries,
     required this.financialRepository,
   });
 
   final String date;
+  final bool isFinalized;
   final SyncedCollection<SyncedRide> rides;
   final SyncedCollection<SyncedValue<DailyEntry>> entries;
   final FinancialRepository financialRepository;
@@ -307,11 +328,14 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
               const Text('Há alterações pendentes de sincronização.'),
             if (reconciliation.hasCachedData)
               const Text('Aguardando leitura confirmada do servidor.'),
+            if (widget.isFinalized)
+              const Text('Este dia já foi finalizado. Reabra-o explicitamente para alterar.'),
             if (reconciliation.preview.legacyIncomeNeedsReview)
               const Text('Classifique os valores manuais antigos para continuar.'),
             const SizedBox(height: 12),
             FilledButton.icon(
-              onPressed: _saving ||
+              onPressed: widget.isFinalized ||
+                      _saving ||
                       meters <= 0 ||
                       !reconciliation.canFinalize
                   ? null

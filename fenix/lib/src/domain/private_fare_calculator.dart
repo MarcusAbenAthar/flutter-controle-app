@@ -23,8 +23,7 @@ class PrivateFareQuote {
   final bool includeReturnTolls;
   final Money additional;
 
-  Money get appliedReturnTolls =>
-      includeReturnTolls ? returnTolls : Money.zero;
+  Money get appliedReturnTolls => includeReturnTolls ? returnTolls : Money.zero;
 
   Money get price =>
       distanceCost + timeCost + outboundTolls + appliedReturnTolls + additional;
@@ -32,9 +31,7 @@ class PrivateFareQuote {
   /// Rounded cents per kilometre; zero when distance is absent.
   Money get pricePerKm {
     if (distanceMeters <= 0) return Money.zero;
-    return Money(
-      (price.cents * 1000 + distanceMeters ~/ 2) ~/ distanceMeters,
-    );
+    return Money((price.cents * 1000 + distanceMeters ~/ 2) ~/ distanceMeters);
   }
 }
 

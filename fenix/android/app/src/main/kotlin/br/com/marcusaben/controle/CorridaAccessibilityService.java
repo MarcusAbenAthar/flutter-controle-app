@@ -5030,6 +5030,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
 
     private static final class Captura {
         final String id;
+        final String appearanceId;
         final String pacote;
         final String assinatura;
         final long quandoMs;
@@ -5055,10 +5056,11 @@ public class CorridaAccessibilityService extends AccessibilityService {
         volatile int ocrs = 0;
         volatile String pouso = "";
 
-        Captura(String id, String pacote, String assinatura,
-                long quandoMs, String tipoOferta,
-                boolean alternativa) {
+        Captura(String id, String appearanceId, String pacote,
+                String assinatura, long quandoMs,
+                String tipoOferta, boolean alternativa) {
             this.id = id;
+            this.appearanceId = appearanceId;
             this.pacote = pacote;
             this.assinatura = assinatura;
             this.quandoMs = quandoMs;
@@ -5102,6 +5104,11 @@ public class CorridaAccessibilityService extends AccessibilityService {
         return b.toString();
     }
 
+    /** Identidade separada da sessão de captura, uma por aparição visual. */
+    private static String novoAppearanceId() {
+        return novoCaptureId();
+    }
+
     /** Abre (ou reusa, mesma aparicao) a captura do card.
      *  Motor novo 31/12 (A4): captura e por APARICAO/janela
      *  (assinatura inclui bounds), nao por pacote - a
@@ -5126,7 +5133,8 @@ public class CorridaAccessibilityService extends AccessibilityService {
                     return c;
                 }
             }
-            Captura nova = new Captura(novoCaptureId(), pacote,
+            Captura nova = new Captura(
+                    novoCaptureId(), novoAppearanceId(), pacote,
                     assinatura, quando,
                     tipoOferta == null ? "desconhecida"
                             : tipoOferta, alternativa);
@@ -5256,7 +5264,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
                                                 : 600000))) {
                     return c.id;
                 }
-                Captura intencao = new Captura(novoCaptureId(),
+                Captura intencao = new Captura(novoCaptureId(), "",
                         pacote, "intencao-aceite", quando,
                         "desconhecida", false);
                 intencao.origemIdentidade = "intencao-aceite";
@@ -5303,7 +5311,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
                                 c.tipoOferta)) {
                     return c.id;
                 }
-                Captura semCard = new Captura(novoCaptureId(),
+                Captura semCard = new Captura(novoCaptureId(), "",
                         pacote, "encerrada-sem-card", quando,
                         "desconhecida", false);
                 semCard.origemIdentidade = "encerrada-sem-card";

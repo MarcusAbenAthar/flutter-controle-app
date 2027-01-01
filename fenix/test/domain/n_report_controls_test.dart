@@ -72,35 +72,29 @@ void main() {
     );
     expect(first.structuralFingerprint, second.structuralFingerprint);
     final deduplicator = OfferAppearanceDeduplicator();
-    expect(
-      deduplicator.register(first),
-      AppearanceRegistration.registered,
-    );
-    expect(
-      deduplicator.register(second),
-      AppearanceRegistration.registered,
-    );
-    expect(
-      deduplicator.register(first),
-      AppearanceRegistration.duplicate,
-    );
+    expect(deduplicator.register(first), AppearanceRegistration.registered);
+    expect(deduplicator.register(second), AppearanceRegistration.registered);
+    expect(deduplicator.register(first), AppearanceRegistration.duplicate);
   });
 
-  test('notification is emitted only from an applied central-engine result', () {
-    const projection = RideNotificationProjection();
-    const approved = AcceptanceProcessingResult(
-      status: AcceptanceProcessingStatus.applied,
-      cycle: cycle,
-      lifecycleStatus: CycleApplyStatus.applied,
-    );
-    const rejected = AcceptanceProcessingResult(
-      status: AcceptanceProcessingStatus.rejectedByLifecycle,
-      cycle: cycle,
-      lifecycleStatus: CycleApplyStatus.rejectedTransition,
-    );
-    expect(projection.project(approved), RideNotificationKind.accepted);
-    expect(projection.project(rejected), isNull);
-  });
+  test(
+    'notification is emitted only from an applied central-engine result',
+    () {
+      const projection = RideNotificationProjection();
+      const approved = AcceptanceProcessingResult(
+        status: AcceptanceProcessingStatus.applied,
+        cycle: cycle,
+        lifecycleStatus: CycleApplyStatus.applied,
+      );
+      const rejected = AcceptanceProcessingResult(
+        status: AcceptanceProcessingStatus.rejectedByLifecycle,
+        cycle: cycle,
+        lifecycleStatus: CycleApplyStatus.rejectedTransition,
+      );
+      expect(projection.project(approved), RideNotificationKind.accepted);
+      expect(projection.project(rejected), isNull);
+    },
+  );
 
   test('central engine alone authorizes notification projection', () {
     const offer = OfferSnapshot(

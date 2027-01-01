@@ -59,8 +59,9 @@ class AcceptancePolicy {
       AcceptanceEvidence.toastOnly => const AcceptanceDecision.rejected(
         'toast_is_not_unique_evidence',
       ),
-      AcceptanceEvidence.screenDisappeared =>
-        const AcceptanceDecision.rejected('disappearance_is_not_evidence'),
+      AcceptanceEvidence.screenDisappeared => const AcceptanceDecision.rejected(
+        'disappearance_is_not_evidence',
+      ),
       AcceptanceEvidence.scheduledBookingConfirmed =>
         const AcceptanceDecision.rejected('scheduled_evidence_on_acceptance'),
       AcceptanceEvidence.unknown => const AcceptanceDecision.rejected(
@@ -104,9 +105,7 @@ class AcceptancePolicy {
     if (offer.platform != eventPlatform ||
         eventAtUtcMs < offer.capturedAtUtcMs ||
         !_hasPositiveAcceptance(evidence)) {
-      return const AcceptanceDecision.rejected(
-        'scheduled_acceptance_unproven',
-      );
+      return const AcceptanceDecision.rejected('scheduled_acceptance_unproven');
     }
     return const AcceptanceDecision.confirmed(
       'scheduled_cycle_positive_acceptance',

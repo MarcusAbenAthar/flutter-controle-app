@@ -4,11 +4,7 @@ import '../domain/trip.dart';
 import 'ride_acceptance_processor.dart';
 import 'ride_notification_projection.dart';
 
-enum RideEngineStatus {
-  applied,
-  rejectedTarget,
-  rejectedByProcessor,
-}
+enum RideEngineStatus { applied, rejectedTarget, rejectedByProcessor }
 
 class RideEngineResult {
   const RideEngineResult({

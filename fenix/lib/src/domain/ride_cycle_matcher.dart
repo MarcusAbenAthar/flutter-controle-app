@@ -34,16 +34,12 @@ class RideCycleMatcher {
       return const RideTargetMatchResult(RideTargetMatchStatus.missingTarget);
     }
 
-    final matches = cycles
-        .where((cycle) => cycle.id == targetCycleId)
-        .toList();
+    final matches = cycles.where((cycle) => cycle.id == targetCycleId).toList();
     if (matches.isEmpty) {
       return const RideTargetMatchResult(RideTargetMatchStatus.notFound);
     }
     if (matches.length != 1) {
-      return const RideTargetMatchResult(
-        RideTargetMatchStatus.ambiguousTarget,
-      );
+      return const RideTargetMatchResult(RideTargetMatchStatus.ambiguousTarget);
     }
 
     final cycle = matches.single;
@@ -65,9 +61,7 @@ class RideCycleMatcher {
             cycle.state != CycleState.cancelled,
     };
     if (!validState) {
-      return const RideTargetMatchResult(
-        RideTargetMatchStatus.invalidState,
-      );
+      return const RideTargetMatchResult(RideTargetMatchStatus.invalidState);
     }
     return RideTargetMatchResult(RideTargetMatchStatus.matched, cycle);
   }

@@ -244,7 +244,6 @@ class RetroactiveEventPolicy {
         event.occurredAtUtcMs > nowUtcMs) {
       return false;
     }
-    return nowUtcMs - event.occurredAtUtcMs <=
-        maximumAge.inMilliseconds;
+    return nowUtcMs - event.occurredAtUtcMs <= maximumAge.inMilliseconds;
   }
 }

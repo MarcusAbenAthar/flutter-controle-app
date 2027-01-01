@@ -11,22 +11,7 @@ class FenixHomePage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final repository = ref.watch(rideRepositoryProvider);
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Controle'),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Center(
-              child: Icon(
-                Icons.cloud_done,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-            ),
-          ),
-        ],
-      ),
-      body: StreamBuilder<List<SyncedRide>>(
+    return StreamBuilder<List<SyncedRide>>(
         stream: repository.watchRides(),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
@@ -38,16 +23,16 @@ class FenixHomePage extends ConsumerWidget {
             return const Center(child: CircularProgressIndicator());
           }
           final rides = snapshot.data!;
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
+          return ListView(
+            padding: const EdgeInsets.all(24),
+            children: [
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const Icon(Icons.directions_car_filled, size: 48),
                   const SizedBox(height: 16),
                   const Text(
-                    'Núcleo Fênix conectado ao Firebase',
+                    'Resumo de hoje',
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
                   ),
@@ -55,10 +40,9 @@ class FenixHomePage extends ConsumerWidget {
                   Text('${rides.length} corridas carregadas'),
                 ],
               ),
-            ),
+            ],
           );
         },
-      ),
-    );
+      );
   }
 }

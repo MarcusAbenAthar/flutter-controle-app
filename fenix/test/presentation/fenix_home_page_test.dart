@@ -24,7 +24,7 @@ void main() {
         overrides: [
           rideRepositoryProvider.overrideWithValue(_FakeRideRepository()),
         ],
-        child: const MaterialApp(home: FenixHomePage()),
+        child: const MaterialApp(home: Scaffold(body: FenixHomePage())),
       ),
     );
     await tester.pumpAndSettle();

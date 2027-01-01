@@ -80,9 +80,16 @@ class NativeReaderEvent {
   }
 }
 
+/// Queue boundary used by the application processor and deterministic tests.
+abstract interface class NativeReaderQueuePort {
+  Future<List<NativeReaderEvent>> peek();
+
+  Future<void> confirmProcessed(Iterable<String> eventIds);
+}
+
 /// Read-only queue adapter. Queue items are acknowledged by stable native ID
 /// only after the application has durably persisted their consequences.
-class NativeReaderGateway {
+class NativeReaderGateway implements NativeReaderQueuePort {
   const NativeReaderGateway({
     MethodChannel channel = const MethodChannel(
       'br.com.marcusaben.controle/leitura_corrida',

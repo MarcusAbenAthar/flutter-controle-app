@@ -8,7 +8,7 @@ aqui fica só o recorte dos motores e do histórico de feedback sanitizado.
 
 ## Motor em uso hoje
 
-**V2** — publicado na **v93 (1.87.0, versionCode 93, 31/12/2026)**.
+**V2** — publicado na **v93 (1.87.0, versionCode 93, 31/12/2026)**. O V3 está em auditoria nas branches `v3-antigravity` e `audit/motor-v3-complemento-20270101`; não altera o motor em uso.
 Dois olhos separados (Uber e 99, vocabulário/categoria/estado próprios) +
 cérebro único de dinheiro, identidade `captureId` desde o nascimento do card,
 coleta obrigatória com card na tela, diagnóstico invisível. **Sem IA**
@@ -21,7 +21,7 @@ coleta obrigatória com card na tela, diagnóstico invisível. **Sem IA**
 |---|---|---|---|
 | **V1** | Motor antigo, evolutivo, um pipeline só para Uber/99 com correções acumuladas | até v92 (1.86.0) | [MOTOR-V1.md](MOTOR-V1.md) |
 | **V2** | Motor novo desenhado em 31/12/2026 a partir da prova visual dos feedbacks | v93 (1.87.0) em diante, até o V3 | [MOTOR-V2.md](MOTOR-V2.md) |
-| **V3** | **Fusão do V1 com o V2** — melhor dos dois mundos, definitivo; a criar | ainda não existe | [MOTOR-V3.md](MOTOR-V3.md) |
+| **V3** | **Fusão do V1 com o V2** — implementação inicial em auditoria, ainda não aprovada para merge/publicação | branch `v3-antigravity` + complemento `audit/motor-v3-complemento-20270101` | [MOTOR-V3.md](MOTOR-V3.md) |
 
 Histórico sanitizado de todos os feedbacks conhecidos:
 [HISTORICO-FEEDBACK.md](HISTORICO-FEEDBACK.md).

@@ -24,3 +24,10 @@ jobs:
           echo "__BEGIN__"
           dart format --output=show lib/src/application/native_offer_queue_processor.dart
           echo "__END__"
+      - name: Print formatted parser test
+        run: |
+          cd fenix
+          echo "__TEST_BEGIN__"
+          dart format --output=show test/platform/ride_offer_parser_test.dart
+          echo "__TEST_END__"
+

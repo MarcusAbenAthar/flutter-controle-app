@@ -215,9 +215,9 @@ class FenixRidesPage extends ConsumerWidget {
     try {
       await ref.read(rideRepositoryProvider).putRide(ride);
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Corrida manual salva.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Corrida manual salva.')));
     } catch (error) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

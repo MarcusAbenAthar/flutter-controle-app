@@ -25,10 +25,7 @@ class ManualRideFactory {
       throw ArgumentError.value(fare, 'fare', 'Fare must be positive.');
     }
     if (pickupDistanceMeters < 0 || pickupDistanceMeters > 2000000) {
-      throw ArgumentError.value(
-        pickupDistanceMeters,
-        'pickupDistanceMeters',
-      );
+      throw ArgumentError.value(pickupDistanceMeters, 'pickupDistanceMeters');
     }
     if (tripDistanceMeters <= 0 || tripDistanceMeters > 2000000) {
       throw ArgumentError.value(tripDistanceMeters, 'tripDistanceMeters');

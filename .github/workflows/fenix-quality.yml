@@ -36,8 +36,6 @@ jobs:
         run: flutter --version
       - name: Resolve Flutter dependencies
         run: flutter pub get
-      - name: Show formatter output for manual ride files
-        run: dart format --output=show lib/src/application/manual_ride_factory.dart lib/src/presentation/manual_ride_dialog.dart lib/src/presentation/rides_page.dart
       - name: Format, analyze and test
         run: bash tool/verify.sh
       - name: Build Android debug flavors

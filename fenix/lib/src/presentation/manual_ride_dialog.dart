@@ -110,9 +110,7 @@ class _ManualRideDialogState extends State<ManualRideDialog> {
     }
 
     final finishedAt = DateTime.now().toUtc();
-    final startedAt = finishedAt.subtract(
-      Duration(seconds: durationSeconds),
-    );
+    final startedAt = finishedAt.subtract(Duration(seconds: durationSeconds));
     try {
       final ride = const ManualRideFactory().create(
         id: Uuid().v4(),
@@ -281,10 +279,7 @@ class _ManualRideDialogState extends State<ManualRideDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('Cancelar'),
         ),
-        FilledButton(
-          onPressed: _save,
-          child: const Text('Salvar corrida'),
-        ),
+        FilledButton(onPressed: _save, child: const Text('Salvar corrida')),
       ],
     );
   }

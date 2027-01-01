@@ -270,9 +270,13 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
     );
     final hasLegacyApp = entry?.appGross.isPositive ?? false;
     final hasLegacyPrivate = entry?.privateAndBonusIncome.isPositive ?? false;
-    final closing =
-        widget.finalizedClosing ?? reconciliation.preview.closing;
+    final closing = widget.finalizedClosing ?? reconciliation.preview.closing;
     final isFinalized = widget.finalizedClosing != null;
+    final canFinalize = !isFinalized &&
+        !_saving &&
+        initialMeters > 0 &&
+        meters > initialMeters &&
+        reconciliation.canFinalize;
 
     return Card(
       child: Padding(
@@ -408,14 +412,9 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
                 child: const Text('Reabrir fechamento'),
               ),
             FilledButton.icon(
-              onPressed:
-                  isFinalized ||
-                      _saving ||
-                      initialMeters <= 0 ||
-                      meters <= initialMeters ||
-                      !reconciliation.canFinalize
-                  ? null
-                  : () => _finalize(reconciliation),
+              onPressed: canFinalize
+                  ? () => _finalize(reconciliation)
+                  : null,
               icon: _saving
                   ? const SizedBox(
                       width: 18,

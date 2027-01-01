@@ -461,9 +461,15 @@ todos R$ 0,00 aguardando valor, 6/7 com km/min e 5/7 com bairro/cidade.
 - **Falha provada no resultado:** valor capturado 0/7 no print; um
   provável fragmento Uber às 14:50 (0,4 km e 0,1 km no mesmo minuto) e
   um registro 99 sem km/min/bairro.
-- **Não provado:** mecanismo. Pacote diagnóstico e foto do id 19 não
-  foram abertos nesta passagem (a vigia só entrega o aviso), logo
-  contadores/captureId/OCR e causa arquivo:linha ficam pendentes de
-  abertura do pacote, sem chute.
+- **Pacote aberto (complemento):** 11.328 eventos, 122 cards, OCR
+  disparado 119, OCR com valor 53, valor do card 0, valor da tela 0,
+  22 captureIds com 0 transições no log, cofre de fotos 4/4. O OCR
+  reconhece dinheiro (53) e nenhum valor casa com registro (0/0):
+  quebra entre OCR nativo e casamento Dart, provada pelos contadores
+  de pouso que só sobem em `leitura_filas.dart:2430-2431` e
+  `:4211-4217`, enquanto `contOfertaOcrValor` sobe antes do
+  discriminador em `CorridaAccessibilityService.java:6744`.
+  Repartição dos 53 por destino segue hipótese sem `pouso=` por
+  captura no extrato. Detalhe e correções exigidas no histórico.
 - **Portão de rua segue aberto:** 7 conferir sem valor não contam como
   corridas completas para o critério ≥30 corridas/≥3 dias/≥95%.

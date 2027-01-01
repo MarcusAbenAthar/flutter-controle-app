@@ -195,6 +195,7 @@ class _DailyClosingPanel extends ConsumerStatefulWidget {
 }
 
 class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
+  final _initialOdometer = TextEditingController();
   final _odometer = TextEditingController();
   final _quantityParser = const BrazilianQuantityParser();
   LegacyIncomeResolution _appLegacyResolution =
@@ -207,6 +208,7 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
   void didUpdateWidget(covariant _DailyClosingPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.date != widget.date) {
+      _initialOdometer.clear();
       _odometer.clear();
       _appLegacyResolution = LegacyIncomeResolution.unresolved;
       _privateLegacyResolution = LegacyIncomeResolution.unresolved;
@@ -215,18 +217,22 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
 
   @override
   void dispose() {
+    _initialOdometer.dispose();
     _odometer.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final initialMeters =
+        _quantityParser.parseScaled(_initialOdometer.text, scale: 3) ?? 0;
     final meters = _quantityParser.parseScaled(_odometer.text, scale: 3) ?? 0;
     final reconciliation = const DayClosingReconciler().reconcile(
       date: widget.date,
       rides: widget.rides,
       entries: widget.entries,
       finalOdometerMeters: meters,
+      initialOdometerMeters: initialMeters,
       appLegacyIncomeResolution: _appLegacyResolution,
       privateLegacyIncomeResolution: _privateLegacyResolution,
     );
@@ -249,6 +255,17 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 8),
+            TextField(
+              controller: _initialOdometer,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'Hodômetro inicial (km)',
+                helperText: 'Leitura no início do expediente.',
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
             TextField(
               controller: _odometer,
               keyboardType: const TextInputType.numberWithOptions(
@@ -331,6 +348,10 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
             _ClosingLine('Resultado líquido', formatMoney(closing.netResult)),
             _ClosingLine('Corridas confirmadas', '${closing.rideCount}'),
             _ClosingLine(
+              'Km rodados pelo hodômetro',
+              formatDistance(closing.odometerDistanceMeters),
+            ),
+            _ClosingLine(
               'Distância registrada nas corridas',
               formatDistance(closing.totalRideDistanceMeters),
             ),
@@ -349,11 +370,17 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
                 'Classifique os valores manuais antigos para continuar.',
               ),
             const SizedBox(height: 12),
+            if (widget.isFinalized)
+              FilledButton.tonal(
+                onPressed: _saving ? null : _reopen,
+                child: const Text('Reabrir fechamento'),
+              ),
             FilledButton.icon(
               onPressed:
                   widget.isFinalized ||
                       _saving ||
-                      meters <= 0 ||
+                      initialMeters <= 0 ||
+                      meters <= initialMeters ||
                       !reconciliation.canFinalize
                   ? null
                   : () => _finalize(reconciliation),
@@ -370,6 +397,42 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
         ),
       ),
     );
+  }
+
+  Future<void> _reopen() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Reabrir fechamento?'),
+        content: const Text(
+          'O snapshot será removido. Corridas e lançamentos permanecerão '
+          'salvos e poderão ser reconciliados novamente.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Reabrir'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await widget.financialRepository.deleteClosing(widget.date);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Fechamento reaberto.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Não foi possível reabrir: $error')),
+      );
+    }
   }
 
   Future<void> _finalize(DayClosingReconciliation reconciliation) async {

@@ -449,3 +449,21 @@ amarradas ao arquivo:linha já documentado:
    sem valor/km não explicam fragmentação nenhuma; linha de falha sem
    o dado da corrida é ruído. Pacote traz 1 linha por captureId com
    disparo/foto/OCR/valor/km/destino.
+
+## Feedback 19 — primeiro retorno de rua do V3 publicado (v94)
+
+Id 19, 01/01/2027 15:33, v94/1.87.1, relato vazio; detalhe no
+[HISTORICO-FEEDBACK.md](HISTORICO-FEEDBACK.md). Print: Conferir (7),
+todos R$ 0,00 aguardando valor, 6/7 com km/min e 5/7 com bairro/cidade.
+
+- **Avanço provado:** registro nasce, fica em Conferir e não contamina
+  o bruto com valor inventado.
+- **Falha provada no resultado:** valor capturado 0/7 no print; um
+  provável fragmento Uber às 14:50 (0,4 km e 0,1 km no mesmo minuto) e
+  um registro 99 sem km/min/bairro.
+- **Não provado:** mecanismo. Pacote diagnóstico e foto do id 19 não
+  foram abertos nesta passagem (a vigia só entrega o aviso), logo
+  contadores/captureId/OCR e causa arquivo:linha ficam pendentes de
+  abertura do pacote, sem chute.
+- **Portão de rua segue aberto:** 7 conferir sem valor não contam como
+  corridas completas para o critério ≥30 corridas/≥3 dias/≥95%.

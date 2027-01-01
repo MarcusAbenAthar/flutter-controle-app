@@ -1,3 +1,5 @@
+Warning: Package resolution error when reading "analysis_options.yaml" file for "test/domain/trip_invariants_test.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/home/runner/work/flutter-controle-app/flutter-controle-app/fenix/analysis_options.yaml".
 import 'package:flutter_test/flutter_test.dart';
 import 'package:controle_fenix/src/domain/money.dart';
 import 'package:controle_fenix/src/domain/trip.dart';
@@ -40,22 +42,10 @@ void main() {
   });
 
   test('automatic identities must be distinct, not merely non-empty', () {
-    expect(
-      ride(captureId: 'app-1').contributesToConfirmedGross,
-      isFalse,
-    );
-    expect(
-      ride(appearanceId: 'cap-1').contributesToConfirmedGross,
-      isFalse,
-    );
-    expect(
-      ride(cycleId: 'cap-1').contributesToConfirmedGross,
-      isFalse,
-    );
-    expect(
-      ride(cycleId: 'app-1').contributesToConfirmedGross,
-      isFalse,
-    );
+    expect(ride(captureId: 'app-1').contributesToConfirmedGross, isFalse);
+    expect(ride(appearanceId: 'cap-1').contributesToConfirmedGross, isFalse);
+    expect(ride(cycleId: 'cap-1').contributesToConfirmedGross, isFalse);
+    expect(ride(cycleId: 'app-1').contributesToConfirmedGross, isFalse);
   });
 
   test('manual completed ride does not require capture id', () {
@@ -87,3 +77,4 @@ void main() {
     expect(finished.finishedAtUtcMs, 3000);
   });
 }
+Formatted 1 file (1 changed) in 0.00 seconds.

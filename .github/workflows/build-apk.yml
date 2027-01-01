@@ -52,16 +52,25 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           APK=build/app/outputs/flutter-apk/app-direta-release.apk
-          unzip -p "$APK" classes.dex | strings | grep -q MainActivity
-          unzip -p "$APK" classes.dex | strings | grep -q CorridaAccessibilityService
-          unzip -p "$APK" classes.dex | strings | grep -q RegrasV3
-          unzip -p "$APK" classes.dex | strings | grep -q OlhosV3
-          unzip -p "$APK" classes.dex | strings | grep -q PortaoColetaV3
-          unzip -p "$APK" classes.dex | strings | grep -q PoliticaCofreFotosV3
+          # Mesmo gate do flutter-quality: simbolos podem estar em
+          # qualquer classes*.dex, nao so no classes.dex.
+          dump="$(mktemp)"
+          for entry in $(unzip -Z1 "$APK" | grep -E '^classes([0-9]+)?[.]dex$'); do
+            unzip -p "$APK" "$entry" >> "$dump"
+          done
+          for symbol in MainActivity CorridaAccessibilityService RegrasV3 OlhosV3 PortaoColetaV3 PoliticaCofreFotosV3; do
+            if ! strings "$dump" | grep -Fq "$symbol"; then
+              echo "::error::APK release sem simbolo DEX $symbol"
+              exit 1
+            fi
+            echo "DEX ok: $symbol"
+          done
+          rm -f "$dump"
           cp "$APK" "controle-release-${GITHUB_REF_NAME}.apk"
           gh release create "$GITHUB_REF_NAME" "controle-release-${GITHUB_REF_NAME}.apk" --title "$GITHUB_REF_NAME" --notes "APK do app Controle — versão ${GITHUB_REF_NAME} (arm64)." || gh release upload "$GITHUB_REF_NAME" "controle-release-${GITHUB_REF_NAME}.apk" --clobber
 
       - name: Upload APK
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: app-direta-release-apk

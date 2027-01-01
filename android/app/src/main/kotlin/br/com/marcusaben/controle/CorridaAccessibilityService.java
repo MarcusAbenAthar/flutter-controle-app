@@ -1690,10 +1690,14 @@ public class CorridaAccessibilityService extends AccessibilityService {
                         false, portao.motivo, chaveJanela);
                 if (portao.acao
                         == PortaoColetaV3.Acao.THROTTLE_COM_RETRY) {
-                    retriesThrottlePorPacote.put(
-                            pacote, retriesFeitos + 1);
-                    agendarRechecagemComAtraso(
-                            pacote, portao.delayMs);
+                    // So consome a cota quando a tarefa foi
+                    // realmente enfileirada no Handler. Rechecagem
+                    // ja pendente/na janela minima nao conta como retry.
+                    if (agendarRechecagemComAtraso(
+                            pacote, portao.delayMs)) {
+                        retriesThrottlePorPacote.put(
+                                pacote, retriesFeitos + 1);
+                    }
                 } else {
                     agendarRechecagem(pacote);
                 }
@@ -1756,13 +1760,13 @@ public class CorridaAccessibilityService extends AccessibilityService {
         agendarRechecagemComAtraso(pacoteEvento, 450);
     }
 
-    private void agendarRechecagemComAtraso(String pacoteEvento,
+    private boolean agendarRechecagemComAtraso(String pacoteEvento,
             long delayMs) {
         long agora = System.currentTimeMillis();
         if (rechecagemPendente.contains(pacoteEvento)
                 || agora - ultimaRechecagemMs
                         .getOrDefault(pacoteEvento, 0L) < 1000) {
-            return;
+            return false;
         }
         rechecagemPendente.add(pacoteEvento);
         heartbeatHandler.postDelayed(() -> {
@@ -1776,6 +1780,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
                 registrarErro(e);
             }
         }, Math.max(150L, delayMs));
+        return true;
     }
 
     /** Sinal forte na subarvore do evento (oferta/aceite/

@@ -22,6 +22,89 @@ before(async () => {
 beforeEach(async () => env.clearFirestore());
 after(async () => env.cleanup());
 
+function automaticRideV2(overrides = {}) {
+  return {
+    schemaVersion: 2,
+    id: 'cycle-1',
+    platform: 'uber',
+    status: 'awaitingAcceptance',
+    createdAtUtcMs: 1798837200000,
+    updatedAtUtcMs: 1798837200000,
+    captureId: 'capture-1',
+    appearanceId: 'appearance-1',
+    cycleId: 'cycle-1',
+    isAutomatic: true,
+    category: 'UberX',
+    offeredFareCents: 1850,
+    finalFareCents: 0,
+    pickupDistanceMeters: 1200,
+    tripDistanceMeters: 6000,
+    estimatedDurationSeconds: 720,
+    actualDurationSeconds: 0,
+    startedAtUtcMs: null,
+    finishedAtUtcMs: null,
+    pickupLocality: null,
+    destinationLocality: null,
+    valueReadFromScreen: true,
+    adjustmentNeedsReview: false,
+    valueConfirmed: false,
+    evidenceCode: 'offer_read_v1',
+    ...overrides,
+  };
+}
+
+
+test('schema 2 automatic ride requires three independent identities', async () => {
+  const db = env.authenticatedContext('alice').firestore();
+  await assertSucceeds(setDoc(
+    doc(db, 'usuarios/alice/corridas/cycle-1'),
+    automaticRideV2(),
+  ));
+
+  await assertFails(setDoc(
+    doc(db, 'usuarios/alice/corridas/cycle-1'),
+    automaticRideV2({ captureId: 'appearance-1' }),
+  ));
+  await assertFails(setDoc(
+    doc(db, 'usuarios/alice/corridas/cycle-1'),
+    automaticRideV2({ captureId: 'cycle-1' }),
+  ));
+  await assertFails(setDoc(
+    doc(db, 'usuarios/alice/corridas/cycle-1'),
+    automaticRideV2({ appearanceId: 'cycle-1' }),
+  ));
+  await assertFails(setDoc(
+    doc(db, 'usuarios/alice/corridas/cycle-2'),
+    automaticRideV2({ id: 'cycle-2' }),
+  ));
+});
+
+test('legacy schema 1 automatic ride remains readable/writable for review migration', async () => {
+  const db = env.authenticatedContext('alice').firestore();
+  await assertSucceeds(setDoc(
+    doc(db, 'usuarios/alice/corridas/legacy-1'),
+    {
+      schemaVersion: 1,
+      id: 'legacy-1',
+      platform: 'uber',
+      status: 'completed',
+      createdAtUtcMs: 1798837200000,
+      updatedAtUtcMs: 1798837200000,
+      captureId: 'legacy-capture',
+      isAutomatic: true,
+      offeredFareCents: 1850,
+      finalFareCents: 1850,
+      pickupDistanceMeters: 1200,
+      tripDistanceMeters: 6000,
+      estimatedDurationSeconds: 720,
+      actualDurationSeconds: 720,
+      valueReadFromScreen: true,
+      adjustmentNeedsReview: false,
+      valueConfirmed: true,
+    },
+  ));
+});
+
 test('isolates every user from another UID', async () => {
   const alice = env.authenticatedContext('alice').firestore();
   const bob = env.authenticatedContext('bob').firestore();

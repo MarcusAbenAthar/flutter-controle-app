@@ -33,7 +33,8 @@ class BrazilianQuantityParser {
       }
     } else if (value.contains('.')) {
       final groups = value.split('.');
-      final thousands = groups.length > 1 &&
+      final thousands =
+          groups.length > 1 &&
           RegExp(r'^\d{1,3}$').hasMatch(groups.first) &&
           groups.skip(1).every((group) => RegExp(r'^\d{3}$').hasMatch(group));
       if (thousands) {

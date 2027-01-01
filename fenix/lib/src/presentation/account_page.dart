@@ -1,21 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
 import '../application/financial_repository.dart';
 import '../domain/brazilian_quantity_parser.dart';
 import '../domain/finance.dart';
 import '../domain/money.dart';
 import '../domain/money_parser.dart';
 import 'financial_providers.dart';
-
 class FenixAccountPage extends ConsumerStatefulWidget {
   const FenixAccountPage({super.key});
-
   @override
   ConsumerState<FenixAccountPage> createState() => _FenixAccountPageState();
 }
-
 class _FenixAccountPageState extends ConsumerState<FenixAccountPage> {
   final _formKey = GlobalKey<FormState>();
   final _weeklyVehicleCost = TextEditingController();
@@ -24,15 +20,12 @@ class _FenixAccountPageState extends ConsumerState<FenixAccountPage> {
   final _consumption = TextEditingController();
   final _valuePerMinute = TextEditingController();
   final _dailyNetTarget = TextEditingController();
-
   static const _moneyParser = BrazilianMoneyParser();
   static const _quantityParser = BrazilianQuantityParser();
-
   int _paymentWeekday = DateTime.monday;
   bool _loaded = false;
   bool _saving = false;
   bool _saved = false;
-
   @override
   void dispose() {
     _weeklyVehicleCost.dispose();
@@ -43,7 +36,6 @@ class _FenixAccountPageState extends ConsumerState<FenixAccountPage> {
     _dailyNetTarget.dispose();
     super.dispose();
   }
-
   void _populate(DriverSettings settings) {
     _weeklyVehicleCost.text = _formatMoney(settings.vehicleCostPerWeek);
     _weeklyDistanceKm.text = _formatScaled(
@@ -59,7 +51,6 @@ class _FenixAccountPageState extends ConsumerState<FenixAccountPage> {
     _dailyNetTarget.text = _formatMoney(settings.dailyNetTarget);
     _paymentWeekday = settings.vehiclePaymentWeekday;
   }
-
   String _formatMoney(Money money) {
     final absolute = money.cents.abs();
     final whole = absolute ~/ 100;
@@ -72,7 +63,6 @@ class _FenixAccountPageState extends ConsumerState<FenixAccountPage> {
     }
     return '${money.isNegative ? '-' : ''}R\$ ${groups.join('.')},$cents';
   }
-
   String _formatScaled(int value, {required int scale}) {
     var factor = 1;
     for (var index = 0; index < scale; index++) {
@@ -82,7 +72,6 @@ class _FenixAccountPageState extends ConsumerState<FenixAccountPage> {
     final fraction = (value % factor).toString().padLeft(scale, '0');
     return '$whole,$fraction';
   }
-
   void _showMessage(String message, {bool error = false}) {
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
@@ -93,10 +82,8 @@ class _FenixAccountPageState extends ConsumerState<FenixAccountPage> {
         ),
       );
   }
-
   Future<void> _save(FinancialRepository repository) async {
     if (!_formKey.currentState!.validate()) return;
-
     final vehicleCost = _moneyParser.parse(_weeklyVehicleCost.text);
     final weeklyDistance = _quantityParser.parseScaled(
       _weeklyDistanceKm.text,
@@ -109,7 +96,6 @@ class _FenixAccountPageState extends ConsumerState<FenixAccountPage> {
     );
     final valuePerMinute = _moneyParser.parse(_valuePerMinute.text);
     final dailyTarget = _moneyParser.parse(_dailyNetTarget.text);
-
     if (vehicleCost == null ||
         weeklyDistance == null ||
         fuelPrice == null ||
@@ -119,7 +105,6 @@ class _FenixAccountPageState extends ConsumerState<FenixAccountPage> {
       _showMessage('Confira os valores informados.', error: true);
       return;
     }
-
     final settings = DriverSettings(
       vehicleCostPerWeek: vehicleCost,
       distanceBudgetPerWeekMeters: weeklyDistance,
@@ -129,7 +114,6 @@ class _FenixAccountPageState extends ConsumerState<FenixAccountPage> {
       dailyNetTarget: dailyTarget,
       vehiclePaymentWeekday: _paymentWeekday,
     );
-
     try {
       settings.validate();
       setState(() => _saving = true);
@@ -146,14 +130,12 @@ class _FenixAccountPageState extends ConsumerState<FenixAccountPage> {
       _showMessage('Não foi possível salvar: $error', error: true);
     }
   }
-
   String? _validateMoney(String? value) {
     final parsed = _moneyParser.parse(value ?? '');
     return parsed == null || parsed.isNegative
         ? 'Informe um valor válido e não negativo.'
         : null;
   }
-
   String? _validateQuantity(
     String? value, {
     required int scale,
@@ -165,7 +147,6 @@ class _FenixAccountPageState extends ConsumerState<FenixAccountPage> {
     }
     return null;
   }
-
   Widget _moneyField({
     required Key key,
     required String label,
@@ -179,14 +160,10 @@ class _FenixAccountPageState extends ConsumerState<FenixAccountPage> {
       inputFormatters: [
         FilteringTextInputFormatter.allow(RegExp(r'[0-9Rr\$., ]')),
       ],
-      decoration: InputDecoration(
-        labelText: label,
-        helperText: helperText,
-      ),
+      decoration: InputDecoration(labelText: label, helperText: helperText),
       validator: _validateMoney,
     );
   }
-
   Widget _quantityField({
     required Key key,
     required String label,
@@ -199,13 +176,8 @@ class _FenixAccountPageState extends ConsumerState<FenixAccountPage> {
       key: key,
       controller: controller,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      inputFormatters: [
-        FilteringTextInputFormatter.allow(RegExp(r'[0-9., ]')),
-      ],
-      decoration: InputDecoration(
-        labelText: label,
-        helperText: helperText,
-      ),
+      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9., ]'))],
+      decoration: InputDecoration(labelText: label, helperText: helperText),
       validator: (value) => _validateQuantity(
         value,
         scale: scale,
@@ -213,7 +185,6 @@ class _FenixAccountPageState extends ConsumerState<FenixAccountPage> {
       ),
     );
   }
-
   @override
   Widget build(BuildContext context) {
     final repository = ref.watch(financialRepositoryProvider);
@@ -227,7 +198,9 @@ class _FenixAccountPageState extends ConsumerState<FenixAccountPage> {
           return Center(
             child: Padding(
               padding: const EdgeInsets.all(24),
-              child: Text('Não foi possível carregar as configurações: ${snapshot.error}'),
+              child: Text(
+                'Não foi possível carregar as configurações: ${snapshot.error}',
+              ),
             ),
           );
         }
@@ -236,7 +209,6 @@ class _FenixAccountPageState extends ConsumerState<FenixAccountPage> {
           if (synced != null) _populate(synced.value);
           _loaded = true;
         }
-
         final synced = snapshot.data;
         return Form(
           key: _formKey,

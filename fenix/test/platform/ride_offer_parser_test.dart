@@ -51,22 +51,12 @@ void main() {
     expect(result.offer!.tripDurationSeconds, 720);
     expect(result.offer!.tripDistanceMeters, 6000);
     expect(result.offer!.category, 'UberX');
-    expect(
-      result.offer!.pickupLocality,
-      const Locality(
-        neighborhood: 'Centro',
-        municipality: 'Campinas',
-        stateCode: 'SP',
-      ),
-    );
-    expect(
-      result.offer!.destinationLocality,
-      const Locality(
-        neighborhood: 'Cambuí',
-        municipality: 'Campinas',
-        stateCode: 'SP',
-      ),
-    );
+    expect(result.offer!.pickupLocality?.neighborhood, 'Centro');
+    expect(result.offer!.pickupLocality?.municipality, 'Campinas');
+    expect(result.offer!.pickupLocality?.stateCode, 'SP');
+    expect(result.offer!.destinationLocality?.neighborhood, 'Cambuí');
+    expect(result.offer!.destinationLocality?.municipality, 'Campinas');
+    expect(result.offer!.destinationLocality?.stateCode, 'SP');
     expect(result.offer!.hasPlausibleIdentity, isTrue);
     expect(result.offer!.extractionAmbiguous, isFalse);
   });

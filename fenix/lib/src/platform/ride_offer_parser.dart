@@ -124,9 +124,11 @@ class PlatformRideOfferParser {
       'agendada' => OfferKind.scheduled,
       _ => OfferKind.unknown,
     };
-    final category = _extractCategory(lines, platform);
+    final categoryResult = _extractCategory(lines, platform);
+    final category = categoryResult.category;
     final localities = _extractLocalities(lines);
     final issues = <String>[];
+    if (categoryResult.ambiguous) issues.add('category_ambiguous');
     if (fareTokens.isEmpty) {
       issues.add('fare_missing');
     } else if (fareTokens.length > 1) {

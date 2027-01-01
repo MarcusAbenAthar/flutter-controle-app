@@ -165,7 +165,7 @@ void main() {
 
     expect(conflict.status, OfferReadStatus.conflictingAppearance);
     expect(conflict.readyForAcceptance, isFalse);
-    expect(engine.isConflicted('capture-1'), isTrue);
+    expect(engine.isConflicted('appearance-capture-1'), isTrue);
 
     final later = engine.read(event());
     expect(later.status, OfferReadStatus.conflictingAppearance);

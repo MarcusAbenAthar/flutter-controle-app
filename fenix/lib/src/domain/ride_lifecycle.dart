@@ -60,10 +60,13 @@ class CycleEvent {
   final RidePlatform platform;
   final CycleEventType type;
   final int occurredAtUtcMs;
+
   /// Explicit target only. No positional or temporal fallback.
   final String? targetCycleId;
+
   /// Unique card appearance identity, distinct from cycle identity.
   final String? appearanceId;
+
   final AcceptanceEvidence acceptanceEvidence;
   final bool isRetroactive;
   final double confidence;
@@ -86,8 +89,10 @@ enum CycleApplyStatus {
 
 class CycleApplyResult {
   const CycleApplyResult(this.cycle, this.status);
+
   final RideCycle cycle;
   final CycleApplyStatus status;
+
   bool get changed => status == CycleApplyStatus.applied;
 }
 
@@ -98,6 +103,7 @@ class RideLifecycle {
     if (event.id.trim().isEmpty || event.occurredAtUtcMs <= 0) {
       return CycleApplyResult(current, CycleApplyStatus.rejectedInvalidEvent);
     }
+
     final target = event.targetCycleId;
     if (target == null || target.trim().isEmpty) {
       return CycleApplyResult(current, CycleApplyStatus.rejectedMissingTarget);
@@ -109,8 +115,12 @@ class RideLifecycle {
       return CycleApplyResult(current, CycleApplyStatus.duplicate);
     }
     if (event.platform != current.platform) {
-      return CycleApplyResult(current, CycleApplyStatus.rejectedPlatformMismatch);
+      return CycleApplyResult(
+        current,
+        CycleApplyStatus.rejectedPlatformMismatch,
+      );
     }
+
     if (event.isRetroactive) {
       final age = event.evaluatedAtUtcMs - event.occurredAtUtcMs;
       if (event.confidence < RetroactiveEventPolicy.minimumConfidence ||
@@ -144,7 +154,10 @@ class RideLifecycle {
               ? event.occurredAtUtcMs
               : current.updatedAtUtcMs,
           processedEventIds: {...current.processedEventIds, event.id},
-          processedAppearanceIds: {...current.processedAppearanceIds, appearance},
+          processedAppearanceIds: {
+            ...current.processedAppearanceIds,
+            appearance,
+          },
         ),
         CycleApplyStatus.applied,
       );
@@ -152,7 +165,8 @@ class RideLifecycle {
 
     final next = switch ((current.state, event.type)) {
       (CycleState.candidate, CycleEventType.scheduled)
-          when event.acceptanceEvidence == AcceptanceEvidence.scheduledBookingConfirmed &&
+          when event.acceptanceEvidence ==
+                  AcceptanceEvidence.scheduledBookingConfirmed &&
               event.occurredAtUtcMs >= current.createdAtUtcMs =>
         CycleState.scheduled,
       (CycleState.candidate, CycleEventType.accepted)
@@ -174,6 +188,7 @@ class RideLifecycle {
       (CycleState.inProgress, CycleEventType.needsReview) => CycleState.review,
       _ => null,
     };
+
     if (next == null) {
       final acceptanceAttempt =
           (current.state == CycleState.candidate ||
@@ -211,6 +226,7 @@ class RideLifecycle {
 
 class RetroactiveEventPolicy {
   const RetroactiveEventPolicy();
+
   static const double minimumConfidence = 0.90;
   static const Duration maximumAge = Duration(hours: 24);
 
@@ -228,6 +244,7 @@ class RetroactiveEventPolicy {
         event.occurredAtUtcMs > nowUtcMs) {
       return false;
     }
-    return nowUtcMs - event.occurredAtUtcMs <= maximumAge.inMilliseconds;
+    return nowUtcMs - event.occurredAtUtcMs <=
+        maximumAge.inMilliseconds;
   }
 }

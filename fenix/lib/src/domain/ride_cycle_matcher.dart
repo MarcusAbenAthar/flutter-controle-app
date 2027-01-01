@@ -12,8 +12,10 @@ enum RideTargetMatchStatus {
 
 class RideTargetMatchResult {
   const RideTargetMatchResult(this.status, [this.cycle]);
+
   final RideTargetMatchStatus status;
   final RideCycle? cycle;
+
   bool get matched => status == RideTargetMatchStatus.matched;
 }
 
@@ -31,17 +33,26 @@ class RideCycleMatcher {
     if (targetCycleId == null || targetCycleId.trim().isEmpty) {
       return const RideTargetMatchResult(RideTargetMatchStatus.missingTarget);
     }
-    final matches = cycles.where((cycle) => cycle.id == targetCycleId).toList();
+
+    final matches = cycles
+        .where((cycle) => cycle.id == targetCycleId)
+        .toList();
     if (matches.isEmpty) {
       return const RideTargetMatchResult(RideTargetMatchStatus.notFound);
     }
     if (matches.length != 1) {
-      return const RideTargetMatchResult(RideTargetMatchStatus.ambiguousTarget);
+      return const RideTargetMatchResult(
+        RideTargetMatchStatus.ambiguousTarget,
+      );
     }
+
     final cycle = matches.single;
     if (cycle.platform != platform) {
-      return const RideTargetMatchResult(RideTargetMatchStatus.platformMismatch);
+      return const RideTargetMatchResult(
+        RideTargetMatchStatus.platformMismatch,
+      );
     }
+
     final validState = switch (eventType) {
       CycleEventType.started => cycle.state == CycleState.accepted,
       CycleEventType.completed => cycle.state == CycleState.inProgress,
@@ -49,11 +60,14 @@ class RideCycleMatcher {
         cycle.state == CycleState.scheduled ||
             cycle.state == CycleState.accepted ||
             cycle.state == CycleState.inProgress,
-      _ => cycle.state != CycleState.completed &&
-          cycle.state != CycleState.cancelled,
+      _ =>
+        cycle.state != CycleState.completed &&
+            cycle.state != CycleState.cancelled,
     };
     if (!validState) {
-      return const RideTargetMatchResult(RideTargetMatchStatus.invalidState);
+      return const RideTargetMatchResult(
+        RideTargetMatchStatus.invalidState,
+      );
     }
     return RideTargetMatchResult(RideTargetMatchStatus.matched, cycle);
   }

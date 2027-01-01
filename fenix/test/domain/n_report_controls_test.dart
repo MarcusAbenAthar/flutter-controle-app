@@ -1,14 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:controle_fenix/src/application/ride_acceptance_processor.dart';
 import 'package:controle_fenix/src/application/ride_cycle_factory.dart';
-import 'package:controle_fenix/src/application/ride_notification_projection.dart';
 import 'package:controle_fenix/src/application/ride_event_engine.dart';
+import 'package:controle_fenix/src/application/ride_notification_projection.dart';
 import 'package:controle_fenix/src/domain/acceptance_policy.dart';
+import 'package:controle_fenix/src/domain/money.dart';
 import 'package:controle_fenix/src/domain/offer_appearance_deduplicator.dart';
 import 'package:controle_fenix/src/domain/ride_cycle_matcher.dart';
 import 'package:controle_fenix/src/domain/ride_lifecycle.dart';
 import 'package:controle_fenix/src/domain/trip.dart';
-import 'package:controle_fenix/src/domain/money.dart';
 
 void main() {
   const cycle = RideCycle(
@@ -72,9 +72,18 @@ void main() {
     );
     expect(first.structuralFingerprint, second.structuralFingerprint);
     final deduplicator = OfferAppearanceDeduplicator();
-    expect(deduplicator.register(first), AppearanceRegistration.registered);
-    expect(deduplicator.register(second), AppearanceRegistration.registered);
-    expect(deduplicator.register(first), AppearanceRegistration.duplicate);
+    expect(
+      deduplicator.register(first),
+      AppearanceRegistration.registered,
+    );
+    expect(
+      deduplicator.register(second),
+      AppearanceRegistration.registered,
+    );
+    expect(
+      deduplicator.register(first),
+      AppearanceRegistration.duplicate,
+    );
   });
 
   test('notification is emitted only from an applied central-engine result', () {

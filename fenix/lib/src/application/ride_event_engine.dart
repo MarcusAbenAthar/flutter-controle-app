@@ -64,6 +64,7 @@ class RideEventEngine {
         reason: 'target_${match.status.name}',
       );
     }
+
     final processed = _processor.process(
       offer: offer,
       cycle: match.cycle!,
@@ -78,6 +79,7 @@ class RideEventEngine {
         processingResult: processed,
       );
     }
+
     return RideEngineResult(
       status: RideEngineStatus.applied,
       cycle: processed.cycle,

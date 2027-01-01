@@ -13,7 +13,7 @@ class RideFirestoreCodec {
             ride.appearanceId?.trim().isNotEmpty != true ||
             ride.cycleId?.trim().isNotEmpty != true)) {
       throw ArgumentError(
-        'Automatic rides require capture, appearance and trip-cycle identities.',
+        'Automatic rides require all three identities.',
       );
     }
 

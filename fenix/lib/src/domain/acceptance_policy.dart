@@ -13,7 +13,9 @@ enum AcceptanceEvidence {
 
 class AcceptanceDecision {
   const AcceptanceDecision._(this.accepted, this.reason);
+
   const AcceptanceDecision.confirmed(String reason) : this._(true, reason);
+
   const AcceptanceDecision.rejected(String reason) : this._(false, reason);
 
   final bool accepted;
@@ -45,6 +47,7 @@ class AcceptancePolicy {
     if (eventAtUtcMs - offer.capturedAtUtcMs > 10 * 60 * 1000) {
       return const AcceptanceDecision.rejected('offer_expired');
     }
+
     return switch (evidence) {
       AcceptanceEvidence.acceptedScreen ||
       AcceptanceEvidence.tripStarted ||
@@ -56,9 +59,8 @@ class AcceptancePolicy {
       AcceptanceEvidence.toastOnly => const AcceptanceDecision.rejected(
         'toast_is_not_unique_evidence',
       ),
-      AcceptanceEvidence.screenDisappeared => const AcceptanceDecision.rejected(
-        'disappearance_is_not_evidence',
-      ),
+      AcceptanceEvidence.screenDisappeared =>
+        const AcceptanceDecision.rejected('disappearance_is_not_evidence'),
       AcceptanceEvidence.scheduledBookingConfirmed =>
         const AcceptanceDecision.rejected('scheduled_evidence_on_acceptance'),
       AcceptanceEvidence.unknown => const AcceptanceDecision.rejected(
@@ -81,10 +83,14 @@ class AcceptancePolicy {
     }
     if (eventAtUtcMs < offer.capturedAtUtcMs - 60000 ||
         eventAtUtcMs - offer.capturedAtUtcMs > 10 * 60 * 1000) {
-      return const AcceptanceDecision.rejected('scheduled_offer_outside_window');
+      return const AcceptanceDecision.rejected(
+        'scheduled_offer_outside_window',
+      );
     }
     if (evidence != AcceptanceEvidence.scheduledBookingConfirmed) {
-      return const AcceptanceDecision.rejected('scheduled_booking_not_confirmed');
+      return const AcceptanceDecision.rejected(
+        'scheduled_booking_not_confirmed',
+      );
     }
     return const AcceptanceDecision.confirmed('platform_confirmed_schedule');
   }
@@ -98,7 +104,9 @@ class AcceptancePolicy {
     if (offer.platform != eventPlatform ||
         eventAtUtcMs < offer.capturedAtUtcMs ||
         !_hasPositiveAcceptance(evidence)) {
-      return const AcceptanceDecision.rejected('scheduled_acceptance_unproven');
+      return const AcceptanceDecision.rejected(
+        'scheduled_acceptance_unproven',
+      );
     }
     return const AcceptanceDecision.confirmed(
       'scheduled_cycle_positive_acceptance',

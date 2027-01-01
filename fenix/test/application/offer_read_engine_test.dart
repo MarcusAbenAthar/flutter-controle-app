@@ -73,7 +73,7 @@ void main() {
 
   test('repeated complete read is idempotent for one appearance', () {
     final engine = OfferReadEngine();
-    final first = engine.read(event());
+    final first = engine.read(event(captureOrigin: 'ocr'));
     final second = engine.read(event(captureOrigin: 'ocr'));
 
     expect(first.status, OfferReadStatus.ready);

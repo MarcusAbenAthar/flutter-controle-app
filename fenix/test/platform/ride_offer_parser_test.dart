@@ -231,34 +231,31 @@ void main() {
     },
   );
 
-  test(
-    'ignores 99 dynamic base and stop fee, not the offered fare',
-    () {
-      final result = parser.parse(
-        event(
-          package: 'com.app99.driver',
-          offerType: 'lista',
-          lines: const [
-            'R\$19,10',
-            'R\$1,80/km',
-            'R\$3,46 Tarifa base dinâmica incl.',
-            'Taxa de parada de R\$0,70 inclusa',
-            '9 min (2,7 km)',
-            'Jardim Paranapanema, Campinas - SP',
-            '1 parada(s)',
-            '19 min (7,9 km)',
-            'Vila Joaquim Inacio, Campinas - SP',
-          ],
-        ),
-      );
+  test('ignores 99 dynamic base and stop fee, not the offered fare', () {
+    final result = parser.parse(
+      event(
+        package: 'com.app99.driver',
+        offerType: 'lista',
+        lines: const [
+          'R\$19,10',
+          'R\$1,80/km',
+          'R\$3,46 Tarifa base dinâmica incl.',
+          'Taxa de parada de R\$0,70 inclusa',
+          '9 min (2,7 km)',
+          'Jardim Paranapanema, Campinas - SP',
+          '1 parada(s)',
+          '19 min (7,9 km)',
+          'Vila Joaquim Inacio, Campinas - SP',
+        ],
+      ),
+    );
 
-      expect(result.offer!.fare!.cents, 1910);
-      expect(result.offer!.pickupDistanceMeters, 2700);
-      expect(result.offer!.tripDistanceMeters, 7900);
-      expect(result.offer!.category, isNull);
-      expect(result.offer!.extractionAmbiguous, isFalse);
-    },
-  );
+    expect(result.offer!.fare!.cents, 1910);
+    expect(result.offer!.pickupDistanceMeters, 2700);
+    expect(result.offer!.tripDistanceMeters, 7900);
+    expect(result.offer!.category, isNull);
+    expect(result.offer!.extractionAmbiguous, isFalse);
+  });
 
   test('does not count R\$/km as the offered fare', () {
     final result = parser.parse(

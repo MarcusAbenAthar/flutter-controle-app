@@ -2,86 +2,9 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
-/// Sanitized-at-source event envelope from the Android accessibility queue.
-///
-/// Text lines remain in memory only for local classification. They must never
-/// be written to logs, analytics, or Firestore.
-class NativeReaderEvent {
-  const NativeReaderEvent({
-    required this.id,
-    required this.occurredAtUtcMs,
-    required this.packageName,
-    required this.textLines,
-    this.captureId,
-    String? appearanceId,
-    this.identityOrigin,
-    this.offerType,
-    this.captureOrigin,
-    this.phase,
-  }) : rawAppearanceId = appearanceId;
+import 'native_reader_event.dart';
 
-  final String id;
-  final int occurredAtUtcMs;
-  final String packageName;
-  final List<String> textLines;
-  final String? captureId;
-  final String? rawAppearanceId;
-  final String? identityOrigin;
-  final String? offerType;
-  final String? captureOrigin;
-  final String? phase;
-
-  /// A card appearance is independent from the capture operation ID.
-  /// Intentional-acceptance and no-card identities are not card appearances.
-  String? get appearanceId => identityOrigin == 'card' ? rawAppearanceId : null;
-
-  factory NativeReaderEvent.fromJson(Object? value) {
-    if (value is! Map) {
-      throw const FormatException('Native reader event must be an object.');
-    }
-
-    final id = value['id'];
-    final timestamp = value['quando'];
-    final packageName = value['pacote'];
-    final rawLines = value['textos'];
-
-    if (id is! String ||
-        id.trim().isEmpty ||
-        id.length > 128 ||
-        timestamp is! int ||
-        timestamp <= 0 ||
-        packageName is! String ||
-        packageName.trim().isEmpty ||
-        packageName.length > 255 ||
-        rawLines is! List ||
-        rawLines.length > 300 ||
-        rawLines.any((line) => line is! String || line.length > 2000)) {
-      throw const FormatException('Invalid native reader event envelope.');
-    }
-
-    String? optionalString(String key, {int maxLength = 128}) {
-      final raw = value[key];
-      if (raw == null) return null;
-      if (raw is! String || raw.length > maxLength) {
-        throw FormatException('Invalid native reader field: $key.');
-      }
-      return raw.isEmpty ? null : raw;
-    }
-
-    return NativeReaderEvent(
-      id: id,
-      occurredAtUtcMs: timestamp,
-      packageName: packageName,
-      textLines: List.unmodifiable(rawLines.cast<String>()),
-      captureId: optionalString('captureId'),
-      appearanceId: optionalString('appearanceId'),
-      identityOrigin: optionalString('origemIdentidade'),
-      offerType: optionalString('tipoOferta'),
-      captureOrigin: optionalString('origemCaptura'),
-      phase: optionalString('fase', maxLength: 32),
-    );
-  }
-}
+export 'native_reader_event.dart';
 
 /// Queue boundary used by the application processor and deterministic tests.
 abstract interface class NativeReaderQueuePort {

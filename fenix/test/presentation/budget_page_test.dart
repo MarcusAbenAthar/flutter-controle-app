@@ -153,6 +153,7 @@ void main() {
       find.byKey(const ValueKey('budget-return-tolls')),
       '8,00',
     );
+    await tester.ensureVisible(find.byKey(const ValueKey('calculate-budget')));
     await tester.tap(find.byKey(const ValueKey('calculate-budget')));
     await tester.pumpAndSettle();
 

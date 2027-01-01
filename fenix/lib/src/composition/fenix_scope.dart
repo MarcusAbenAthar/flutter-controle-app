@@ -8,11 +8,7 @@ import '../presentation/ride_providers.dart';
 /// Application composition root: concrete infrastructure is bound here,
 /// outside the presentation widgets.
 class FenixScope extends StatelessWidget {
-  const FenixScope({
-    required this.session,
-    required this.child,
-    super.key,
-  });
+  const FenixScope({required this.session, required this.child, super.key});
 
   final FirebaseSession session;
   final Widget child;

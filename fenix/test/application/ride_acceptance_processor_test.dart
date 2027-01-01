@@ -102,10 +102,7 @@ void main() {
       cycle: cycle,
       event: acceptedEvent(platform: RidePlatform.ninetyNine),
     );
-    expect(
-      wrongPlatform.status,
-      AcceptanceProcessingStatus.rejectedByPolicy,
-    );
+    expect(wrongPlatform.status, AcceptanceProcessingStatus.rejectedByPolicy);
     expect(wrongPlatform.cycle.state, CycleState.candidate);
 
     final expired = processor.process(
@@ -130,10 +127,7 @@ void main() {
       event: acceptedEvent(),
     );
     expect(first.accepted, isTrue);
-    expect(
-      duplicate.status,
-      AcceptanceProcessingStatus.rejectedByLifecycle,
-    );
+    expect(duplicate.status, AcceptanceProcessingStatus.rejectedByLifecycle);
     expect(duplicate.cycle.state, CycleState.accepted);
   });
 

@@ -6127,6 +6127,19 @@ public class CorridaAccessibilityService extends AccessibilityService {
             original.recycle();
             return;
         }
+        // OCR tambem passa pelo filtro de missao antes de qualquer
+        // pouso na fila financeira. Preserva a prova no slot proprio;
+        // bonus/7 de Y nunca vira valor de corrida nem candidato de aceite.
+        if (RegrasV3.ehTelaMissaoOuPromocao(r.linhas)) {
+            guardarImagemFeedback(original, captureId, pacote,
+                    "missao", "missao");
+            original.recycle();
+            registrarMotivoOferta(pacote,
+                    "ocr-tela-missao-promocao",
+                    System.currentTimeMillis(), true);
+            falharCaptura(captureId, "ocr-tela-missao-promocao");
+            return;
+        }
         String forma = formaOcr(r) + " recorte=" + recorteDesc
                 + " variante-"
                 + (r.valor > 0 ? "vencedora=" : "final=")

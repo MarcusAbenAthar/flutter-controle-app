@@ -102,7 +102,7 @@ class _FirebaseBootstrapPageState extends State<_FirebaseBootstrapPage> {
 }
 
 class _FenixHomePage extends ConsumerWidget {
-  const _FenixHomePage({super.key});
+  const _FenixHomePage();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -150,10 +150,6 @@ class _FenixHomePage extends ConsumerWidget {
                   const SizedBox(height: 8),
                   Text('${rides.length} corridas carregadas'),
                   const SizedBox(height: 8),
-                  Text(
-                    'UID: ${session.uid}',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
                 ],
               ),
             ),

@@ -4,11 +4,15 @@ import 'package:flutter/services.dart';
 
 import '../models/lancamento.dart';
 import 'detector_oferta.dart';
+import 'motor_v3_invariantes.dart';
+import 'motor_v3_regras.dart';
 import 'rastreio_ciclo.dart';
 import 'taxonomia_falha.dart';
 import 'orcamento.dart' show parseNum;
 
 export 'detector_oferta.dart';
+export 'motor_v3_invariantes.dart';
+export 'motor_v3_regras.dart';
 export 'rastreio_ciclo.dart';
 export 'taxonomia_falha.dart';
 import 'repository.dart';

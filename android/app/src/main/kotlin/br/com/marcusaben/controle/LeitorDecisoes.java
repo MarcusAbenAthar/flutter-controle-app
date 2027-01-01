@@ -196,33 +196,17 @@ final class LeitorDecisoes {
      *  (minuscula, sem acento); espacos ignorados porque o
      *  OCR separa "/ km" e "por  km" com frequencia. */
     static boolean ehSufixoTaxa(String depoisNorm) {
-        if (depoisNorm == null) return false;
-        String d = depoisNorm.replaceAll("\\s+", "");
-        return d.startsWith("/km") || d.startsWith("porkm")
-                || d.startsWith("/min") || d.startsWith("pormin")
-                || d.startsWith("/hora")
-                || d.startsWith("porhora");
+        return RegrasV3.ehSufixoTaxaOuParcela(depoisNorm);
     }
 
     /** Linha cujo R$ nao pode ser valor do card nem ancora de
-     *  fronteira (A7): taxa de espera, R$/km, total/ganhos do
-     *  dia, campanha/banner. Entrada normalizada. A linha do
-     *  valor principal nao carrega esses rotulos no card real
-     *  (principal, R$/km e espera sao linhas/campos nomeados
-     *  separados). */
+     *  fronteira (A7): delega para RegrasV3 (fonte unica com
+     *  config/regras_leitor_v3.json e Dart). */
     static boolean linhaValorExcluida(String norm) {
         if (norm == null) return true;
-        return norm.contains("taxa")
-                || norm.contains("espera")
-                || norm.contains("garantid")
-                || norm.contains("campanha")
-                || norm.contains("promocao")
-                || norm.contains("total do dia")
-                || norm.contains("ganhos do dia")
-                || norm.contains("ganhos de hoje")
-                || norm.contains("total de hoje")
-                || norm.contains("ultima viagem")
-                || norm.contains("ultima corrida")
-                || norm.contains("voce ganhou");
+        String n = RegrasV3.norm(norm);
+        return RegrasV3.linhaExcluidaCardOferta(n)
+                || n.contains("taxa")
+                || n.contains("espera");
     }
 }

@@ -14,6 +14,9 @@ bool _localPlausivel(String t) {
   if (!RegExp(r'^[A-Za-zÀ-ÿ]').hasMatch(limpo)) return false;
   if (RegExp(r'\d{3,}').hasMatch(limpo)) return false;
   final l = _norm(limpo);
+  if (MotorV3Regras.ehTextoDestinoContaminado(limpo)) {
+    return false;
+  }
   if (RegExp(
     r'\b(rua|avenida|av\.|rodovia|estrada|alameda|travessa)\b',
   ).hasMatch(l)) {
@@ -337,6 +340,14 @@ LeituraTela? interpretarTela(
   // (própria notificação do leitor, mídia), tendências de ganhos e
   // compartilhamento de status. Teste real 23/12: tudo isso entrou
   // como [sem-fase]/lixo e gerou registro zerado com destino-música.
+  // Motor V3 (ids 16/17/18): missão/bônus/parabéns/X de Y
+  // viagens NUNCA é encerrada nem fornece valor/destino,
+  // mesmo contendo "você ganhou". Card real com botão +
+  // tempo/km é protegido por ehTelaMissaoOuPromocao.
+  // Status: provisório — aguardando foto/árvore real de missão.
+  if (MotorV3Regras.ehTelaMissaoOuPromocao(textos)) {
+    return null;
+  }
   // v55 (rua 25/12 20:00): a tela inicial da Uber mistura
   // "Última viagem R$ X" com o carrossel "Tendências de
   // ganhos" — o bloqueio abaixo descartava a tela inteira e o
@@ -881,73 +892,23 @@ LeituraTela? interpretarTela(
   final candidatos = <double>[];
   for (var i = 0; i < linhas.length; i++) {
     final l = linhas[i];
-    if (_contem(
-          [l],
-          [
-            'taxa',
-            // v72 (log 27/12 15:46): "R$ 3,34 por deslocamento
-            // incl." virava segundo candidato, valor caía em
-            // "a confirmar" e km zerava. Deslocamento é parcela
-            // inclusa, não valor de corrida.
-            'deslocamento',
-            'desconto',
-            'pedagio',
-            'promocao',
-            'saldo',
-            'meta',
-            'dinheiro recebido',
-            'pago pelo passageiro',
-            'pago por esta corrida',
-            'descontos passageiro',
-            'metodo de pagamento',
-            'taxa99',
-            'tarifa base',
-            'dinamica incl',
-            'semanal',
-            'semana',
-            'bonus',
-            'indicacao',
-            'tendencia',
-            'adicional de',
-            'ganhe',
-            'conclua',
-            'a mais',
-            'dinamico',
-            'pico de ganhos',
-            'garantid',
-            'campanha',
-            'banner',
-            'ganhos do dia',
-            'total do dia',
-            'ganhos de hoje',
-            'total de hoje',
-            'ganhos hoje',
-            'ganho do dia',
-            'recebido hoje',
-          ],
-        ) &&
-        !((agendadaCancelada || cancelamento) &&
-            l.contains('taxa de cancelamento'))) {
+    final permiteTaxaCancelamento =
+        (agendadaCancelada || cancelamento) &&
+        l.contains('taxa de cancelamento');
+    if (MotorV3Regras.linhaValorExcluida(l) && !permiteTaxaCancelamento) {
       continue;
     }
+    if (_contem([l], ['taxa', 'deslocamento']) && !permiteTaxaCancelamento) {
+      // Ainda permite valor principal se a linha tiver separador
+      // com token-level exclusion abaixo — mas pula quando não
+      // houver múltiplos valores ou for só taxa/deslocamento.
+      if (!l.contains('•') && !l.contains('·') && !l.contains('|')) {
+        continue;
+      }
+    }
     for (final m in reValor.allMatches(textos[i].toLowerCase())) {
-      if (m.start > 0 && textos[i][m.start - 1] == '+') continue;
-      final depois = textos[i].substring(m.end).trimLeft().toLowerCase();
-      final antes = textos[i].substring(0, m.start).trim().toLowerCase();
-      // Três valores no card real (imagem do pacote feedback
-      // 13: principal R$ 13,90, R$ 1,91/km, R$ 1,02 por
-      // espera): R$/km, R$/min, R$/hora e taxa de espera são
-      // campos nomeados, NUNCA candidatos a valor da corrida
-      // — em qualquer grafia ("R$1,91/km", "R$ 1,91 / km",
-      // "R$ 1,02 por espera", "Espera: R$ 1,02"). Sem isto o
-      // segundo candidato marcava o card ambíguo e zerava
-      // km/categoria sem dono.
-      if (RegExp(
-            r'^(?:/\s*(?:km|min|hora)\b|(?:por|de)\s+(?:km|min|hora|espera)\b|espera\b)',
-          ).hasMatch(depois) ||
-          antes.endsWith('espera') ||
-          antes.endsWith('espera:') ||
-          antes.contains('de espera')) {
+      if (MotorV3Regras.tokenValorExcluido(textos[i], m.start, m.end) &&
+          !permiteTaxaCancelamento) {
         continue;
       }
       final v = parseNum(m.group(1)!);
@@ -1061,11 +1022,7 @@ LeituraTela? interpretarTela(
       var m = reValor.firstMatch(textos[i].toLowerCase());
       m ??= RegExp(r'(\d{1,4},\d{2})\b').firstMatch(l);
       if (m == null) continue;
-      if (m.start > 0 && textos[i][m.start - 1] == '+') continue;
-      final depois = textos[i].substring(m.end).trimLeft().toLowerCase();
-      if (RegExp(
-        r'^(?:/\s*(?:km|min|hora)\b|(?:por|de)\s+(?:km|min|hora|espera)\b|espera\b)',
-      ).hasMatch(depois)) {
+      if (MotorV3Regras.tokenValorExcluido(textos[i], m.start, m.end)) {
         continue;
       }
       final v = parseNum(m.group(1)!);

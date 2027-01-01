@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - v3-antigravity
       - release/v93-20261231
       - fix/v90-integridade-casamento-20261230
       - fix/feedback13-fragmento-20261231
@@ -61,6 +62,15 @@ jobs:
       - name: Analyze
         # Erros e warnings continuam fatais; infos não bloqueiam a suíte.
         run: flutter analyze --no-fatal-infos --fatal-warnings
+
+      - name: Motor V3 privacy guard (fixtures/config)
+        run: |
+          if [ -d test/fixtures/rua ]; then
+            if grep -rnE '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' test/fixtures/rua; then
+              echo "::error::Possível e-mail encontrado em test/fixtures/rua"
+              exit 1
+            fi
+          fi
 
       - name: Test
         # Falha nomeada na annotation: log completo exige admin,

@@ -120,6 +120,12 @@ public class LeituraCorridaChannel {
                     estado.put("truncamentoDiagnostico",
                             CapacidadeDiagnostico
                                     .textoTruncamento(activity));
+                    estado.put("flagsDerivaLayout",
+                            CorridaAccessibilityService
+                                    .resumoDerivaLayout());
+                    estado.put("cofreFotosResumo",
+                            CorridaAccessibilityService
+                                    .resumoSlotsCofreFotos(activity));
                     estado.put("heartbeatMs", heartbeatMs);
                     estado.put("conectadoMs", prefs.getLong(
                             CorridaAccessibilityService

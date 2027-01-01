@@ -1102,6 +1102,10 @@ class FilaOfertas {
       if (c.kmIda > 0 && leitura.kmIda > 0) {
         pontos -= (c.kmIda - leitura.kmIda).abs();
       }
+      if (c.kmDestino > 0 && leitura.kmDestino > 0) {
+        final diffKmDest = (c.kmDestino - leitura.kmDestino).abs();
+        pontos += diffKmDest <= 0.2 ? 25 : -diffKmDest * 2;
+      }
       if (c.tempoIdaMin > 0 && leitura.tempoIdaMin > 0) {
         pontos -= (c.tempoIdaMin - leitura.tempoIdaMin).abs() / 2;
       }
@@ -4442,29 +4446,75 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
     // o card (Harley 23,00 → 33,03 com excesso de km provado,
     // base ainda rascunho). Correção de confirmada é manual,
     // na aba Corridas — nunca releitura automática.
-    // Exceção provada: final maior COM excesso de km/tempo
-    // contra o card ainda corrige confirmada sem final visto
-    // (Harley 23,00 → 33,03); sem prova, imutável.
+    // Motor V3 (feedback 14 + invariante de imutabilidade):
+    // - Se valorFinalVisto > 0 ja foi aplicado (ou confirmada
+    //   com fechamento final real), eh 100% IMUTAVEL — nem
+    //   final menor nem maior reabre para reajuste nem altera
+    //   valor/valorFinalVisto (fecha o buraco do feedback 14).
+    // - Se ainda esta so com estimativa de card (valorFinalVisto == 0),
+    //   a PRIMEIRA tela final pode aplicar excecao provada
+    //   (Harley 23->33,03 com excesso de km/tempo), divergencia
+    //   pequena (13,26->13,39) ou marcar reajuste em divergencia
+    //   grande/final menor — preservando feedback5 e v64.
     final excessoProvadoFinal =
-        (base.kmDestino > 0 &&
-            leitura.kmDestino > base.kmDestino * 1.2) ||
+        (base.kmDestino > 0 && leitura.kmDestino > base.kmDestino * 1.2) ||
         (base.tempoEstimadoMin > 0 &&
             leitura.tempoMin > base.tempoEstimadoMin * 1.2);
     final confirmadoImutavel =
         base.confirmado &&
         base.valor > 0 &&
         (base.valorFinalVisto > 0 ||
-            (valorFinalVisto > base.valor * 3 &&
-                !excessoProvadoFinal)) &&
-        // Final menor sem prova completa segue marcando
-        // reajuste na primeira tela final (regra vigente);
-        // imutável protege contra maior sem prova/total do dia.
-        !(valorFinalVisto > 0 && valorFinalVisto < base.valor);
+            (valorFinalVisto > base.valor * 3 && !excessoProvadoFinal));
     if (confirmadoImutavel) {
       valorAplicado = base.valor;
       finalAplicado = false;
       reajuste = false;
       reajusteMotivo = '';
+    }
+    // Motor V3 (feedback 17/18): encerrada com valor cheio e
+    // km de viagem zero/ausente NUNCA fecha no bruto — fica em
+    // Conferir (km-viagem-ausente) até completar.
+    final kmFinalPrevisto = leitura.fase == FaseCorrida.encerrada &&
+            leitura.kmDestino > 0
+        ? leitura.kmDestino
+        : (base.kmDestino > leitura.kmDestino
+              ? base.kmDestino
+              : leitura.kmDestino);
+    final valorFinalEfetivo = valorAplicado > 0 ? valorAplicado : base.valor;
+    final ehCancelamentoAtual =
+        canceladaPorEspera || base.categoria.contains('cancelamento');
+    if (!confirmadoImutavel &&
+        leitura.fase == FaseCorrida.encerrada &&
+        exigeConferirPorKmZero(
+          valor: valorFinalEfetivo,
+          kmDestino: kmFinalPrevisto,
+          status: valorFinalEfetivo > 0 ? 'fechada' : 'pendente-valor',
+          ehCancelamento: ehCancelamentoAtual,
+        )) {
+      reajuste = true;
+      if (reajusteMotivo.isEmpty) {
+        reajusteMotivo = 'km-viagem-ausente';
+      }
+    }
+    // Motor V3 (feedback 17/18): duplicidade de mesmo valor +
+    // app + janela com km divergente/ausente (R$ 16,21 real
+    // de 3,39 km virando 3,5 km e 4,5 km) nasce em Conferir.
+    if (!confirmadoImutavel &&
+        !ehCancelamentoAtual &&
+        leitura.fase == FaseCorrida.encerrada &&
+        valorFinalEfetivo > 0 &&
+        suspeitaDuplicidadeMesmoValor(
+          candidata: base.copiarCom(
+            valor: valorFinalEfetivo,
+            kmDestino: kmFinalPrevisto,
+            status: 'fechada',
+          ),
+          existentes: trabalho,
+        )) {
+      reajuste = true;
+      if (reajusteMotivo.isEmpty) {
+        reajusteMotivo = 'suspeita-duplicidade';
+      }
     }
     double maior(double a, double b) => a > b ? a : b;
     final atualizada = base.copiarCom(
@@ -4593,9 +4643,9 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
       valorAnunciadoCard: cardConfirmado != null && cardConfirmado.valor > 0
           ? cardConfirmado.valor
           : base.valorAnunciadoCard,
-      valorFinalVisto: valorFinalVisto > 0
-          ? valorFinalVisto
-          : base.valorFinalVisto,
+      valorFinalVisto: confirmadoImutavel
+          ? base.valorFinalVisto
+          : (valorFinalVisto > 0 ? valorFinalVisto : base.valorFinalVisto),
       reajusteMotivo: canceladaPorEspera ? '' : reajusteMotivo,
     );
     final idx = trabalho.indexWhere((c) => c.id == atualizada.id);

@@ -119,6 +119,17 @@ substituído pelo transplante, não remendado.
    varredura de segredos/dados pessoais no diff (repo público).
 7. Atualizar a tabela versão→motor em [README.md](README.md) na publicação.
 
+## Status da branch `v3-antigravity` (31/12/2026)
+
+Implementação inicial do Motor V3 criada em branch separada (`v3-antigravity`, a partir de `bd961f1`) **cobrindo tanto Uber quanto 99**, pronta para auditoria do Piloto e validação no CI:
+
+- **Contrato único:** `config/regras_leitor_v3.json` espelhado em `RegrasV3.java` e `lib/services/motor_v3_regras.dart` (verificado por `test/motor_v3_paridade_test.dart`).
+- **Módulos nativos V3 (fora do monólito):** `RegrasV3.java`, `OlhosV3.java` (Olho Uber e Olho 99 isolados, preservando 99 exclusiva sem botão do V1 e card dinâmico Uber/99), `PortaoColetaV3.java` (anti-throttle com retry garantido de 350 ms para árvore vazia/card desenhado), `ContadoresVersaoV3.java` (recongela base ao zerar + clamp `>= 0`), `PoliticaCofreFotosV3.java` (4 slots fechados: `oferta_uber`, `oferta_99`, `encerrada_suspeita`, `descarte_missao`; `<= 720 px`, JPEG q=55, `<= 60 KB`/foto, `<= 240 KB` total, sem expiração de 30 min) e `DetectorDerivaLayoutV3.java` (alerta após 5 falhas consecutivas por app).
+- **Invariantes Dart V3:** `lib/services/motor_v3_invariantes.dart` — viagem com `km == 0` e valor cheio vai para Conferir (`km-viagem-ausente`), duplicidade de mesmo valor+app+janela com km divergente/ausente vai para Conferir (`suspeita-duplicidade`), `confirmada` com `valorFinalVisto > 0` é imutável mesmo com final menor, tabela compacta de 1 linha por `captureId` + alerta de deriva no pacote de feedback (preservando as linhas de contagem existentes).
+- **Replay de rua sanitizado:** `test/fixtures/rua/casos_reais_v3.json` (`R$36,18`/`21.12 km`, `R$ 8.63` + `Est. R$2,78/km` + `+15%`, `R$ 13,90` com `R$ 1,91/km` e `por espera`, 99 exclusiva sem botão `R$54,89`, 99 `R$ 19,10` com base/parada/dinâmico, e missão `R$ 28,00` marcada **provisória até foto/árvore real**).
+- **CI:** `flutter-quality.yml` inclui `v3-antigravity` e verificação anti-e-mail em `test/fixtures/rua/`; `build-apk.yml` confere `RegrasV3`, `OlhosV3`, `PortaoColetaV3` e `PoliticaCofreFotosV3` no `classes.dex`.
+- **Pendências / limitações declaradas:** comparação histórica exata `v92 × v93` na detecção 99 (os sinais `card99SemBotao` já foram preservados em `RegrasV3`/`OlhosV3`), abertura do pacote do feedback 18, foto/árvore real da tela de missão `7/7 viagens` (filtro de missão segue provisório), e **prova de rua** (≥30 corridas, ≥3 dias, ≥95% completas, zero duplicadas, zero nomes).
+
 ## Critério de prova (rua)
 
 O V3 só é "definitivo" depois da rua: **≥30 corridas, ≥3 dias, ≥95%

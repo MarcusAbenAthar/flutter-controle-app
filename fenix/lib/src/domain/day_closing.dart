@@ -1,4 +1,6 @@
+import 'daily_entry.dart';
 import 'money.dart';
+import 'trip.dart';
 
 bool _isValidDate(String value) {
   final match = RegExp(r'^([0-9]{4})-([0-9]{2})-([0-9]{2})$').firstMatch(value);
@@ -19,21 +21,140 @@ class DayClosing {
     required this.finalOdometerMeters,
     required this.confirmedAppGross,
     required this.rideCount,
+    this.confirmedPrivateGross = Money.zero,
+    this.manualAdditionalIncome = Money.zero,
+    this.expenses = Money.zero,
+    this.totalRideDistanceMeters = 0,
+    this.appTripDistanceMeters = 0,
   });
 
   final String date;
   final int finalOdometerMeters;
   final Money confirmedAppGross;
+  final Money confirmedPrivateGross;
+  final Money manualAdditionalIncome;
+  final Money expenses;
   final int rideCount;
+  final int totalRideDistanceMeters;
+  final int appTripDistanceMeters;
+
+  Money get gross =>
+      confirmedAppGross + confirmedPrivateGross + manualAdditionalIncome;
+  Money get netResult => gross - expenses;
 
   void validate() {
     if (!_isValidDate(date) ||
         finalOdometerMeters < 0 ||
         finalOdometerMeters > 2000000 ||
         confirmedAppGross.isNegative ||
+        confirmedPrivateGross.isNegative ||
+        manualAdditionalIncome.isNegative ||
+        expenses.isNegative ||
         rideCount < 0 ||
-        rideCount > 10000) {
+        rideCount > 10000 ||
+        totalRideDistanceMeters < 0 ||
+        totalRideDistanceMeters > 2000000 ||
+        appTripDistanceMeters < 0 ||
+        appTripDistanceMeters > 2000000) {
       throw ArgumentError('Invalid day closing');
     }
   }
+
+  /// Uses completed, confirmed ride records as the only source for ride
+  /// revenue. DailyEntry income aggregates are legacy/manual totals and are
+  /// deliberately not added: doing so could count the same ride twice.
+  /// Their presence blocks finalization until a user explicitly reconciles
+  /// them as non-ride supplemental income or confirms they are duplicates.
+  static DayClosingPreview reconcile({
+    required String date,
+    required Iterable<Ride> rides,
+    required DailyEntry? entry,
+    required int finalOdometerMeters,
+  }) {
+    if (!_isValidDate(date)) throw ArgumentError.value(date, 'date');
+    if (finalOdometerMeters < 0 || finalOdometerMeters > 2000000) {
+      throw ArgumentError.value(finalOdometerMeters, 'finalOdometerMeters');
+    }
+
+    final dayStart = DateTime.parse(date);
+    final dayEnd = dayStart.add(const Duration(days: 1));
+    final seenIds = <String>{};
+    var appGrossCents = 0;
+    var privateGrossCents = 0;
+    var appCount = 0;
+    var privateCount = 0;
+    var appTripMeters = 0;
+    var totalRideMeters = 0;
+
+    for (final ride in rides) {
+      if (!ride.contributesToConfirmedGross || !seenIds.add(ride.id)) {
+        continue;
+      }
+      final timestamp = ride.finishedAtUtcMs != null &&
+              ride.finishedAtUtcMs! > 0
+          ? ride.finishedAtUtcMs!
+          : ride.createdAtUtcMs;
+      final finishedAt = DateTime.fromMillisecondsSinceEpoch(
+        timestamp,
+        isUtc: true,
+      ).toLocal();
+      if (finishedAt.isBefore(dayStart) || !finishedAt.isBefore(dayEnd)) {
+        continue;
+      }
+
+      totalRideMeters += ride.pickupDistanceMeters + ride.tripDistanceMeters;
+      if (ride.platform == RidePlatform.private) {
+        privateGrossCents += ride.finalFare.cents;
+        privateCount++;
+      } else {
+        appGrossCents += ride.finalFare.cents;
+        appCount++;
+        appTripMeters += ride.tripDistanceMeters;
+      }
+    }
+
+    final legacyIncomeNeedsReview =
+        (entry?.appGross.isPositive ?? false) ||
+        (entry?.privateAndBonusIncome.isPositive ?? false);
+    final appGross = Money(appGrossCents);
+    final privateGross = Money(privateGrossCents);
+    final expenses = entry?.expenses ?? Money.zero;
+    final closing = DayClosing(
+      date: date,
+      finalOdometerMeters: finalOdometerMeters,
+      confirmedAppGross: appGross,
+      confirmedPrivateGross: privateGross,
+      expenses: expenses,
+      rideCount: appCount + privateCount,
+      totalRideDistanceMeters: totalRideMeters,
+      appTripDistanceMeters: appTripMeters,
+    );
+    closing.validate();
+
+    return DayClosingPreview(
+      closing: closing,
+      appRideCount: appCount,
+      privateRideCount: privateCount,
+      legacyIncomeNeedsReview: legacyIncomeNeedsReview,
+      hasExpenseEntry: entry != null,
+    );
+  }
+}
+
+class DayClosingPreview {
+  const DayClosingPreview({
+    required this.closing,
+    required this.appRideCount,
+    required this.privateRideCount,
+    required this.legacyIncomeNeedsReview,
+    required this.hasExpenseEntry,
+  });
+
+  final DayClosing closing;
+  final int appRideCount;
+  final int privateRideCount;
+  final bool legacyIncomeNeedsReview;
+  final bool hasExpenseEntry;
+
+  bool get canFinalize => !legacyIncomeNeedsReview;
 }

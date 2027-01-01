@@ -77,6 +77,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.text('Adicionar corrida manual'), findsOneWidget);
     expect(find.textContaining('Centro • Campinas/SP'), findsOneWidget);
     expect(find.textContaining('Taquaral • Campinas/SP'), findsOneWidget);
     expect(find.text('R\$/km viagem'), findsOneWidget);

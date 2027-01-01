@@ -17,8 +17,11 @@ class DayClosingFinalizer {
     }
     final closing = reconciliation.preview.closing;
     closing.validate();
-    if (closing.finalOdometerMeters <= 0) {
-      throw StateError('A final odometer reading is required.');
+    if (closing.initialOdometerMeters <= 0 ||
+        closing.finalOdometerMeters <= closing.initialOdometerMeters) {
+      throw StateError(
+        'Initial and final odometer readings are required to calculate daily distance.',
+      );
     }
     await _repository.putClosing(closing);
   }

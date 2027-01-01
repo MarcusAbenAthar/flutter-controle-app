@@ -21,6 +21,7 @@ class DayClosing {
   const DayClosing({
     required this.date,
     required this.finalOdometerMeters,
+    this.initialOdometerMeters = 0,
     required this.confirmedAppGross,
     required this.rideCount,
     this.confirmedPrivateGross = Money.zero,
@@ -32,6 +33,7 @@ class DayClosing {
 
   final String date;
   final int finalOdometerMeters;
+  final int initialOdometerMeters;
   final Money confirmedAppGross;
   final Money confirmedPrivateGross;
   final Money manualAdditionalIncome;
@@ -45,10 +47,18 @@ class DayClosing {
 
   Money get netResult => gross - expenses;
 
+  int get odometerDistanceMeters => initialOdometerMeters > 0
+      ? finalOdometerMeters - initialOdometerMeters
+      : 0;
+
   void validate() {
     if (!_isValidDate(date) ||
         finalOdometerMeters < 0 ||
         finalOdometerMeters > 2000000000 ||
+        initialOdometerMeters < 0 ||
+        initialOdometerMeters > 2000000000 ||
+        (initialOdometerMeters > 0 &&
+            finalOdometerMeters < initialOdometerMeters) ||
         confirmedAppGross.isNegative ||
         confirmedPrivateGross.isNegative ||
         manualAdditionalIncome.isNegative ||
@@ -73,6 +83,7 @@ class DayClosing {
     required Iterable<Ride> rides,
     required DailyEntry? entry,
     required int finalOdometerMeters,
+    int initialOdometerMeters = 0,
     LegacyIncomeResolution appLegacyIncomeResolution =
         LegacyIncomeResolution.unresolved,
     LegacyIncomeResolution privateLegacyIncomeResolution =
@@ -80,7 +91,12 @@ class DayClosing {
     DateTime? now,
   }) {
     if (!_isValidDate(date)) throw ArgumentError.value(date, 'date');
-    if (finalOdometerMeters < 0 || finalOdometerMeters > 2000000000) {
+    if (finalOdometerMeters < 0 ||
+        finalOdometerMeters > 2000000000 ||
+        initialOdometerMeters < 0 ||
+        initialOdometerMeters > 2000000000 ||
+        (initialOdometerMeters > 0 &&
+            finalOdometerMeters < initialOdometerMeters)) {
       throw ArgumentError.value(date, 'finalOdometerMeters');
     }
 
@@ -147,6 +163,7 @@ class DayClosing {
     final closing = DayClosing(
       date: date,
       finalOdometerMeters: finalOdometerMeters,
+      initialOdometerMeters: initialOdometerMeters,
       confirmedAppGross: Money(appGrossCents),
       confirmedPrivateGross: Money(privateGrossCents),
       manualAdditionalIncome: manualAdditionalIncome,

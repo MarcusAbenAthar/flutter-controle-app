@@ -14,6 +14,7 @@ class DayClosingReconciler {
     required SyncedCollection<SyncedRide> rides,
     required SyncedCollection<SyncedValue<DailyEntry>> entries,
     required int finalOdometerMeters,
+    int initialOdometerMeters = 0,
     LegacyIncomeResolution appLegacyIncomeResolution =
         LegacyIncomeResolution.unresolved,
     LegacyIncomeResolution privateLegacyIncomeResolution =
@@ -55,6 +56,7 @@ class DayClosingReconciler {
       rides: confirmedRides,
       entry: confirmedEntry,
       finalOdometerMeters: finalOdometerMeters,
+      initialOdometerMeters: initialOdometerMeters,
       appLegacyIncomeResolution: appLegacyIncomeResolution,
       privateLegacyIncomeResolution: privateLegacyIncomeResolution,
       now: now,

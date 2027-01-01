@@ -165,8 +165,9 @@ class PlatformRideOfferParser {
 
   bool _isRateSuffix(String suffix) {
     final normalized = suffix.trimLeft().toLowerCase();
-    return RegExp(r'^(?:/\s*(?:km|min)\b|por\s+(?:km|min)\b)')
-        .hasMatch(normalized);
+    return RegExp(
+      r'^(?:/\s*(?:km|min)\b|por\s+(?:km|min)\b)',
+    ).hasMatch(normalized);
   }
 
   List<Locality> _extractLocalities(List<String> lines) {

@@ -345,3 +345,33 @@ duplicadas, zero nomes.
 
 **Aguardando aprovação ou ajustes do Marcus e do Piloto. Nada aqui está
 aprovado nem implementado por este registro.**
+
+### Ajustes Piloto aceitos pelo GPT (31/12, pós-proposta)
+
+1. **Intenção de aceite fora de tudo:** intenção de aceite fica fora de
+   qualquer registro até evidência; `encerrada-sem-card` só nasce no fim do
+   ciclo, nunca fragmento no meio.
+2. **Buffer de fotos dimensionado:** 4 fotos em slots 2+1+1, ≤720 px,
+   JPEG qualidade 55, ≤60 KB cada / 240 KB total; apaga 10 s após envio
+   confirmado; declarado na tela Conta (coleta visível ao motorista).
+3. **Missão provisória:** filtro de missão é provisório até existir fixture
+   da tela real de missão/bônus para calibrar a conjunção de exclusão.
+
+### Blindagens estruturais GPT 23:44
+
+1. **Fonte única de regras Java↔Dart** com teste de paridade no CI —
+   vocabulário/exclusões não divergem entre nativo e Dart.
+2. **Fatiar monólitos** em módulos nomeados:
+   `CorridaAccessibilityService` (6.014 linhas), `leitura_filas` (5.277),
+   parser (1.675), serviço (1.527).
+3. **Replay de rua:** fixtures sanitizadas; cada feedback vira fixture;
+   merge só com 100% do histórico passando.
+4. **5 invariantes antes de gravar** qualquer registro (checagem prévia
+   obrigatória no cérebro de dinheiro).
+5. **Linha do tempo compacta** no pacote: 1 linha por `captureId`.
+6. **Alerta de deriva de layout** quando card/tela mudar de forma.
+7. **Gate de publicação no CI:** dex presente, paridade Java↔Dart, fixtures
+   de replay e privacidade — sem os quatro, não publica.
+
+**Status segue: aguardando aprovação do Marcus. Ele disse que não aprova
+ainda e quer mexer no desenho. Nada aprovado nem implementado.**

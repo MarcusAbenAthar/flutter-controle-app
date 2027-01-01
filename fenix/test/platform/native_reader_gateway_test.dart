@@ -39,25 +39,22 @@ void main() {
         .setMockMethodCallHandler(channel, null);
   });
 
-  test(
-    'peeks and decodes the native queue without acknowledging it',
-    () async {
-      final gateway = NativeReaderGateway(channel: channel);
+  test('decodes queue without acknowledging', () async {
+    final gateway = NativeReaderGateway(channel: channel);
 
-      final events = await gateway.peek();
+    final events = await gateway.peek();
 
-      expect(events, hasLength(1));
-      expect(events.single.id, 'event-1');
-      expect(events.single.occurredAtUtcMs, 1798837200000);
-      expect(events.single.packageName, 'com.ubercab.driver');
-      expect(events.single.textLines, ['R\$ 32,50', '8,2 km']);
-      expect(events.single.captureId, 'capture-1');
-      expect(events.single.identityOrigin, 'card');
-      expect(events.single.offerType, 'radar');
-      expect(events.single.captureOrigin, 'arvore');
-      expect(calls.map((call) => call.method), ['espiarFila']);
-    },
-  );
+    expect(events, hasLength(1));
+    expect(events.single.id, 'event-1');
+    expect(events.single.occurredAtUtcMs, 1798837200000);
+    expect(events.single.packageName, 'com.ubercab.driver');
+    expect(events.single.textLines, ['R\$ 32,50', '8,2 km']);
+    expect(events.single.captureId, 'capture-1');
+    expect(events.single.identityOrigin, 'card');
+    expect(events.single.offerType, 'radar');
+    expect(events.single.captureOrigin, 'arvore');
+    expect(calls.map((call) => call.method), ['espiarFila']);
+  });
 
   test('acknowledges only supplied stable event IDs', () async {
     final gateway = NativeReaderGateway(channel: channel);
@@ -76,19 +73,16 @@ void main() {
     );
   });
 
-  test(
-    'rejects malformed payload rather than silently dropping queue data',
-    () async {
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(channel, (call) async => 'not-json');
+  test('rejects malformed queue payload', () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async => 'not-json');
 
-      final gateway = NativeReaderGateway(channel: channel);
+    final gateway = NativeReaderGateway(channel: channel);
 
-      await expectLater(gateway.peek(), throwsFormatException);
-    },
-  );
+    await expectLater(gateway.peek(), throwsFormatException);
+  });
 
-  test('does not call native acknowledgement for an empty batch', () async {
+  test('does not acknowledge an empty batch', () async {
     final gateway = NativeReaderGateway(channel: channel);
 
     await gateway.confirmProcessed([]);

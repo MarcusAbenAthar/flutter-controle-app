@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../application/financial_repository.dart';
 import '../domain/daily_entry.dart';

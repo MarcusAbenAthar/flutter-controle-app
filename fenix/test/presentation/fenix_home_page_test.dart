@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -206,7 +206,10 @@ void main() {
     expect(find.text('R\$ 23,45'), findsOneWidget);
     expect(find.text('R\$ 150,00'), findsOneWidget);
     expect(find.text('Reabrir fechamento'), findsOneWidget);
-    expect(find.text('Finalizar dia'), findsNothing);
+    final finalizeButton = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Finalizar dia'),
+    );
+    expect(finalizeButton.onPressed, isNull);
     expect(find.text('152,345'), findsOneWidget);
   });
 }

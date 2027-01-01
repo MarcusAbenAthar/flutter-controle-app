@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../application/ride_repository.dart';
+import 'manual_ride_dialog.dart';
 import '../domain/ride_metrics.dart';
 import '../domain/trip.dart';
 import 'formatters.dart';
@@ -23,15 +24,32 @@ class FenixRidesPage extends ConsumerWidget {
           return const Center(child: CircularProgressIndicator());
         }
         final rides = snapshot.data!;
-        if (rides.isEmpty) {
-          return const Center(child: Text('Nenhuma corrida registrada.'));
-        }
         return ListView.separated(
           padding: const EdgeInsets.all(16),
-          itemCount: rides.length,
+          itemCount: rides.length + 1,
           separatorBuilder: (_, _) => const SizedBox(height: 8),
           itemBuilder: (context, index) {
-            final synced = rides[index];
+            if (index == 0) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  FilledButton.icon(
+                    onPressed: () => _addManualRide(context, ref),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Adicionar corrida manual'),
+                  ),
+                  if (rides.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 20),
+                      child: Text(
+                        'Nenhuma corrida registrada.',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                ],
+              );
+            }
+            final synced = rides[index - 1];
             final ride = synced.ride;
             final confirmed = ride.contributesToConfirmedGross;
             final fare = confirmed
@@ -186,6 +204,26 @@ class FenixRidesPage extends ConsumerWidget {
         );
       },
     );
+  }
+
+  Future<void> _addManualRide(BuildContext context, WidgetRef ref) async {
+    final ride = await showDialog<Ride>(
+      context: context,
+      builder: (_) => const ManualRideDialog(),
+    );
+    if (ride == null || !context.mounted) return;
+    try {
+      await ref.read(rideRepositoryProvider).putRide(ride);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Corrida manual salva.')));
+    } catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Não foi possível salvar a corrida: $error')),
+      );
+    }
   }
 
   String _platformLabel(RidePlatform platform) => switch (platform) {

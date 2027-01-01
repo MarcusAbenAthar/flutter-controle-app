@@ -240,8 +240,12 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
     _odometer.text = _formatOdometer(closing.finalOdometerMeters);
   }
 
-  String _formatOdometer(int meters) =>
-      (meters / 1000).toStringAsFixed(3).replaceAll('.', ',');
+  String _formatOdometer(int meters) {
+    if (meters == 0) return 'Não registrado';
+    final kilometers = meters ~/ 1000;
+    final remainder = (meters % 1000).toString().padLeft(3, '0');
+    return '$kilometers,$remainder';
+  }
 
   @override
   void dispose() {
@@ -324,7 +328,7 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
               'Receita particular',
               formatMoney(closing.confirmedPrivateGross),
             ),
-            if (hasLegacyApp) ...[
+            if (!isFinalized && hasLegacyApp) ...[
               const SizedBox(height: 8),
               const Text('Valor manual antigo de aplicativos:'),
               DropdownButton<LegacyIncomeResolution>(
@@ -350,7 +354,7 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
                 }),
               ),
             ],
-            if (hasLegacyPrivate) ...[
+            if (!isFinalized && hasLegacyPrivate) ...[
               const SizedBox(height: 8),
               const Text('Valor manual antigo particular/bonificação:'),
               DropdownButton<LegacyIncomeResolution>(
@@ -402,7 +406,7 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
                 'Este dia já foi finalizado. Reabra-o explicitamente para '
                 'alterar.',
               ),
-            if (reconciliation.preview.legacyIncomeNeedsReview)
+            if (!isFinalized && reconciliation.preview.legacyIncomeNeedsReview)
               const Text(
                 'Classifique os valores manuais antigos para continuar.',
               ),

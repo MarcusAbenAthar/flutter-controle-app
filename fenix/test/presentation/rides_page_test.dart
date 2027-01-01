@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -20,9 +20,9 @@ class _FakeRideRepository implements RideRepository {
   @override
   Stream<SyncedCollection<SyncedRide>> watchRideCollection() => Stream.value(
     SyncedCollection(
-      values: this.rides,
-      isFromCache: this.rides.any((ride) => ride.isFromCache),
-      hasPendingWrites: this.rides.any((ride) => ride.hasPendingWrites),
+      values: rides,
+      isFromCache: rides.any((ride) => ride.isFromCache),
+      hasPendingWrites: rides.any((ride) => ride.hasPendingWrites),
     ),
   );
 
@@ -77,6 +77,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.text('Adicionar corrida manual'), findsOneWidget);
     expect(find.textContaining('Centro • Campinas/SP'), findsOneWidget);
     expect(find.textContaining('Taquaral • Campinas/SP'), findsOneWidget);
     expect(find.text('R\$/km viagem'), findsOneWidget);

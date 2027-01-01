@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -295,7 +295,7 @@ class _FenixAccountPageState extends ConsumerState<FenixAccountPage> {
               ),
               const SizedBox(height: 8),
               DropdownButtonFormField<int>(
-                value: _paymentWeekday,
+                initialValue: _paymentWeekday,
                 decoration: const InputDecoration(
                   labelText: 'Dia do pagamento semanal do carro',
                 ),

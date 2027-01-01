@@ -14,9 +14,9 @@ class FirebaseSession {
   final FirebaseFirestore firestore;
 
   static Future<FirebaseSession> open() async {
-    if (Firebase.apps.isEmpty) {
-      await Firebase.initializeApp();
-    }
+    await (Firebase.apps.isEmpty
+        ? Firebase.initializeApp()
+        : Future.value(Firebase.app()));
 
     final auth = FirebaseAuth.instance;
     var user = auth.currentUser;

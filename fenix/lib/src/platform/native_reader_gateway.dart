@@ -1,0 +1,112 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+
+/// Sanitized-at-source event envelope from the Android accessibility queue.
+///
+/// Text lines remain in memory only for local classification. They must never
+/// be written to logs, analytics, or Firestore.
+class NativeReaderEvent {
+  const NativeReaderEvent({
+    required this.id,
+    required this.occurredAtUtcMs,
+    required this.packageName,
+    required this.textLines,
+    this.captureId,
+    this.identityOrigin,
+    this.offerType,
+    this.captureOrigin,
+  });
+
+  final String id;
+  final int occurredAtUtcMs;
+  final String packageName;
+  final List<String> textLines;
+  final String? captureId;
+  final String? identityOrigin;
+  final String? offerType;
+  final String? captureOrigin;
+
+  factory NativeReaderEvent.fromJson(Object? value) {
+    if (value is! Map) {
+      throw const FormatException('Native reader event must be an object.');
+    }
+
+    final id = value['id'];
+    final timestamp = value['quando'];
+    final packageName = value['pacote'];
+    final rawLines = value['textos'];
+
+    if (id is! String ||
+        id.trim().isEmpty ||
+        id.length > 128 ||
+        timestamp is! int ||
+        timestamp <= 0 ||
+        packageName is! String ||
+        packageName.trim().isEmpty ||
+        packageName.length > 255 ||
+        rawLines is! List ||
+        rawLines.length > 300 ||
+        rawLines.any((line) => line is! String || line.length > 2000)) {
+      throw const FormatException('Invalid native reader event envelope.');
+    }
+
+    String? optionalString(String key, {int maxLength = 128}) {
+      final raw = value[key];
+      if (raw == null) return null;
+      if (raw is! String || raw.length > maxLength) {
+        throw FormatException('Invalid native reader field: $key.');
+      }
+      return raw.isEmpty ? null : raw;
+    }
+
+    return NativeReaderEvent(
+      id: id,
+      occurredAtUtcMs: timestamp,
+      packageName: packageName,
+      textLines: List.unmodifiable(rawLines.cast<String>()),
+      captureId: optionalString('captureId'),
+      identityOrigin: optionalString('origemIdentidade'),
+      offerType: optionalString('tipoOferta'),
+      captureOrigin: optionalString('origemCaptura'),
+    );
+  }
+}
+
+/// Read-only queue adapter. Queue items are acknowledged by stable native ID
+/// only after the application has durably persisted their consequences.
+class NativeReaderGateway {
+  const NativeReaderGateway({
+    MethodChannel channel = const MethodChannel(
+      'br.com.marcusaben.controle/leitura_corrida',
+    ),
+  }) : _channel = channel;
+
+  final MethodChannel _channel;
+
+  Future<List<NativeReaderEvent>> peek() async {
+    final payload = await _channel.invokeMethod<String>('espiarFila');
+    if (payload == null || payload.isEmpty) {
+      throw const FormatException('Native reader returned no queue payload.');
+    }
+    final decoded = jsonDecode(payload);
+    if (decoded is! List || decoded.length > 300) {
+      throw const FormatException('Invalid native reader queue payload.');
+    }
+    return List.unmodifiable(decoded.map(NativeReaderEvent.fromJson));
+  }
+
+  Future<void> confirmProcessed(Iterable<String> eventIds) async {
+    final ids = eventIds.toSet().toList(growable: false);
+    if (ids.isEmpty) return;
+    if (ids.any((id) => id.trim().isEmpty || id.length > 128)) {
+      throw ArgumentError.value(eventIds, 'eventIds');
+    }
+
+    await _channel.invokeMethod<void>('confirmarFila', {
+      'eventos': jsonEncode([
+        for (final id in ids) {'id': id},
+      ]),
+    });
+  }
+}

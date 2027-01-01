@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../platform/android_voice_gateway.dart';
@@ -53,7 +53,7 @@ class _FenixDrivingPageState extends State<FenixDrivingPage> {
           'nao_entendi' => 'Não consegui entender. Tente novamente.',
           'indisponivel' =>
             'Reconhecimento de voz indisponível neste aparelho.',
-          _ => 'Falha no reconhecimento de voz (' + error.code + ').',
+          _ => 'Falha no reconhecimento de voz (${error.code}).',
         };
       });
     } catch (_) {
@@ -80,9 +80,7 @@ class _FenixDrivingPageState extends State<FenixDrivingPage> {
       }
     } on PlatformException catch (error) {
       if (mounted) {
-        setState(
-          () => _feedback = 'Falha na síntese de voz (' + error.code + ').',
-        );
+        setState(() => _feedback = 'Falha na síntese de voz (${error.code}).');
       }
     } catch (_) {
       if (mounted) setState(() => _feedback = 'Síntese de voz indisponível.');

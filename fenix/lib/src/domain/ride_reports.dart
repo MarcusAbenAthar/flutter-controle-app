@@ -19,15 +19,11 @@ class RideReportTotals {
   final int totalDistanceMeters;
   final int durationSeconds;
 
-  Money? get revenuePerTripKm => RideMetrics.farePerKm(
-    fare: gross,
-    distanceMeters: tripDistanceMeters,
-  );
+  Money? get revenuePerTripKm =>
+      RideMetrics.farePerKm(fare: gross, distanceMeters: tripDistanceMeters);
 
-  Money? get revenuePerTotalKm => RideMetrics.farePerKm(
-    fare: gross,
-    distanceMeters: totalDistanceMeters,
-  );
+  Money? get revenuePerTotalKm =>
+      RideMetrics.farePerKm(fare: gross, distanceMeters: totalDistanceMeters);
 }
 
 class RideReportSummary {
@@ -45,9 +41,7 @@ class RideReportSummary {
     final today = DateTime(localNow.year, localNow.month, localNow.day);
     final start = switch (period) {
       RideReportPeriod.today => today,
-      RideReportPeriod.lastSevenDays => today.subtract(
-        const Duration(days: 6),
-      ),
+      RideReportPeriod.lastSevenDays => today.subtract(const Duration(days: 6)),
       RideReportPeriod.lastThirtyDays => today.subtract(
         const Duration(days: 29),
       ),
@@ -60,8 +54,8 @@ class RideReportSummary {
     for (final ride in rides) {
       if (!ride.contributesToConfirmedGross) continue;
 
-      final timestamp = ride.finishedAtUtcMs != null &&
-              ride.finishedAtUtcMs! > 0
+      final timestamp =
+          ride.finishedAtUtcMs != null && ride.finishedAtUtcMs! > 0
           ? ride.finishedAtUtcMs!
           : ride.createdAtUtcMs;
       final occurredAt = DateTime.fromMillisecondsSinceEpoch(
@@ -79,10 +73,9 @@ class RideReportSummary {
           ? ride.actualDurationSeconds
           : ride.estimatedDurationSeconds;
       overall.add(ride, duration);
-      platforms.putIfAbsent(ride.platform, _RideTotalsBuilder).add(
-        ride,
-        duration,
-      );
+      platforms
+          .putIfAbsent(ride.platform, () => _RideTotalsBuilder())
+          .add(ride, duration);
     }
 
     return RideReportSummary(

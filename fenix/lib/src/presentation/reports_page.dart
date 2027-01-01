@@ -153,10 +153,7 @@ class _PlatformCard extends StatelessWidget {
             Text(label, style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),
             _MetricLine(label: 'Corridas', value: '${totals.rideCount}'),
-            _MetricLine(
-              label: 'Faturamento',
-              value: formatMoney(totals.gross),
-            ),
+            _MetricLine(label: 'Faturamento', value: formatMoney(totals.gross)),
             _MetricLine(
               label: 'Distância total',
               value: formatDistance(totals.totalDistanceMeters),

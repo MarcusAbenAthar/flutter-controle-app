@@ -34,9 +34,13 @@ void main() {
       id: 'report-ride',
       platform: RidePlatform.uber,
       status: RideStatus.completed,
-      createdAtUtcMs: now.subtract(const Duration(minutes: 20)).millisecondsSinceEpoch,
+      createdAtUtcMs: now
+          .subtract(const Duration(minutes: 20))
+          .millisecondsSinceEpoch,
       updatedAtUtcMs: now.millisecondsSinceEpoch,
-      finishedAtUtcMs: now.subtract(const Duration(minutes: 10)).millisecondsSinceEpoch,
+      finishedAtUtcMs: now
+          .subtract(const Duration(minutes: 10))
+          .millisecondsSinceEpoch,
       captureId: 'report-capture',
       finalFare: const Money(2500),
       pickupDistanceMeters: 2000,
@@ -76,6 +80,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Por plataforma'), findsOneWidget);
-    expect(find.text('Nenhuma corrida confirmada neste período.'), findsNothing);
+    expect(
+      find.text('Nenhuma corrida confirmada neste período.'),
+      findsNothing,
+    );
   });
 }

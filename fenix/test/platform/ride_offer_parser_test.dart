@@ -129,7 +129,6 @@ void main() {
     expect(result.offer!.destinationLocality, isNull);
   });
 
-
   test('rejects fares outside native card limits', () {
     final belowMinimum = parser.parse(
       event(

@@ -36,6 +36,8 @@ jobs:
         run: flutter --version
       - name: Resolve Flutter dependencies
         run: flutter pub get
+      - name: Temporary formatter inspection
+        run: dart format --output=show test/platform/native_reader_gateway_test.dart
       - name: Format, analyze and test
         run: bash tool/verify.sh
       - name: Build Android debug flavors

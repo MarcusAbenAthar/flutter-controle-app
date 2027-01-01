@@ -10,6 +10,7 @@ void main() {
   test('decimal conversion rounds half away from zero', () {
     expect(Money.fromDecimal(1.005).cents, 101);
     expect(Money.fromDecimal(-1.005).cents, -101);
+    expect(Money.fromDecimal(1.0049).cents, 100);
   });
 
   test('rejects non-finite and malformed values', () {

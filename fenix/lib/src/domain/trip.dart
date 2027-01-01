@@ -84,6 +84,7 @@ class Ride {
     required this.createdAtUtcMs,
     required this.updatedAtUtcMs,
     required this.captureId,
+    this.isAutomatic = false,
     this.category,
     this.offeredFare = Money.zero,
     this.finalFare = Money.zero,
@@ -97,7 +98,7 @@ class Ride {
     this.destinationLocality,
     this.valueReadFromScreen = false,
     this.adjustmentNeedsReview = false,
-    this.confirmedByDriver = false,
+    this.valueConfirmed = false,
     this.evidenceCode,
   });
 
@@ -107,6 +108,7 @@ class Ride {
   final int createdAtUtcMs;
   final int updatedAtUtcMs;
   final String captureId;
+  final bool isAutomatic;
   final String? category;
   final Money offeredFare;
   final Money finalFare;
@@ -120,16 +122,16 @@ class Ride {
   final Locality? destinationLocality;
   final bool valueReadFromScreen;
   final bool adjustmentNeedsReview;
-  final bool confirmedByDriver;
+  final bool valueConfirmed;
   final String? evidenceCode;
 
   bool get contributesToConfirmedGross =>
       status == RideStatus.completed &&
       !adjustmentNeedsReview &&
-      confirmedByDriver &&
+      valueConfirmed &&
       finalFare.isPositive &&
       tripDistanceMeters > 0 &&
-      captureId.isNotEmpty;
+      (!isAutomatic || captureId.isNotEmpty);
 
   Ride copyWith({
     RideStatus? status,
@@ -139,7 +141,7 @@ class Ride {
     int? finishedAtUtcMs,
     Locality? destinationLocality,
     bool? adjustmentNeedsReview,
-    bool? confirmedByDriver,
+    bool? valueConfirmed,
     String? evidenceCode,
     int? updatedAtUtcMs,
   }) => Ride(
@@ -149,6 +151,7 @@ class Ride {
     createdAtUtcMs: createdAtUtcMs,
     updatedAtUtcMs: updatedAtUtcMs ?? this.updatedAtUtcMs,
     captureId: captureId,
+    isAutomatic: isAutomatic,
     category: category,
     offeredFare: offeredFare,
     finalFare: finalFare ?? this.finalFare,
@@ -157,13 +160,13 @@ class Ride {
     estimatedDurationSeconds: estimatedDurationSeconds,
     actualDurationSeconds: actualDurationSeconds ?? this.actualDurationSeconds,
     startedAtUtcMs: startedAtUtcMs,
-    finishedAtUtcMs: finishedAtUtcMs ?? this.finishedAtUtcMs,
+    finishedAtUtcMs: finishedAtUtcMs,
     pickupLocality: pickupLocality,
     destinationLocality: destinationLocality ?? this.destinationLocality,
     valueReadFromScreen: valueReadFromScreen,
     adjustmentNeedsReview:
         adjustmentNeedsReview ?? this.adjustmentNeedsReview,
-    confirmedByDriver: confirmedByDriver ?? this.confirmedByDriver,
+    valueConfirmed: valueConfirmed ?? this.valueConfirmed,
     evidenceCode: evidenceCode ?? this.evidenceCode,
   );
 }

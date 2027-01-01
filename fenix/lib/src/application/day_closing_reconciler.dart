@@ -14,6 +14,10 @@ class DayClosingReconciler {
     required Iterable<SyncedRide> rides,
     required SyncedValue<DailyEntry>? entry,
     required int finalOdometerMeters,
+    LegacyIncomeResolution appLegacyIncomeResolution =
+        LegacyIncomeResolution.unresolved,
+    LegacyIncomeResolution privateLegacyIncomeResolution =
+        LegacyIncomeResolution.unresolved,
     DateTime? now,
   }) {
     final rideValues = rides.toList(growable: false);
@@ -28,6 +32,8 @@ class DayClosingReconciler {
       rides: confirmedRides,
       entry: confirmedEntry,
       finalOdometerMeters: finalOdometerMeters,
+      appLegacyIncomeResolution: appLegacyIncomeResolution,
+      privateLegacyIncomeResolution: privateLegacyIncomeResolution,
       now: now,
     );
     final pendingRideCount =

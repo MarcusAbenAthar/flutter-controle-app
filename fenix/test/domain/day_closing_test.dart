@@ -151,12 +151,38 @@ void main() {
       finalOdometerMeters: 150000,
       rides: [ride, ride],
       entry: _entry(appGross: 25000, privateIncome: 9000),
+      appLegacyIncomeResolution: LegacyIncomeResolution.confirmedDuplicate,
+      privateLegacyIncomeResolution: LegacyIncomeResolution.confirmedDuplicate,
     );
 
     expect(preview.closing.confirmedAppGross, const Money(25000));
     expect(preview.closing.gross, const Money(25000));
     expect(preview.closing.rideCount, 1);
-    expect(preview.legacyIncomeNeedsReview, isTrue);
-    expect(preview.canFinalize, isFalse);
+    expect(preview.legacyIncomeNeedsReview, isFalse);
+    expect(preview.canFinalize, isTrue);
+  });
+
+  test('adds legacy income only after explicit supplemental classification', () {
+    final preview = DayClosing.reconcile(
+      date: '2027-01-01',
+      finalOdometerMeters: 150000,
+      now: DateTime(2027, 1, 1, 12),
+      rides: [
+        _ride(
+          id: 'app',
+          platform: RidePlatform.uber,
+          finishedAt: DateTime(2027, 1, 1, 8),
+          fareCents: 25000,
+        ),
+      ],
+      entry: _entry(appGross: 3000, privateIncome: 1500),
+      appLegacyIncomeResolution: LegacyIncomeResolution.supplemental,
+      privateLegacyIncomeResolution: LegacyIncomeResolution.supplemental,
+    );
+
+    expect(preview.closing.confirmedAppGross, const Money(25000));
+    expect(preview.closing.manualAdditionalIncome, const Money(4500));
+    expect(preview.closing.gross, const Money(29500));
+    expect(preview.canFinalize, isTrue);
   });
 }

@@ -15,6 +15,8 @@ bool _isValidDate(String value) {
       parsed.day == day;
 }
 
+enum LegacyIncomeResolution { unresolved, confirmedDuplicate, supplemental }
+
 class DayClosing {
   const DayClosing({
     required this.date,
@@ -70,6 +72,10 @@ class DayClosing {
     required Iterable<Ride> rides,
     required DailyEntry? entry,
     required int finalOdometerMeters,
+    LegacyIncomeResolution appLegacyIncomeResolution =
+        LegacyIncomeResolution.unresolved,
+    LegacyIncomeResolution privateLegacyIncomeResolution =
+        LegacyIncomeResolution.unresolved,
     DateTime? now,
   }) {
     if (!_isValidDate(date)) throw ArgumentError.value(date, 'date');
@@ -118,9 +124,26 @@ class DayClosing {
       }
     }
 
+    final legacyAppIncome = entry?.appGross ?? Money.zero;
+    final legacyPrivateIncome = entry?.privateAndBonusIncome ?? Money.zero;
     final legacyIncomeNeedsReview =
-        (entry?.appGross.isPositive ?? false) ||
-        (entry?.privateAndBonusIncome.isPositive ?? false);
+        (legacyAppIncome.isPositive &&
+            appLegacyIncomeResolution == LegacyIncomeResolution.unresolved) ||
+        (legacyPrivateIncome.isPositive &&
+            privateLegacyIncomeResolution ==
+                LegacyIncomeResolution.unresolved);
+    final manualAdditionalIncome = Money(
+      (legacyAppIncome.isPositive &&
+                  appLegacyIncomeResolution ==
+                      LegacyIncomeResolution.supplemental
+              ? legacyAppIncome.cents
+              : 0) +
+          (legacyPrivateIncome.isPositive &&
+                  privateLegacyIncomeResolution ==
+                      LegacyIncomeResolution.supplemental
+              ? legacyPrivateIncome.cents
+              : 0),
+    );
     final appGross = Money(appGrossCents);
     final privateGross = Money(privateGrossCents);
     final expenses = entry?.expenses ?? Money.zero;
@@ -130,6 +153,7 @@ class DayClosing {
       confirmedAppGross: appGross,
       confirmedPrivateGross: privateGross,
       expenses: expenses,
+      manualAdditionalIncome: manualAdditionalIncome,
       rideCount: appCount + privateCount,
       totalRideDistanceMeters: totalRideMeters,
       appTripDistanceMeters: appTripMeters,

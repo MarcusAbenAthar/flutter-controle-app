@@ -162,37 +162,14 @@ class PlatformRideOfferParser {
     for (final rawLine in lines) {
       var line = rawLine.trim();
       line = line.replaceFirst(
-        RegExp(r'^(embarque|coleta|destino|entrega|local)\\s*:\\s*',
-            caseSensitive: false),
+        RegExp(
+          r'^(embarque|coleta|destino|entrega|local)\s*:\s*',
+          caseSensitive: false,
+        ),
         '',
       );
       final match = RegExp(
-        r'^(.{2,45}?),\\s*(.{2,45}?)\\s*[-/]\\s*([A-Za-z]{2})
-    final normalized = lines.map((line) => line.toLowerCase()).join(' ');
-    final categories = platform == RidePlatform.uber
-        ? const [
-            ('uberx', 'UberX'),
-            ('uber x', 'UberX'),
-            ('comfort', 'Comfort'),
-            ('black', 'Black'),
-            ('entrega', 'Entrega'),
-          ]
-        : const [
-            ('99pop', '99Pop'),
-            ('99 pop', '99Pop'),
-            ('99plus', '99Plus'),
-            ('99 plus', '99Plus'),
-            ('comfort', 'Comfort'),
-            ('black', 'Black'),
-            ('entrega', 'Entrega'),
-          ];
-    for (final (needle, label) in categories) {
-      if (normalized.contains(needle)) return label;
-    }
-    return null;
-  }
-}
-,
+        r'^(.{2,45}?),\s*(.{2,45}?)\s*[-/]\s*([A-Za-z]{2})$',
       ).firstMatch(line);
       if (match == null) continue;
       final neighborhood = match.group(1)!.trim();
@@ -222,12 +199,12 @@ class PlatformRideOfferParser {
     final trimmed = value.trim();
     if (trimmed.isEmpty ||
         trimmed.length > 45 ||
-        trimmed.split(RegExp(r'\\s+')).length > 5 ||
+        trimmed.split(RegExp(r'\s+')).length > 5 ||
         !RegExp(r'^[A-Za-zÀ-ÿ]').hasMatch(trimmed) ||
-        RegExp(r'\\d{3,}').hasMatch(trimmed)) {
+        RegExp(r'\d{3,}').hasMatch(trimmed)) {
       return false;
     }
-    if (!allowNumbers && RegExp(r'\\d').hasMatch(trimmed)) return false;
+    if (!allowNumbers && RegExp(r'\d').hasMatch(trimmed)) return false;
     final normalized = trimmed.toLowerCase();
     const forbidden = [
       'rua', 'avenida', 'rodovia', 'estrada', 'alameda', 'travessa',

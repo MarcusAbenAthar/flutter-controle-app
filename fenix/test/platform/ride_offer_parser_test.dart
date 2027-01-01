@@ -1,0 +1,132 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:controle_fenix/src/domain/trip.dart';
+import 'package:controle_fenix/src/platform/native_reader_gateway.dart';
+import 'package:controle_fenix/src/platform/ride_offer_parser.dart';
+
+void main() {
+  const parser = PlatformRideOfferParser();
+
+  NativeReaderEvent event({
+    String package = 'com.ubercab.driver',
+    String phase = 'oferta',
+    String offerType = 'exclusiva',
+    String captureId = 'capture-uber-1',
+    String identityOrigin = 'card',
+    String captureOrigin = 'arvore',
+    List<String> lines = const [
+      'UberX',
+      'R\$ 18,50',
+      '4 min (1,2 km)',
+      '12 min (6,0 km)',
+      'Centro, Campinas - SP',
+      'Cambuí, Campinas - SP',
+      'Exclusivo',
+      'Aceitar',
+    ],
+  }) => NativeReaderEvent(
+    id: 'event-1',
+    occurredAtUtcMs: 1798837200000,
+    packageName: package,
+    textLines: lines,
+    captureId: captureId,
+    identityOrigin: identityOrigin,
+    offerType: offerType,
+    captureOrigin: captureOrigin,
+    phase: phase,
+  );
+
+  test('parses a complete Uber offer without conflating identities', () {
+    final result = parser.parse(event());
+
+    expect(result.status, OfferParseStatus.parsed);
+    expect(result.offer, isNotNull);
+    expect(result.offer!.platform, RidePlatform.uber);
+    expect(result.offer!.captureId, 'capture-uber-1');
+    expect(result.offer!.appearanceId, 'capture-uber-1');
+    expect(result.offer!.kind, OfferKind.exclusive);
+    expect(result.offer!.exclusiveProof, isTrue);
+    expect(result.offer!.fare!.cents, 1850);
+    expect(result.offer!.pickupDurationSeconds, 240);
+    expect(result.offer!.pickupDistanceMeters, 1200);
+    expect(result.offer!.tripDurationSeconds, 720);
+    expect(result.offer!.tripDistanceMeters, 6000);
+    expect(result.offer!.category, 'UberX');
+    expect(result.offer!.hasPlausibleIdentity, isTrue);
+    expect(result.offer!.extractionAmbiguous, isFalse);
+  });
+
+  test('parses 99 card fields but rejects multiple fares as ambiguous', () {
+    final result = parser.parse(
+      event(
+        package: 'com.app99.driver',
+        offerType: 'lista',
+        lines: const [
+          'Opções de corridas',
+          '99Pop',
+          'R\$ 14,00',
+          'R\$ 18,00',
+          '3 min (1,0 km)',
+          '15 min (8,0 km)',
+          'Centro, Campinas - SP',
+          'Cambuí, Campinas - SP',
+          'Escolher',
+        ],
+      ),
+    );
+
+    expect(result.status, OfferParseStatus.parsed);
+    expect(result.offer!.platform, RidePlatform.ninetyNine);
+    expect(result.offer!.kind, OfferKind.list);
+    expect(result.offer!.category, '99Pop');
+    expect(result.offer!.fare, isNull);
+    expect(result.offer!.extractionAmbiguous, isTrue);
+    expect(result.issues, contains('fare_ambiguous'));
+    expect(result.offer!.hasPlausibleIdentity, isFalse);
+  });
+
+  test('radar offer keeps pickup metrics without inventing trip metrics', () {
+    final result = parser.parse(
+      event(
+        offerType: 'radar',
+        lines: const [
+          'Radar de viagens',
+          'UberX',
+          'R\$ 16,40',
+          '9 min (5,2 km)',
+          'Selecionar',
+        ],
+      ),
+    );
+
+    expect(result.offer!.kind, OfferKind.radar);
+    expect(result.offer!.pickupDistanceMeters, 5200);
+    expect(result.offer!.tripDistanceMeters, isNull);
+    expect(result.offer!.hasPlausibleIdentity, isFalse);
+  });
+
+  test('OCR source is recorded without retaining image content', () {
+    final result = parser.parse(event(captureOrigin: 'ocr'));
+    expect(result.offer!.source, CaptureSource.onDeviceOcr);
+  });
+
+  test('non-offer phase is ignored', () {
+    expect(
+      parser.parse(event(phase: 'aceita')).status,
+      OfferParseStatus.notOffer,
+    );
+  });
+
+  test('unknown package is rejected', () {
+    expect(
+      parser.parse(event(package: 'com.example.other')).status,
+      OfferParseStatus.unsupportedPlatform,
+    );
+  });
+
+  test('non-card identity cannot become an appearance', () {
+    expect(
+      parser.parse(event(identityOrigin: 'intencao-aceite')).status,
+      OfferParseStatus.missingAppearanceIdentity,
+    );
+  });
+}

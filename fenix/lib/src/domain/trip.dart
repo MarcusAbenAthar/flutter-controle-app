@@ -164,7 +164,10 @@ class Ride {
       (!isAutomatic ||
           (captureId.trim().isNotEmpty &&
               appearanceId?.trim().isNotEmpty == true &&
-              cycleId?.trim().isNotEmpty == true));
+              cycleId?.trim().isNotEmpty == true &&
+              captureId != appearanceId &&
+              captureId != cycleId &&
+              appearanceId != cycleId));
 
   Ride copyWith({
     RideStatus? status,

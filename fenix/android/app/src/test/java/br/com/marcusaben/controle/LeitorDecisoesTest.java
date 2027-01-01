@@ -386,6 +386,17 @@ public class LeitorDecisoesTest {
     }
 
     @Test
+    public void sinaisPositivosDeCardAcordamLeituraPesada() {
+        assertEquals(DetectorOferta.Farejo.OFERTA_PROVAVEL,
+                DetectorOferta.farejar(Arrays.asList(
+                        "UberX", "R$ 18,50", "4 min", "6,0 km")));
+        assertTrue(DetectorOferta.temBotaoOferta(
+                Arrays.asList("Aceitar Comfort")));
+        assertFalse(DetectorOferta.temBotaoOferta(
+                Arrays.asList("Aceitar dinheiro")));
+    }
+
+    @Test
     public void capturaIdenticaNaoEReutilizadaDepoisDeTransicaoForte() {
         assertTrue(LeitorDecisoes.capturaPodeSerReutilizada(
                 true, true, true, 2000, 10000, 0, 0, 0));

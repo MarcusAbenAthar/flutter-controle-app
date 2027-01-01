@@ -2,7 +2,7 @@ import '../domain/brazilian_quantity_parser.dart';
 import '../domain/money.dart';
 import '../domain/money_parser.dart';
 import '../domain/trip.dart';
-import 'native_reader_gateway.dart';
+import 'native_reader_event.dart';
 
 enum OfferParseStatus {
   parsed,

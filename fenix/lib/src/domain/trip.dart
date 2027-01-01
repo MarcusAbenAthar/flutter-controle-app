@@ -72,10 +72,9 @@ class OfferSnapshot {
       captureId.isNotEmpty &&
       (fare?.isPositive ?? false) &&
       (tripDistanceMeters ?? 0) > 0;
-
-  /// Passenger names, full addresses, ratings and badges have no fields here.
 }
 
+/// Domain object deliberately has no passenger or full-address fields.
 class Ride {
   const Ride({
     required this.id,
@@ -144,29 +143,31 @@ class Ride {
     bool? valueConfirmed,
     String? evidenceCode,
     int? updatedAtUtcMs,
-  }) => Ride(
-    id: id,
-    platform: platform,
-    status: status ?? this.status,
-    createdAtUtcMs: createdAtUtcMs,
-    updatedAtUtcMs: updatedAtUtcMs ?? this.updatedAtUtcMs,
-    captureId: captureId,
-    isAutomatic: isAutomatic,
-    category: category,
-    offeredFare: offeredFare,
-    finalFare: finalFare ?? this.finalFare,
-    pickupDistanceMeters: pickupDistanceMeters,
-    tripDistanceMeters: tripDistanceMeters ?? this.tripDistanceMeters,
-    estimatedDurationSeconds: estimatedDurationSeconds,
-    actualDurationSeconds: actualDurationSeconds ?? this.actualDurationSeconds,
-    startedAtUtcMs: startedAtUtcMs,
-    finishedAtUtcMs: finishedAtUtcMs,
-    pickupLocality: pickupLocality,
-    destinationLocality: destinationLocality ?? this.destinationLocality,
-    valueReadFromScreen: valueReadFromScreen,
-    adjustmentNeedsReview:
-        adjustmentNeedsReview ?? this.adjustmentNeedsReview,
-    valueConfirmed: valueConfirmed ?? this.valueConfirmed,
-    evidenceCode: evidenceCode ?? this.evidenceCode,
-  );
+  }) {
+    return Ride(
+      id: id,
+      platform: platform,
+      status: status ?? this.status,
+      createdAtUtcMs: createdAtUtcMs,
+      updatedAtUtcMs: updatedAtUtcMs ?? this.updatedAtUtcMs,
+      captureId: captureId,
+      isAutomatic: isAutomatic,
+      category: category,
+      offeredFare: offeredFare,
+      finalFare: finalFare ?? this.finalFare,
+      pickupDistanceMeters: pickupDistanceMeters,
+      tripDistanceMeters: tripDistanceMeters ?? this.tripDistanceMeters,
+      estimatedDurationSeconds: estimatedDurationSeconds,
+      actualDurationSeconds: actualDurationSeconds,
+      startedAtUtcMs: startedAtUtcMs,
+      finishedAtUtcMs: finishedAtUtcMs,
+      pickupLocality: pickupLocality,
+      destinationLocality: destinationLocality ?? this.destinationLocality,
+      valueReadFromScreen: valueReadFromScreen,
+      adjustmentNeedsReview:
+          adjustmentNeedsReview ?? this.adjustmentNeedsReview,
+      valueConfirmed: valueConfirmed ?? this.valueConfirmed,
+      evidenceCode: evidenceCode ?? this.evidenceCode,
+    );
+  }
 }

@@ -13,11 +13,9 @@ enum AcceptanceEvidence {
 class AcceptanceDecision {
   const AcceptanceDecision._(this.accepted, this.reason);
 
-  const AcceptanceDecision.confirmed(String reason)
-    : this._(true, reason);
+  const AcceptanceDecision.confirmed(String reason) : this._(true, reason);
 
-  const AcceptanceDecision.rejected(String reason)
-    : this._(false, reason);
+  const AcceptanceDecision.rejected(String reason) : this._(false, reason);
 
   final bool accepted;
   final String reason;
@@ -43,11 +41,7 @@ class AcceptancePolicy {
     if (eventAtUtcMs - offer.capturedAtUtcMs > 10 * 60 * 1000) {
       return const AcceptanceDecision.rejected('offer_expired');
     }
-    if (offer.kind == OfferKind.radar || offer.kind == OfferKind.list) {
-      if (evidence == AcceptanceEvidence.offerButtonOnly) {
-        return const AcceptanceDecision.rejected('offer_selection_is_not_acceptance');
-      }
-    }
+
     return switch (evidence) {
       AcceptanceEvidence.acceptedScreen ||
       AcceptanceEvidence.tripStarted ||

@@ -10,31 +10,29 @@ extension type const Money(int cents) {
   bool get isPositive => cents > 0;
   bool get isZero => cents == 0;
 
-  /// Converts a decimal amount to cents using exact decimal text and
-  /// half-away-from-zero rounding. Avoids binary floating-point tie errors.
+  /// Converts a decimal amount to cents with half-away-from-zero rounding.
+  /// Parsing the decimal representation avoids binary floating-point ties.
   factory Money.fromDecimal(num value) {
     if (!value.isFinite) {
       throw ArgumentError.value(value, 'value', 'Must be finite');
     }
 
-    final raw = value.toString().toLowerCase();
-    final exponentParts = raw.split('e');
-    final mantissa = exponentParts.first;
-    final exponent = exponentParts.length == 2
-        ? int.parse(exponentParts.last)
-        : 0;
-    final negative = mantissa.startsWith('-');
-    final unsigned = mantissa.startsWith('-') || mantissa.startsWith('+')
-        ? mantissa.substring(1)
-        : mantissa;
-    final decimalParts = unsigned.split('.');
-    final whole = decimalParts.first;
-    final fraction = decimalParts.length == 2 ? decimalParts.last : '';
-    final digits = BigInt.parse('$whole$fraction');
-    final decimalPlaces = fraction.length - exponent;
-    final shift = 2 - decimalPlaces;
+    final match = RegExp(
+      r'^([+-]?)(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$',
+      caseSensitive: false,
+    ).firstMatch(value.toString());
+    if (match == null) {
+      throw ArgumentError.value(value, 'value', 'Invalid decimal');
+    }
 
-    BigInt magnitude;
+    final negative = match.group(1) == '-';
+    final whole = match.group(2)!;
+    final fraction = match.group(3) ?? '';
+    final exponent = int.tryParse(match.group(4) ?? '0') ?? 0;
+    final digits = BigInt.parse('$whole$fraction');
+    final shift = 2 - fraction.length + exponent;
+
+    late final BigInt magnitude;
     if (shift >= 0) {
       magnitude = digits * BigInt.from(10).pow(shift);
     } else {

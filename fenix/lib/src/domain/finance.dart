@@ -13,9 +13,11 @@ class DriverSettings {
   final Money vehicleCostPerWeek;
   final int distanceBudgetPerWeekMeters;
   final Money fuelPricePerLitre;
+
   /// 10 km/L is represented as 10000 milli-km/L.
   final int consumptionMilliKmPerLitre;
   final Money dailyNetTarget;
+
   /// DateTime weekday convention: Monday=1 ... Sunday=7.
   final int vehiclePaymentWeekday;
 
@@ -62,7 +64,7 @@ class DailyLedger {
 class FinancialCalculator {
   const FinancialCalculator();
 
-  /// Returns 1/10000 of a cent per km, preserving precision until display.
+  /// Returns 1/10000 of a cent per km.
   int vehicleCostRateScaled(DriverSettings settings) {
     settings.validate();
     return (settings.vehicleCostPerWeek.cents * 10000000) ~/
@@ -75,8 +77,9 @@ class FinancialCalculator {
         settings.consumptionMilliKmPerLitre;
   }
 
-  int totalCostRateScaled(DriverSettings settings) =>
-      vehicleCostRateScaled(settings) + fuelCostRateScaled(settings);
+  int totalCostRateScaled(DriverSettings settings) {
+    return vehicleCostRateScaled(settings) + fuelCostRateScaled(settings);
+  }
 
   /// App revenue per app km; never divides by total odometer km.
   int appRevenueRateScaled(DailyLedger day) {

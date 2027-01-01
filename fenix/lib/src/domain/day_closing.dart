@@ -42,6 +42,7 @@ class DayClosing {
 
   Money get gross =>
       confirmedAppGross + confirmedPrivateGross + manualAdditionalIncome;
+
   Money get netResult => gross - expenses;
 
   void validate() {
@@ -80,7 +81,7 @@ class DayClosing {
   }) {
     if (!_isValidDate(date)) throw ArgumentError.value(date, 'date');
     if (finalOdometerMeters < 0 || finalOdometerMeters > 2000000000) {
-      throw ArgumentError.value(finalOdometerMeters, 'finalOdometerMeters');
+      throw ArgumentError.value(date, 'finalOdometerMeters');
     }
 
     final localNow = (now ?? DateTime.now()).toLocal();
@@ -102,9 +103,9 @@ class DayClosing {
           !seenIds.add(ride.id)) {
         continue;
       }
-      final timestamp = ride.finishedAtUtcMs!;
+
       final finishedAt = DateTime.fromMillisecondsSinceEpoch(
-        timestamp,
+        ride.finishedAtUtcMs!,
         isUtc: true,
       ).toLocal();
       if (finishedAt.isAfter(localNow) ||
@@ -144,16 +145,13 @@ class DayClosing {
               ? legacyPrivateIncome.cents
               : 0),
     );
-    final appGross = Money(appGrossCents);
-    final privateGross = Money(privateGrossCents);
-    final expenses = entry?.expenses ?? Money.zero;
     final closing = DayClosing(
       date: date,
       finalOdometerMeters: finalOdometerMeters,
-      confirmedAppGross: appGross,
-      confirmedPrivateGross: privateGross,
-      expenses: expenses,
+      confirmedAppGross: Money(appGrossCents),
+      confirmedPrivateGross: Money(privateGrossCents),
       manualAdditionalIncome: manualAdditionalIncome,
+      expenses: entry?.expenses ?? Money.zero,
       rideCount: appCount + privateCount,
       totalRideDistanceMeters: totalRideMeters,
       appTripDistanceMeters: appTripMeters,

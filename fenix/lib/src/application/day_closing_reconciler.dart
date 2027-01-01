@@ -47,6 +47,7 @@ class DayClosingReconciler {
     final confirmedEntry = dayEntry != null && !dayEntry.hasPendingWrites
         ? dayEntry.value
         : null;
+
     final preview = DayClosing.reconcile(
       date: date,
       rides: confirmedRides,
@@ -59,15 +60,17 @@ class DayClosingReconciler {
     final pendingRideCount =
         dayRides.where((item) => item.hasPendingWrites).length;
     final pendingEntry = dayEntry?.hasPendingWrites ?? false;
+    final hasCachedData =
+        rides.isFromCache ||
+        entries.isFromCache ||
+        dayRides.any((item) => item.isFromCache) ||
+        (dayEntry?.isFromCache ?? false);
 
     return DayClosingReconciliation(
       preview: preview,
       pendingRideCount: pendingRideCount,
       hasPendingEntry: pendingEntry,
-      hasCachedData: rides.isFromCache ||
-          entries.isFromCache ||
-          dayRides.any((item) => item.isFromCache) ||
-          (dayEntry?.isFromCache ?? false),
+      hasCachedData: hasCachedData,
     );
   }
 }

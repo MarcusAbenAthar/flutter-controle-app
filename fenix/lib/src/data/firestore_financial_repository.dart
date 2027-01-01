@@ -34,26 +34,27 @@ class FirestoreFinancialRepository implements FinancialRepository {
       watchEntryCollection().map((snapshot) => snapshot.values);
 
   @override
-  Stream<SyncedCollection<SyncedValue<DailyEntry>>> watchEntryCollection() =>
-      _entries
-          .orderBy('date', descending: true)
-          .snapshots(includeMetadataChanges: true)
-          .map((snapshot) {
-            final values = snapshot.docs
-                .map(
-                  (doc) => SyncedValue(
-                    value: _decodeEntry(doc.id, doc.data()),
-                    isFromCache: snapshot.metadata.isFromCache,
-                    hasPendingWrites: doc.metadata.hasPendingWrites,
-                  ),
-                )
-                .toList(growable: false);
-            return SyncedCollection(
-              values: values,
-              isFromCache: snapshot.metadata.isFromCache,
-              hasPendingWrites: snapshot.metadata.hasPendingWrites,
-            );
-          });
+  Stream<SyncedCollection<SyncedValue<DailyEntry>>> watchEntryCollection() {
+    return _entries
+        .orderBy('date', descending: true)
+        .snapshots(includeMetadataChanges: true)
+        .map((snapshot) {
+          final values = snapshot.docs
+              .map(
+                (doc) => SyncedValue(
+                  value: _decodeEntry(doc.id, doc.data()),
+                  isFromCache: snapshot.metadata.isFromCache,
+                  hasPendingWrites: doc.metadata.hasPendingWrites,
+                ),
+              )
+              .toList(growable: false);
+          return SyncedCollection(
+            values: values,
+            isFromCache: snapshot.metadata.isFromCache,
+            hasPendingWrites: snapshot.metadata.hasPendingWrites,
+          );
+        });
+  }
 
   @override
   Future<void> putEntry(DailyEntry entry) async {

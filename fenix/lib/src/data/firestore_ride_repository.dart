@@ -28,25 +28,26 @@ class FirestoreRideRepository implements RideRepository {
       watchRideCollection().map((snapshot) => snapshot.values);
 
   @override
-  Stream<SyncedCollection<SyncedRide>> watchRideCollection() {
-    return _rides
-        .orderBy('createdAtUtcMs', descending: true)
-        .snapshots(includeMetadataChanges: true)
-        .map((snapshot) {
-          final values = snapshot.docs.map((document) {
-            return SyncedRide(
-              ride: _codec.decode(document.id, document.data()),
+  Stream<SyncedCollection<SyncedRide>> watchRideCollection() =>
+      _rides
+          .orderBy('createdAtUtcMs', descending: true)
+          .snapshots(includeMetadataChanges: true)
+          .map((snapshot) {
+            final values = snapshot.docs
+                .map(
+                  (document) => SyncedRide(
+                    ride: _codec.decode(document.id, document.data()),
+                    isFromCache: snapshot.metadata.isFromCache,
+                    hasPendingWrites: document.metadata.hasPendingWrites,
+                  ),
+                )
+                .toList(growable: false);
+            return SyncedCollection(
+              values: values,
               isFromCache: snapshot.metadata.isFromCache,
-              hasPendingWrites: document.metadata.hasPendingWrites,
+              hasPendingWrites: snapshot.metadata.hasPendingWrites,
             );
-          }).toList(growable: false);
-          return SyncedCollection(
-            values: values,
-            isFromCache: snapshot.metadata.isFromCache,
-            hasPendingWrites: snapshot.metadata.hasPendingWrites,
-          );
-        });
-  }
+          });
 
   /// The domain ID is assigned once and reused on every retry.
   /// Firestore mobile SDK persists pending writes while offline.

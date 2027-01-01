@@ -57,5 +57,8 @@ class DayClosingReconciliation {
   final bool hasCachedData;
 
   bool get canFinalize =>
-      preview.canFinalize && pendingRideCount == 0 && !hasPendingEntry;
+      preview.canFinalize &&
+      pendingRideCount == 0 &&
+      !hasPendingEntry &&
+      !hasCachedData;
 }

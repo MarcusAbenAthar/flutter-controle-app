@@ -107,6 +107,7 @@ void main() {
     final preview = DayClosing.reconcile(
       date: '2027-01-01',
       finalOdometerMeters: 150000,
+      now: DateTime(2027, 1, 1, 12),
       rides: [
         _ride(
           id: 'valid',

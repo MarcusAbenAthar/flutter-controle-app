@@ -89,13 +89,14 @@ class DayClosing {
     var totalRideMeters = 0;
 
     for (final ride in rides) {
-      if (!ride.contributesToConfirmedGross || !seenIds.add(ride.id)) {
+      if (!ride.contributesToConfirmedGross ||
+          ride.finishedAtUtcMs == null ||
+          ride.finishedAtUtcMs! <= 0 ||
+          ride.id.trim().isEmpty ||
+          !seenIds.add(ride.id)) {
         continue;
       }
-      final timestamp = ride.finishedAtUtcMs != null &&
-              ride.finishedAtUtcMs! > 0
-          ? ride.finishedAtUtcMs!
-          : ride.createdAtUtcMs;
+      final timestamp = ride.finishedAtUtcMs!;
       final finishedAt = DateTime.fromMillisecondsSinceEpoch(
         timestamp,
         isUtc: true,

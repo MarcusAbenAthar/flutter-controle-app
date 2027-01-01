@@ -61,7 +61,7 @@ void main() {
     expect(result.canFinalize, isFalse);
   });
 
-  test('cached server-confirmed records remain usable but are disclosed', () {
+  test('cached server-confirmed records are usable for preview but block finalization', () {
     final result = const DayClosingReconciler().reconcile(
       date: '2027-01-01',
       now: DateTime(2027, 1, 1, 12),
@@ -78,6 +78,6 @@ void main() {
 
     expect(result.preview.closing.confirmedAppGross, const Money(2500));
     expect(result.hasCachedData, isTrue);
-    expect(result.canFinalize, isTrue);
+    expect(result.canFinalize, isFalse);
   });
 }

@@ -177,7 +177,17 @@ void main() {
         ),
         isTrue,
       );
-      expect(confirmadaImutavelContraOcr(corrida()), isTrue);
+      // Sem valor final visto provado nao ha imutabilidade:
+      // OCR divergente marca conferir (feedback 13 lote 4).
+      expect(confirmadaImutavelContraOcr(corrida()), isFalse);
+      expect(
+        confirmadaImutavelContraOcr(corrida(valorFinalVisto: 25)),
+        isTrue,
+      );
+      expect(
+        confirmadaImutavelContraOcr(corrida(valorFinalVisto: 30)),
+        isFalse,
+      );
     });
 
     test('cancelada Dart não é aceite e missão não contamina', () {
@@ -215,6 +225,139 @@ void main() {
       expect(leitura!.fase, FaseCorrida.oferta);
       expect(leitura.valor, closeTo(20.00, 0.01));
       expect(leitura.valoresCandidatos, isNot(contains(99.00)));
+    });
+
+    test('passageiro cancelou e cancelada pelo passageiro', () {
+      final comTaxa = interpretarTela('com.ubercab.driver', [
+        'Passageiro cancelou',
+        'Taxa de cancelamento R\$ 5,00',
+      ]);
+      expect(comTaxa, isNotNull);
+      expect(comTaxa!.cancelamento, isTrue);
+      expect(comTaxa.valor, closeTo(5.00, 0.01));
+
+      final seca = interpretarTela('com.ubercab.driver', [
+        'Cancelada pelo passageiro',
+      ]);
+      expect(seca, isNotNull);
+      expect(seca!.cancelamento, isTrue);
+      expect(seca.fase, FaseCorrida.encerrada);
+      expect(seca.valor, 0);
+    });
+
+    test('fechamento sem captureId provado nasce conferir', () {
+      final inicio = DateTime(2027, 1, 1, 11, 51);
+      final pendente = corrida(
+        id: 'legado-sem-capture',
+        captureId: '',
+        status: 'pendente-valor',
+        valor: 0,
+        kmDestino: 21.12,
+        inicioMs: inicio.millisecondsSinceEpoch,
+        fimMs: inicio.millisecondsSinceEpoch + 25 * 60000,
+        atualizadaMs: inicio.millisecondsSinceEpoch + 25 * 60000,
+      );
+      final r = processarEventosLeituraDetalhado(
+        existentes: [pendente],
+        eventos: [
+          EventoLeitura(
+            quando: DateTime(2027, 1, 1, 12, 20),
+            pacote: 'com.ubercab.driver',
+            textos: ['Você ganhou', 'R\$ 36,18'],
+          ),
+        ],
+      );
+      final fechada = r.tocadas.single;
+      expect(fechada.status, 'fechada');
+      expect(fechada.valor, closeTo(36.18, 0.01));
+      expect(fechada.reajusteAConfirmar, isTrue);
+      expect(fechada.reajusteMotivo, 'sem-capture-id');
+      expect(fechada.confirmado, isFalse);
+    });
+
+    test('fechamento com destino de missao nasce conferir', () {
+      final inicio = DateTime(2027, 1, 1, 11, 51);
+      final pendente = corrida(
+        id: 'destino-missao',
+        captureId: 'cap-provado',
+        status: 'pendente-valor',
+        valor: 0,
+        kmDestino: 21.12,
+        inicioMs: inicio.millisecondsSinceEpoch,
+        fimMs: inicio.millisecondsSinceEpoch + 25 * 60000,
+        atualizadaMs: inicio.millisecondsSinceEpoch + 25 * 60000,
+      ).copiarCom(bairroDestino: 'Missao bonus');
+      final r = processarEventosLeituraDetalhado(
+        existentes: [pendente],
+        eventos: [
+          EventoLeitura(
+            quando: DateTime(2027, 1, 1, 12, 20),
+            pacote: 'com.ubercab.driver',
+            textos: ['Você ganhou', 'R\$ 36,18'],
+            captureId: 'cap-provado',
+            origemIdentidade: 'card',
+          ),
+        ],
+      );
+      final fechada = r.tocadas.single;
+      expect(fechada.reajusteAConfirmar, isTrue);
+      expect(fechada.reajusteMotivo, 'missao-contamina-registro');
+      expect(fechada.confirmado, isFalse);
+    });
+
+    test('origem encerrada-sem-card propaga e nao confirma', () {
+      final leitura = interpretarTela(
+        'com.ubercab.driver',
+        ['Você ganhou', 'R\$ 36,18'],
+        captureId: 'cap-cunhado',
+        origemIdentidade: 'encerrada-sem-card',
+      );
+      expect(leitura!.origemIdentidade, 'encerrada-sem-card');
+      expect(origemIdentidadeCunhada(leitura.origemIdentidade), isTrue);
+      expect(origemIdentidadeCunhada('card'), isFalse);
+
+      final inicio = DateTime(2027, 1, 1, 11, 51);
+      final pendente = corrida(
+        id: 'pendente-sem-card',
+        captureId: 'cap-cunhado',
+        status: 'pendente-valor',
+        valor: 0,
+        kmDestino: 21.12,
+        inicioMs: inicio.millisecondsSinceEpoch,
+        fimMs: inicio.millisecondsSinceEpoch + 25 * 60000,
+        atualizadaMs: inicio.millisecondsSinceEpoch + 25 * 60000,
+      );
+      final r = processarEventosLeituraDetalhado(
+        existentes: [pendente],
+        eventos: [
+          EventoLeitura(
+            quando: DateTime(2027, 1, 1, 12, 20),
+            pacote: 'com.ubercab.driver',
+            textos: ['Você ganhou', 'R\$ 36,18'],
+            captureId: 'cap-cunhado',
+            origemIdentidade: 'encerrada-sem-card',
+          ),
+        ],
+      );
+      final fechada = r.tocadas.single;
+      expect(fechada.reajusteAConfirmar, isTrue);
+      expect(fechada.reajusteMotivo, 'encerrada-sem-card');
+      expect(fechada.confirmado, isFalse);
+      expect(motivoNuncaDestravaSozinho(fechada.reajusteMotivo), isTrue);
+    });
+
+    test('milhar acima do teto de card nao some: implausivel', () {
+      final leitura = interpretarTela('com.ubercab.driver', const [
+        'Valor lido da tela',
+        'UberX',
+        'R\$ 1.234',
+        '50 km',
+        '60 min',
+        'Aceitar',
+      ]);
+      expect(leitura, isNotNull);
+      expect(leitura!.valor, 1234.00);
+      expect(leitura.valorImplausivel, isTrue);
     });
 
     test('tabela mostra etapas disparo/foto/ocr/pouso', () {

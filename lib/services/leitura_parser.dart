@@ -293,6 +293,7 @@ LeituraTela? interpretarTela(
   List<String> textosOriginais, {
   DateTime? quando,
   String captureId = '',
+  String origemIdentidade = '',
 }) {
   final app = appDoPacote(pacote);
   if (app == null || textosOriginais.isEmpty) return null;
@@ -333,6 +334,7 @@ LeituraTela? interpretarTela(
       fase: FaseCorrida.encerrada,
       fraca: true,
       captureId: captureId,
+      origemIdentidade: origemIdentidade,
     );
   }
 
@@ -511,12 +513,18 @@ LeituraTela? interpretarTela(
   // Lista de motivos ("Por que você está cancelando?" com
   // "passageiro não apareceu" como opção) NÃO é desfecho:
   // exige frase de cancelada ou taxa vista na mesma tela.
+  // Paridade com RegrasV3/MotorV3Regras.frasesCancelada:
+  // cancelamento pelo passageiro e desfecho proprio, nao
+  // aceite nem encerrada com valor integral. Reserva/
+  // agendamento cancelados seguem no ramo agendada acima.
   final fraseCancelada = _contem(linhas, [
     'corrida cancelada',
     'viagem cancelada',
     'solicitacao cancelada',
     'voce cancelou',
     'cancelamento confirmado',
+    'passageiro cancelou',
+    'cancelada pelo passageiro',
   ]);
   final noShow = _contem(linhas, [
     'passageiro nao apareceu',
@@ -930,9 +938,11 @@ LeituraTela? interpretarTela(
       }
       final v = parseNum(m.group(1)!);
       if (v <= 0 || v > MotorV3Regras.valorMaxEncerrada) continue;
-      // Valores acima do teto do card permanecem extraídos para
-      // diagnóstico/conferência; a plausibilidade os marca como
-      // implausíveis e impede confirmação, sem zerar o valor OCR.
+      // Teto de card (valorMaxCard) NAO apaga candidato na
+      // extracao: R$ 1.234 milhar com km/tempo e valor lido
+      // que nasce implausivel/conferir (plausibilidade
+      // abaixo), fora do bruto e editavel — apagar virava
+      // valor 0 e perdia a leitura (CI 51b351b).
       if (v > valorMaior) valorMaior = v;
       if (ehCard && !candidatos.any((c) => (c - v).abs() < 0.01)) {
         candidatos.add(v);
@@ -1565,7 +1575,7 @@ LeituraTela? interpretarTela(
       : plausTempoTela;
   bool plausivel(double v) =>
       v > 0 &&
-      v <= 600 &&
+      v <= MotorV3Regras.valorMaxCard &&
       (kmTotalPlaus <= 0 ||
           (v / kmTotalPlaus >= 0.4 && v / kmTotalPlaus <= 25)) &&
       (tempoPlausTotal <= 0 || v / tempoPlausTotal <= 15);
@@ -1590,6 +1600,7 @@ LeituraTela? interpretarTela(
         [if (lidoDaTela) 'Valor lido da tela', ...segmentosComValor[i]],
         quando: quando,
         captureId: captureId.isEmpty ? '' : '$captureId-seg${i + 1}',
+        origemIdentidade: origemIdentidade,
       );
       if (seg != null && seg.fase == FaseCorrida.oferta) {
         cardsSegmentados.add(seg);
@@ -1623,6 +1634,7 @@ LeituraTela? interpretarTela(
     tipoOferta: tipoOferta,
     exclusivaProvada: exclusivaProvada,
     captureId: captureId,
+    origemIdentidade: origemIdentidade,
     agendada: sinalAgendada,
     agendadaAceita: agendadaAceita,
     agendadaCancelada: agendadaCancelada,

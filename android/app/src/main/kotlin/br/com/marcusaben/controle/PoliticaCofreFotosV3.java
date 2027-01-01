@@ -70,6 +70,28 @@ final class PoliticaCofreFotosV3 {
         return slot != null && SLOTS.contains(slot);
     }
 
+    /**
+     * Foto encerrada_suspeita sem identidade de ciclo ganha
+     * id de PROVA declarado (reauditoria, parcial 2): a foto
+     * existe para o feedback sem fingir captureId de card/
+     * ciclo. Com identidade provada, o id dela e mantido.
+     */
+    static final String PREFIXO_ID_PROVA = "prova-encerrada-";
+
+    static String idProvaEncerradaSuspeita(String captureId,
+            String idGerado) {
+        if (captureId != null && !captureId.isEmpty()) {
+            return captureId;
+        }
+        return PREFIXO_ID_PROVA
+                + (idGerado == null ? "" : idGerado);
+    }
+
+    static boolean ehIdProvaDeclarado(String id) {
+        return id != null && id.startsWith(PREFIXO_ID_PROVA)
+                && id.length() > PREFIXO_ID_PROVA.length();
+    }
+
     /** Metadado POR SLOT (Imediato 6): cada foto carrega o
      *  proprio captureId/cycleId/hora; o metadado global e
      *  so compatibilidade da ultima foto, nunca a verdade

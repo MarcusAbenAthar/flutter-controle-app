@@ -251,6 +251,80 @@ public class MotorV3Test {
     }
 
     @Test
+    public void encerradaSoLigaCardRecenteComValorSecaoProvado() {
+        // Aceite provado liga mesmo sem valor de secao.
+        assertTrue(RegrasV3.encerradaLigaCardRecente(
+                1000, 3600000, 0, "exclusiva"));
+        // Card recente sem aceite: so com valor de secao.
+        assertTrue(RegrasV3.encerradaLigaCardRecente(
+                0, 600000, 36.18, "exclusiva"));
+        assertFalse(RegrasV3.encerradaLigaCardRecente(
+                0, 600000, 0, "exclusiva"));
+        // Card velho sem aceite nao liga nem com secao.
+        assertFalse(RegrasV3.encerradaLigaCardRecente(
+                0, 600001, 36.18, "exclusiva"));
+        // Vitrine nunca e aceite: radar/lista nao ligam.
+        assertFalse(RegrasV3.encerradaLigaCardRecente(
+                0, 60000, 36.18, "radar"));
+        assertFalse(RegrasV3.encerradaLigaCardRecente(
+                0, 60000, 36.18, "lista"));
+    }
+
+    @Test
+    public void fotoSuspeitaSemIdentidadeUsaIdProvaDeclarado() {
+        assertEquals("cap-provado",
+                PoliticaCofreFotosV3.idProvaEncerradaSuspeita(
+                        "cap-provado", "abc123"));
+        String prova = PoliticaCofreFotosV3
+                .idProvaEncerradaSuspeita(null, "abc123");
+        assertEquals("prova-encerrada-abc123", prova);
+        assertTrue(PoliticaCofreFotosV3
+                .ehIdProvaDeclarado(prova));
+        assertFalse(PoliticaCofreFotosV3
+                .ehIdProvaDeclarado("cap-provado"));
+        assertFalse(PoliticaCofreFotosV3
+                .ehIdProvaDeclarado("prova-encerrada-"));
+    }
+
+    @Test
+    public void faseComOlhoVenceLegadoEmAceiteECancelada() {
+        // Aceite na tela com botao residual: legado diria
+        // oferta, olho do dono diz aceita (enfileirarInterno
+        // usa esta fase, parcial 4).
+        assertEquals("aceita",
+                CorridaAccessibilityService
+                        .classificarFaseComOlho(
+                                "com.ubercab.driver",
+                                Arrays.asList(
+                                        "A caminho do passageiro",
+                                        "Aceitar",
+                                        "R$ 20,00",
+                                        "5 min (2,0 km)")));
+        // Cancelamento pelo passageiro e desfecho proprio.
+        assertEquals("cancelada",
+                CorridaAccessibilityService
+                        .classificarFaseComOlho(
+                                "com.ubercab.driver",
+                                Arrays.asList(
+                                        "Passageiro cancelou")));
+        assertEquals("cancelada",
+                CorridaAccessibilityService
+                        .classificarFaseComOlho(
+                                "com.app99.driver",
+                                Arrays.asList(
+                                        "Cancelada pelo passageiro")));
+        // Missao nunca vira encerrada/oferta.
+        assertEquals("ignorada",
+                CorridaAccessibilityService
+                        .classificarFaseComOlho(
+                                "com.ubercab.driver",
+                                Arrays.asList(
+                                        "Parabens! Voce ganhou R$ 28,00",
+                                        "Missao concluida",
+                                        "7/7 viagens")));
+    }
+
+    @Test
     public void detectorDerivaLayoutAlertaEm5FalhasEResetaNoSucesso() {
         DetectorDerivaLayoutV3 d = new DetectorDerivaLayoutV3();
         for (int i = 0; i < 4; i++) {

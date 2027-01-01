@@ -1405,6 +1405,11 @@ class ServicoLeituraCorrida {
               // gera por evento (reprocesso sem captureId
               // estável depende do tombstone por identidade).
               captureId: m['captureId'] as String? ?? '',
+              // Origem declarada da identidade cunhada no
+              // nativo (intencao-aceite/encerrada-sem-card
+              // sem card provado; card = identidade do card).
+              origemIdentidade:
+                  m['origemIdentidade'] as String? ?? '',
             ),
           );
         }

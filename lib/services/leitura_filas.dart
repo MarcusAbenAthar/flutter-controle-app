@@ -2008,6 +2008,7 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
       evento.textos,
       quando: evento.quando,
       captureId: captureIdEvento,
+      origemIdentidade: evento.origemIdentidade,
     );
     etapasPendentes.add((EtapaCiclo.capturado, ResultadoCiclo.ok, 'farejado'));
     if (leitura == null) {
@@ -2159,9 +2160,8 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
             conflitoOcr: conflitoOcr,
             valorImplausivel: leitura.valorImplausivel,
           );
-          // Uma confirmação preserva status e valor contra OCR tardio,
-          // mas divergência nova continua visível para conferência.
-          final conflitoEfetivo = conflitoOcr;
+          final conflitoEfetivo =
+              conflitoOcr && !confirmadaImutavelContraOcr(atual);
           final atualizada = atual.copiarCom(
             status: atual.valorPendente && valorCompletado > 0
                 ? 'fechada'
@@ -4522,6 +4522,61 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
         reajusteMotivo = 'suspeita-duplicidade';
       }
     }
+    // Motor V3 (reauditoria, parciais 1+3): invariantes
+    // ligadas no fechamento, nao so testadas isoladas.
+    // - Valor que nasce neste fechamento sem captureId
+    //   PROVADO (card casado, registro ou carimbo nativo do
+    //   evento; id gerado no Dart para rastreio nao prova
+    //   identidade) nasce Conferir, fora do bruto.
+    // - Missao/bonus contaminando linhas ou destino nunca
+    //   confirma valor: Conferir com motivo fechado.
+    // - Encerrada com identidade cunhada sem card
+    //   (origemIdentidade do payload) e sem card casado
+    //   nao confirma sozinha pelo valor da secao.
+    final captureIdProvado =
+        (cardConfirmado != null && !cardConfirmado.semDadosDeIdentidade)
+        ? cardConfirmado.captureId
+        : (base.captureId.isNotEmpty ? base.captureId : evento.captureId);
+    if (!confirmadoImutavel &&
+        !canceladaPorEspera &&
+        !ehCancelamentoAtual &&
+        leitura.fase == FaseCorrida.encerrada &&
+        valorFinalEfetivo > 0) {
+      final candidataFechamento = base.copiarCom(
+        valor: valorFinalEfetivo,
+        kmDestino: kmFinalPrevisto,
+        status: 'fechada',
+        captureId: captureIdProvado,
+      );
+      // Registro que ja nasceu com valor de card/aceite
+      // (legado sem captureId) nao rebaixa por final provado
+      // revisitado — Harley 23->33,03 e divergencia pequena
+      // v64 confirmam. Sem-capture morde quando o valor
+      // NASCE neste fechamento sem identidade provada.
+      if (base.valor <= 0 &&
+          exigeConferirSemCaptureId(candidataFechamento)) {
+        reajuste = true;
+        if (reajusteMotivo.isEmpty) {
+          reajusteMotivo = 'sem-capture-id';
+        }
+      } else if (missaoContaminaRegistro(
+        linhas: evento.textos,
+        destinoTexto: leitura.bairroDestino.isNotEmpty
+            ? leitura.bairroDestino
+            : base.bairroDestino,
+      )) {
+        reajuste = true;
+        if (reajusteMotivo.isEmpty) {
+          reajusteMotivo = 'missao-contamina-registro';
+        }
+      } else if (leitura.origemIdentidade == 'encerrada-sem-card' &&
+          cardConfirmado == null) {
+        reajuste = true;
+        if (reajusteMotivo.isEmpty) {
+          reajusteMotivo = 'encerrada-sem-card';
+        }
+      }
+    }
     double maior(double a, double b) => a > b ? a : b;
     final atualizada = base.copiarCom(
       // v61: promoção muda o dia pro dia da corrida real.
@@ -4804,7 +4859,7 @@ List<Corrida> destravarValidacaoCompativel(List<Corrida> todas) {
         c.status != 'fechada' ||
         c.valor <= 0 ||
         c.kmDestino <= 0 ||
-        c.captureId.isEmpty ||
+        exigeConferirSemCaptureId(c) ||
         motivoNuncaDestravaSozinho(c.reajusteMotivo) ||
         c.valorAmbiguo ||
         c.valorFinalVisto <= 0 ||
@@ -4902,7 +4957,9 @@ List<Corrida> expirarRascunhosPresos(List<Corrida> todas, DateTime agora) =>
         // print de 28/12). Só excesso provado mantém
         // reajuste; sem estimado, mantém a marca que havia.
         reajusteAConfirmar: c.valorAmbiguo ||
-                c.captureId.isEmpty ||
+                exigeConferirSemCaptureId(
+                  c.copiarCom(status: 'fechada'),
+                ) ||
                 motivoNuncaDestravaSozinho(c.reajusteMotivo) ||
                 c.kmDestino <= 0 ||
                 c.valorFinalVisto <= 0 ||

@@ -119,6 +119,11 @@ class LeituraTela {
   final bool exclusivaProvada;
   // Captura que gerou esta leitura (alta entropia, sem PII).
   final String captureId;
+  // Origem da identidade declarada pelo nativo no payload
+  // (Java->Dart): 'card', 'intencao-aceite' ou
+  // 'encerrada-sem-card' (cunhadas sem card provado); ''
+  // legado/sem carimbo. Nunca inventada no Dart.
+  final String origemIdentidade;
   // v61 agendada (referência 26/12): candidato separado;
   // aceitar grava agendamento, ganho só no embarque real.
   final bool agendada;
@@ -186,6 +191,7 @@ class LeituraTela {
     this.tipoOferta = '',
     this.exclusivaProvada = false,
     this.captureId = '',
+    this.origemIdentidade = '',
     this.agendada = false,
     this.agendadaAceita = false,
     this.agendadaCancelada = false,
@@ -212,11 +218,16 @@ class EventoLeitura {
   // mesmo captureId não ressuscita retrato consumido
   // (tombstone por captureId). Sem PII.
   final String captureId;
+  // Origem da identidade do payload nativo ('card',
+  // 'intencao-aceite', 'encerrada-sem-card'); '' = legado
+  // sem carimbo (identidade nao provada).
+  final String origemIdentidade;
   const EventoLeitura({
     required this.quando,
     required this.pacote,
     required this.textos,
     this.captureId = '',
+    this.origemIdentidade = '',
   });
 }
 

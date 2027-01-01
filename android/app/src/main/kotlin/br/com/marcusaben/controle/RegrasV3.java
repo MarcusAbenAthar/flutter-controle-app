@@ -463,6 +463,26 @@ final class RegrasV3 {
     }
 
     /**
+     * Encerrada so liga em card recente com valor de secao
+     * provado (reauditoria, parcial 4): aceite provado liga
+     * sempre; card sem aceite so com idade <= 10 min, valor
+     * da secao ultima-viagem/voce-ganhou > 0 e tipo que nao
+     * e vitrine (radar/lista nunca sao aceite). Sem isso a
+     * identidade cunhada e encerrada-sem-card declarada.
+     */
+    static boolean encerradaLigaCardRecente(long aceiteMs,
+            long idadeCardMs, double valorSecao,
+            String tipoOferta) {
+        if (aceiteMs > 0) return true;
+        if ("radar".equals(tipoOferta)
+                || "lista".equals(tipoOferta)) {
+            return false;
+        }
+        return idadeCardMs >= 0 && idadeCardMs <= 600000
+                && valorSecao > 0;
+    }
+
+    /**
      * Card 99 exclusivo sem botao (preservado do V1 — tocar no
      * cartao aceita, recusar e o X).
      */

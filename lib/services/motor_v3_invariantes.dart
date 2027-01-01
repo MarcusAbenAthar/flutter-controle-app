@@ -92,16 +92,29 @@ bool missaoContaminaRegistro({
   return MotorV3Regras.ehTextoDestinoContaminado(destinoTexto);
 }
 
-/// Confirmada com valorFinalVisto provado e imutavel: OCR
-/// tardio/conflito nao rebaixa nem reabre. Sem valor final
-/// visto (==0), confirmada tambem nao reabre por OCR
-/// tardio — so prova nova de encerrada decide.
+/// Confirmada com valorFinalVisto provado e igual ao valor:
+/// OCR tardio/conflito nao rebaixa nem reabre. Sem valor
+/// final visto (==0) NAO ha confirmacao provada — OCR
+/// divergente da mesma captura marca conferir sem
+/// sobrescrever (feedback 13, lote 4; CI 51b351b).
 bool confirmadaImutavelContraOcr(Corrida c) {
   return c.status == 'fechada' &&
       !c.reajusteAConfirmar &&
       !c.valorAmbiguo &&
       c.valor > 0 &&
-      c.kmDestino > 0;
+      c.kmDestino > 0 &&
+      c.valorFinalVisto > 0 &&
+      (c.valorFinalVisto - c.valor).abs() <
+          MotorV3Regras.toleranciaValorCentavos;
+}
+
+/// Identidade cunhada no nativo sem card provado
+/// (origemIdentidade propagada no payload Java->Dart):
+/// intencao de aceite ou encerrada sem card. Declarada,
+/// nunca disfarcada de identidade de card.
+bool origemIdentidadeCunhada(String origemIdentidade) {
+  return origemIdentidade == 'intencao-aceite' ||
+      origemIdentidade == 'encerrada-sem-card';
 }
 
 /// OCR tardio so promove pendente a confirmada com km de
@@ -130,6 +143,7 @@ bool motivoNuncaDestravaSozinho(String motivo) {
   return m.contains('duplicidade') ||
       m.contains('duplicada') ||
       m.contains('sem-capture') ||
+      m.contains('encerrada-sem-card') ||
       m.contains('km-viagem-ausente') ||
       m.contains('missao');
 }

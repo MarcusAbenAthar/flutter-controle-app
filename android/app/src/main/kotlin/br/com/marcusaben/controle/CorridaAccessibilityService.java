@@ -992,12 +992,13 @@ public class CorridaAccessibilityService extends AccessibilityService {
     /** Imediato 7: encerrada suspeita fotografa para o
      *  slot encerrada_suspeita (prova de feedback, cifrada,
      *  sem OCR e sem valor enfileirado). Throttle 60 s por
-     *  pacote; sem captureId nao guarda foto orfa. */
+     *  pacote. Sem identidade de ciclo, a foto nasce com id
+     *  de prova declarado (prova-encerrada-*), nunca com
+     *  captureId de card/ciclo inventado (parcial 2). */
     private void capturarFotoEncerradaSuspeita(String pacote,
             String captureId, long quando) {
         try {
-            if (captureId == null || captureId.isEmpty()
-                    || !monitoramentoLigado(this)) {
+            if (!monitoramentoLigado(this)) {
                 return;
             }
             synchronized (travaCapturas) {
@@ -1006,6 +1007,16 @@ public class CorridaAccessibilityService extends AccessibilityService {
                 if (quando - ultima < 60000) return;
                 ultimaFotoEncerradaSuspeitaMs.put(pacote,
                         quando);
+            }
+            final String idFoto = PoliticaCofreFotosV3
+                    .idProvaEncerradaSuspeita(captureId,
+                            novoCaptureId());
+            if (PoliticaCofreFotosV3
+                    .ehIdProvaDeclarado(idFoto)) {
+                registrarLogMascarado(
+                        "foto encerrada-suspeita sem identidade ("
+                        + appCurto(pacote)
+                        + "): id prova declarado");
             }
             takeScreenshot(Display.DEFAULT_DISPLAY, executorOcr,
                     new TakeScreenshotCallback() {
@@ -1031,12 +1042,27 @@ public class CorridaAccessibilityService extends AccessibilityService {
                     }
                     if (bitmap == null) return;
                     try {
+                        // Revalida a fase no callback (parcial
+                        // 2): tela que virou oferta/aceite/
+                        // outro app entre disparo e foto nao
+                        // vira prova de encerrada.
+                        String faseAgora = faseAtualPacote(
+                                pacote);
                         if (monitoramentoLigado(
                                 CorridaAccessibilityService
-                                        .this)) {
+                                        .this)
+                                && "encerrada".equals(
+                                        faseAgora)) {
                             guardarImagemFeedback(bitmap,
-                                    captureId, pacote,
+                                    idFoto, pacote,
                                     "encerrada", "encerrada");
+                        } else {
+                            registrarLogMascarado(
+                                    "foto encerrada-suspeita "
+                                    + "descartada ("
+                                    + appCurto(pacote)
+                                    + "): fase no callback="
+                                    + faseAgora);
                         }
                     } finally {
                         if (!bitmap.isRecycled()) {
@@ -2206,40 +2232,11 @@ public class CorridaAccessibilityService extends AccessibilityService {
                 } else {
                     contJanelasApp++;
                 }
-                String fase = faseDaTela(linhas);
-                // Imediato 1: olho do app dono participa da
-                // classificacao VIVA, nao so da foto. Missao
-                // rebaixa oferta/encerrada; cancelada/
-                // encerrada/aceita/andamento do olho vencem
-                // oferta legada; oferta do olho com sinal
-                // promove sem-fase/andamento-fraco. Sem sinal
-                // do olho, a fase legada continua (fallback
-                // declarado, nao dois olhos falsos).
-                {
-                    OlhosV3.LeituraOlho olho = OlhosV3.avaliar(
-                            pacoteJanela, linhas,
-                            temMinKm(linhas),
-                            !categoriaDaTela(linhas).isEmpty(),
-                            maiorValor(linhas), linhas.isEmpty());
-                    if ("ignorada".equals(olho.fase)
-                            && ("oferta".equals(fase)
-                                    || "encerrada".equals(fase))) {
-                        fase = "ignorada";
-                    } else if (("cancelada".equals(olho.fase)
-                            || "encerrada".equals(olho.fase)
-                            || "aceita".equals(olho.fase)
-                            || "andamento".equals(olho.fase))
-                            && !"espera".equals(fase)
-                            && !"embarque".equals(fase)) {
-                        fase = olho.fase;
-                    } else if ("oferta".equals(olho.fase)
-                            && olho.sinalCard
-                            && ("sem-fase".equals(fase)
-                                    || "andamento-fraco"
-                                            .equals(fase))) {
-                        fase = "oferta";
-                    }
-                }
+                // Imediato 1 + parcial 4: uma so classificacao
+                // com o olho do app dono, reusada no evento,
+                // em enfileirarInterno e na prioridade da fila.
+                String fase = classificarFaseComOlho(
+                        pacoteJanela, linhas);
                 String faseAnterior = ultimaFasePorPacote
                         .get(pacoteJanela);
                 // Captura alternativa segura (v90): sem o id
@@ -3898,6 +3895,45 @@ public class CorridaAccessibilityService extends AccessibilityService {
                 + "-" + b.length();
     }
 
+    /**
+     * Classificacao VIVA com o olho do app dono (Imediato 1
+     * + parcial 4): missao rebaixa oferta/encerrada;
+     * cancelada/encerrada/aceita/andamento do olho vencem
+     * oferta legada; oferta do olho com sinal promove
+     * sem-fase/andamento-fraco. Sem sinal do olho, a fase
+     * legada continua (fallback declarado, nao dois olhos
+     * falsos). Unico dono: evento, enfileirarInterno e
+     * prioridade da fila usam ESTA fase, nunca faseDaTela
+     * crua divergente da identidade resolvida no evento.
+     */
+    static String classificarFaseComOlho(String pacote,
+            List<String> linhas) {
+        String fase = faseDaTela(linhas);
+        OlhosV3.LeituraOlho olho = OlhosV3.avaliar(pacote,
+                linhas, temMinKm(linhas),
+                !categoriaDaTela(linhas).isEmpty(),
+                maiorValor(linhas), linhas.isEmpty());
+        if ("ignorada".equals(olho.fase)
+                && ("oferta".equals(fase)
+                        || "encerrada".equals(fase))) {
+            return "ignorada";
+        }
+        if (("cancelada".equals(olho.fase)
+                || "encerrada".equals(olho.fase)
+                || "aceita".equals(olho.fase)
+                || "andamento".equals(olho.fase))
+                && !"espera".equals(fase)
+                && !"embarque".equals(fase)) {
+            return olho.fase;
+        }
+        if ("oferta".equals(olho.fase) && olho.sinalCard
+                && ("sem-fase".equals(fase)
+                        || "andamento-fraco".equals(fase))) {
+            return "oferta";
+        }
+        return fase;
+    }
+
     /** "oferta"|"aceita"|"andamento"|"encerrada"|"cancelada"|"sem-fase"|"ignorada". */
     static String faseDaTela(List<String> linhas) {
         List<String> n = new ArrayList<>();
@@ -4193,7 +4229,10 @@ public class CorridaAccessibilityService extends AccessibilityService {
                 if (!texto.isEmpty()) linhas.add(texto);
             }
         }
-        String fase = faseDaTela(linhas);
+        // Mesma fase com olho do enfileirarInterno (parcial
+        // 4): prioridade nao diverge da classificacao viva.
+        String fase = classificarFaseComOlho(
+                evento.optString("pacote", ""), linhas);
         if ("andamento".equals(fase)) return 1;
         if ("oferta".equals(fase) || "aceita".equals(fase)
                 || "embarque".equals(fase) || "encerrada".equals(fase)
@@ -4217,7 +4256,12 @@ public class CorridaAccessibilityService extends AccessibilityService {
         // acessibilidade nao "dorme" de verdade: eventos
         // continuam chegando e a arvore e coletada; a economia
         // real e fila/parser/log/notificacao, nao a coleta.
-        String faseAtual = faseDaTela(linhas);
+        // Parcial 4: fase classificada COM o olho do app
+        // dono (a mesma do evento que resolveu a identidade),
+        // nunca faseDaTela crua — dedupe/amostra/snapshot/
+        // contagem/log nao divergem da classificacao viva.
+        String faseAtual = classificarFaseComOlho(pacote,
+                linhas);
         // v72 (item B): aceite/fase forte entre capturas marca
         // aparicao nova — proximo card fotografa mesmo com
         // assinatura igual (lista 99 sem texto).
@@ -4371,7 +4415,8 @@ public class CorridaAccessibilityService extends AccessibilityService {
                 getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String sufixoEncerradaForte = "";
         try {
-            String fase = faseDaTela(linhas);
+            // Mesma fase com olho ja classificada acima.
+            String fase = faseAtual;
             JSONArray fila = new JSONArray(
                     prefs.getString(KEY_FILA, "[]"));
             // v40: o primeiro card (oferta) entra na fila como
@@ -4399,6 +4444,23 @@ public class CorridaAccessibilityService extends AccessibilityService {
                 // (desconhecida sem prova).
                 if (captureId != null && !captureId.isEmpty()) {
                     evento.put("captureId", captureId);
+                    // Origem declarada da identidade cunhada
+                    // (parcial 3): card provado x intencao-
+                    // aceite x encerrada-sem-card viaja no
+                    // payload Java->Dart; Dart nao adivinha.
+                    // Captura desconhecida neste processo nao
+                    // declara origem (campo ausente = legado).
+                    Captura capturaPayload = capturaPorId(
+                            captureId);
+                    if (capturaPayload != null
+                            && capturaPayload.origemIdentidade
+                                    != null
+                            && !capturaPayload.origemIdentidade
+                                    .isEmpty()) {
+                        evento.put("origemIdentidade",
+                                capturaPayload
+                                        .origemIdentidade);
+                    }
                 }
                 if (tipoOfertaPayload != null
                         && !tipoOfertaPayload.isEmpty()) {
@@ -5225,8 +5287,15 @@ public class CorridaAccessibilityService extends AccessibilityService {
                 if (c != null && c.encerradaMs > 0) {
                     return mesmaJanelaDesfecho ? c.id : null;
                 }
-                if (c != null && (c.aceiteMs > 0
-                        || quando - c.quandoMs <= 600000)) {
+                // Parcial 4: card recente sem aceite so liga
+                // com valor de secao provado (e nunca radar/
+                // lista); sem prova, cunha encerrada-sem-card
+                // declarada abaixo em vez de herdar o card.
+                if (c != null && RegrasV3
+                        .encerradaLigaCardRecente(c.aceiteMs,
+                                quando - c.quandoMs,
+                                valorSecaoUltimaViagem(linhas),
+                                c.tipoOferta)) {
                     return c.id;
                 }
                 Captura semCard = new Captura(novoCaptureId(),

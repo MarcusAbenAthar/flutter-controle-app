@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../application/financial_repository.dart';
-import '../domain/brazilian_quantity_parser.dart';
 import '../domain/daily_entry.dart';
 import '../domain/money.dart';
 import '../domain/money_parser.dart';
@@ -99,10 +98,13 @@ class _DailyExpensesEditorState extends State<DailyExpensesEditor> {
     );
   }
 
+  Money _parseExpense(String value) =>
+      value.trim().isEmpty ? Money.zero : _moneyParser.parse(value) ?? Money(-1);
+
   Money get _parsedTotal =>
-      (_moneyParser.parse(_fuel.text) ?? Money.zero) +
-      (_moneyParser.parse(_food.text) ?? Money.zero) +
-      (_moneyParser.parse(_other.text) ?? Money.zero);
+      _parseExpense(_fuel.text) +
+      _parseExpense(_food.text) +
+      _parseExpense(_other.text);
 
   Widget _field(String label, TextEditingController controller) =>
       Padding(
@@ -116,9 +118,9 @@ class _DailyExpensesEditorState extends State<DailyExpensesEditor> {
       );
 
   Future<void> _save() async {
-    final fuel = _moneyParser.parse(_fuel.text);
-    final food = _moneyParser.parse(_food.text);
-    final other = _moneyParser.parse(_other.text);
+    final fuel = _parseExpense(_fuel.text);
+    final food = _parseExpense(_food.text);
+    final other = _parseExpense(_other.text);
     if (fuel == null ||
         food == null ||
         other == null ||

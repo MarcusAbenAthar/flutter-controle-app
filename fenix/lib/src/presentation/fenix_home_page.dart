@@ -6,6 +6,8 @@ import '../application/day_closing_reconciler.dart';
 import '../application/financial_repository.dart';
 import '../application/ride_repository.dart';
 import '../application/sync_metadata.dart';
+import '../domain/brazilian_quantity_parser.dart';
+import '../domain/daily_entry.dart';
 import '../domain/day_closing.dart';
 import '../domain/ride_reports.dart';
 import '../domain/trip.dart';
@@ -49,6 +51,7 @@ class FenixHomePage extends ConsumerWidget {
             final startOfDay = DateTime(now.year, now.month, now.day);
             final endOfDay = startOfDay.add(const Duration(days: 1));
             final rides = rideSnapshot.data!.values
+                .where((item) => !item.hasPendingWrites)
                 .map((item) => item.ride)
                 .toList(growable: false);
             final registeredToday = rides.where((ride) {
@@ -175,6 +178,16 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
   LegacyIncomeResolution _privateLegacyResolution =
       LegacyIncomeResolution.unresolved;
   bool _saving = false;
+
+  @override
+  void didUpdateWidget(covariant _DailyClosingPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.date != widget.date) {
+      _odometer.clear();
+      _appLegacyResolution = LegacyIncomeResolution.unresolved;
+      _privateLegacyResolution = LegacyIncomeResolution.unresolved;
+    }
+  }
 
   @override
   void dispose() {

@@ -193,10 +193,12 @@ class FirestoreFinancialRepository implements FinancialRepository {
       ),
       expenses: Money(version == 1 ? 0 : data['expensesCents'] as int),
       rideCount: data['rideCount'] as int,
-      totalRideDistanceMeters:
-          version == 1 ? 0 : data['totalRideDistanceMeters'] as int,
-      appTripDistanceMeters:
-          version == 1 ? 0 : data['appTripDistanceMeters'] as int,
+      totalRideDistanceMeters: version == 1
+          ? 0
+          : data['totalRideDistanceMeters'] as int,
+      appTripDistanceMeters: version == 1
+          ? 0
+          : data['appTripDistanceMeters'] as int,
     );
     closing.validate();
     return closing;

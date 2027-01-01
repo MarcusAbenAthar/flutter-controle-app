@@ -14,6 +14,9 @@ bool _localPlausivel(String t) {
   if (!RegExp(r'^[A-Za-zÀ-ÿ]').hasMatch(limpo)) return false;
   if (RegExp(r'\d{3,}').hasMatch(limpo)) return false;
   final l = _norm(limpo);
+  if (MotorV3Regras.ehTextoDestinoContaminado(limpo)) {
+    return false;
+  }
   if (RegExp(
     r'\b(rua|avenida|av\.|rodovia|estrada|alameda|travessa)\b',
   ).hasMatch(l)) {
@@ -290,6 +293,7 @@ LeituraTela? interpretarTela(
   List<String> textosOriginais, {
   DateTime? quando,
   String captureId = '',
+  String origemIdentidade = '',
 }) {
   final app = appDoPacote(pacote);
   if (app == null || textosOriginais.isEmpty) return null;
@@ -330,6 +334,7 @@ LeituraTela? interpretarTela(
       fase: FaseCorrida.encerrada,
       fraca: true,
       captureId: captureId,
+      origemIdentidade: origemIdentidade,
     );
   }
 
@@ -337,17 +342,36 @@ LeituraTela? interpretarTela(
   // (própria notificação do leitor, mídia), tendências de ganhos e
   // compartilhamento de status. Teste real 23/12: tudo isso entrou
   // como [sem-fase]/lixo e gerou registro zerado com destino-música.
+  // Motor V3 (ids 16/17/18): missão/bônus/parabéns/X de Y
+  // viagens NUNCA é encerrada nem fornece valor/destino,
+  // mesmo contendo "você ganhou". Card real com botão +
+  // tempo/km é protegido por ehTelaMissaoOuPromocao.
+  // Status: provisório — aguardando foto/árvore real de missão.
+  if (MotorV3Regras.ehTelaMissaoOuPromocao(textos)) {
+    return null;
+  }
   // v55 (rua 25/12 20:00): a tela inicial da Uber mistura
   // "Última viagem R$ X" com o carrossel "Tendências de
   // ganhos" — o bloqueio abaixo descartava a tela inteira e o
   // valor real da última corrida nunca chegava ao parser.
   // Encerramento forte vence o bloqueio.
-  final encerradaForte = _contem(linhas, [
-    'ultima viagem',
-    'ultima corrida',
-    'voce ganhou',
-    'como foi a viagem',
-  ]);
+  // Card real com Aceitar na tela nao vira encerrada por
+  // "voce ganhou"/ultima viagem de secao vizinha; essa
+  // linha e exclusao so-card nos candidatos abaixo.
+  final temAceitarNaTela = linhas.any(
+    (l) =>
+        l == 'aceitar' ||
+        l.startsWith('aceitar ') ||
+        RegExp(r'^aceitar\s*[•|\-]\s*r\$').hasMatch(l),
+  );
+  final encerradaForte =
+      !temAceitarNaTela &&
+      _contem(linhas, [
+        'ultima viagem',
+        'ultima corrida',
+        'voce ganhou',
+        'como foi a viagem',
+      ]);
   // v68 (feedback 16:39, campanha 99): tela "Ganho Garantido"
   // traz "Detalhes da corrida" + "Voce finalizou N corrida(s)"
   // + valores das fases (R$96/137/175) e era classificada
@@ -489,12 +513,18 @@ LeituraTela? interpretarTela(
   // Lista de motivos ("Por que você está cancelando?" com
   // "passageiro não apareceu" como opção) NÃO é desfecho:
   // exige frase de cancelada ou taxa vista na mesma tela.
+  // Paridade com RegrasV3/MotorV3Regras.frasesCancelada:
+  // cancelamento pelo passageiro e desfecho proprio, nao
+  // aceite nem encerrada com valor integral. Reserva/
+  // agendamento cancelados seguem no ramo agendada acima.
   final fraseCancelada = _contem(linhas, [
     'corrida cancelada',
     'viagem cancelada',
     'solicitacao cancelada',
     'voce cancelou',
     'cancelamento confirmado',
+    'passageiro cancelou',
+    'cancelada pelo passageiro',
   ]);
   final noShow = _contem(linhas, [
     'passageiro nao apareceu',
@@ -881,77 +911,38 @@ LeituraTela? interpretarTela(
   final candidatos = <double>[];
   for (var i = 0; i < linhas.length; i++) {
     final l = linhas[i];
-    if (_contem(
-          [l],
-          [
-            'taxa',
-            // v72 (log 27/12 15:46): "R$ 3,34 por deslocamento
-            // incl." virava segundo candidato, valor caía em
-            // "a confirmar" e km zerava. Deslocamento é parcela
-            // inclusa, não valor de corrida.
-            'deslocamento',
-            'desconto',
-            'pedagio',
-            'promocao',
-            'saldo',
-            'meta',
-            'dinheiro recebido',
-            'pago pelo passageiro',
-            'pago por esta corrida',
-            'descontos passageiro',
-            'metodo de pagamento',
-            'taxa99',
-            'tarifa base',
-            'dinamica incl',
-            'semanal',
-            'semana',
-            'bonus',
-            'indicacao',
-            'tendencia',
-            'adicional de',
-            'ganhe',
-            'conclua',
-            'a mais',
-            'dinamico',
-            'pico de ganhos',
-            'garantid',
-            'campanha',
-            'banner',
-            'ganhos do dia',
-            'total do dia',
-            'ganhos de hoje',
-            'total de hoje',
-            'ganhos hoje',
-            'ganho do dia',
-            'recebido hoje',
-          ],
-        ) &&
-        !((agendadaCancelada || cancelamento) &&
-            l.contains('taxa de cancelamento'))) {
+    final permiteTaxaCancelamento =
+        (agendadaCancelada || cancelamento) &&
+        l.contains('taxa de cancelamento');
+    // Card: exclusao so-card (voce ganhou/ultima viagem/
+    // seus ganhos) ligada; encerrada: exclusao comum, para
+    // o valor final da secao continuar legivel.
+    final linhaExcluida = ehCard
+        ? MotorV3Regras.linhaExcluidaCardOferta(l)
+        : MotorV3Regras.linhaValorExcluida(l);
+    if (linhaExcluida && !permiteTaxaCancelamento) {
       continue;
     }
+    if (_contem([l], ['taxa', 'deslocamento']) && !permiteTaxaCancelamento) {
+      // Ainda permite valor principal se a linha tiver separador
+      // com token-level exclusion abaixo — mas pula quando não
+      // houver múltiplos valores ou for só taxa/deslocamento.
+      if (!l.contains('•') && !l.contains('·') && !l.contains('|')) {
+        continue;
+      }
+    }
     for (final m in reValor.allMatches(textos[i].toLowerCase())) {
-      if (m.start > 0 && textos[i][m.start - 1] == '+') continue;
-      final depois = textos[i].substring(m.end).trimLeft().toLowerCase();
-      final antes = textos[i].substring(0, m.start).trim().toLowerCase();
-      // Três valores no card real (imagem do pacote feedback
-      // 13: principal R$ 13,90, R$ 1,91/km, R$ 1,02 por
-      // espera): R$/km, R$/min, R$/hora e taxa de espera são
-      // campos nomeados, NUNCA candidatos a valor da corrida
-      // — em qualquer grafia ("R$1,91/km", "R$ 1,91 / km",
-      // "R$ 1,02 por espera", "Espera: R$ 1,02"). Sem isto o
-      // segundo candidato marcava o card ambíguo e zerava
-      // km/categoria sem dono.
-      if (RegExp(
-            r'^(?:/\s*(?:km|min|hora)\b|(?:por|de)\s+(?:km|min|hora|espera)\b|espera\b)',
-          ).hasMatch(depois) ||
-          antes.endsWith('espera') ||
-          antes.endsWith('espera:') ||
-          antes.contains('de espera')) {
+      if (MotorV3Regras.tokenValorExcluido(textos[i], m.start, m.end) &&
+          !permiteTaxaCancelamento) {
         continue;
       }
       final v = parseNum(m.group(1)!);
-      if (v <= 0 || v > 2000) continue;
+      if (v <= 0 || v > MotorV3Regras.valorMaxEncerrada) continue;
+      // Teto de card (valorMaxCard) NAO apaga candidato na
+      // extracao: R$ 1.234 milhar com km/tempo e valor lido
+      // que nasce implausivel/conferir (plausibilidade
+      // abaixo), fora do bruto e editavel — apagar virava
+      // valor 0 e perdia a leitura (CI 51b351b).
       if (v > valorMaior) valorMaior = v;
       if (ehCard && !candidatos.any((c) => (c - v).abs() < 0.01)) {
         candidatos.add(v);
@@ -1061,11 +1052,7 @@ LeituraTela? interpretarTela(
       var m = reValor.firstMatch(textos[i].toLowerCase());
       m ??= RegExp(r'(\d{1,4},\d{2})\b').firstMatch(l);
       if (m == null) continue;
-      if (m.start > 0 && textos[i][m.start - 1] == '+') continue;
-      final depois = textos[i].substring(m.end).trimLeft().toLowerCase();
-      if (RegExp(
-        r'^(?:/\s*(?:km|min|hora)\b|(?:por|de)\s+(?:km|min|hora|espera)\b|espera\b)',
-      ).hasMatch(depois)) {
+      if (MotorV3Regras.tokenValorExcluido(textos[i], m.start, m.end)) {
         continue;
       }
       final v = parseNum(m.group(1)!);
@@ -1588,7 +1575,7 @@ LeituraTela? interpretarTela(
       : plausTempoTela;
   bool plausivel(double v) =>
       v > 0 &&
-      v <= 600 &&
+      v <= MotorV3Regras.valorMaxCard &&
       (kmTotalPlaus <= 0 ||
           (v / kmTotalPlaus >= 0.4 && v / kmTotalPlaus <= 25)) &&
       (tempoPlausTotal <= 0 || v / tempoPlausTotal <= 15);
@@ -1613,6 +1600,7 @@ LeituraTela? interpretarTela(
         [if (lidoDaTela) 'Valor lido da tela', ...segmentosComValor[i]],
         quando: quando,
         captureId: captureId.isEmpty ? '' : '$captureId-seg${i + 1}',
+        origemIdentidade: origemIdentidade,
       );
       if (seg != null && seg.fase == FaseCorrida.oferta) {
         cardsSegmentados.add(seg);
@@ -1646,6 +1634,7 @@ LeituraTela? interpretarTela(
     tipoOferta: tipoOferta,
     exclusivaProvada: exclusivaProvada,
     captureId: captureId,
+    origemIdentidade: origemIdentidade,
     agendada: sinalAgendada,
     agendadaAceita: agendadaAceita,
     agendadaCancelada: agendadaCancelada,

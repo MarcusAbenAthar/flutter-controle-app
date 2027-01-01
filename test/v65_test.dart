@@ -227,7 +227,9 @@ void main() {
         ],
       );
       expect(r.tocadas.single.valor, 10.54);
-      expect(r.tocadas.single.valorConfirmado, 10.54);
+      // Motor V3 (feedback 17/18): viagem 0 km vai para Conferir.
+      expect(r.tocadas.single.reajusteAConfirmar, isTrue);
+      expect(r.tocadas.single.valorConfirmado, 0);
     });
   });
 

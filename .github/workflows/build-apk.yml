@@ -54,6 +54,10 @@ jobs:
           APK=build/app/outputs/flutter-apk/app-direta-release.apk
           unzip -p "$APK" classes.dex | strings | grep -q MainActivity
           unzip -p "$APK" classes.dex | strings | grep -q CorridaAccessibilityService
+          unzip -p "$APK" classes.dex | strings | grep -q RegrasV3
+          unzip -p "$APK" classes.dex | strings | grep -q OlhosV3
+          unzip -p "$APK" classes.dex | strings | grep -q PortaoColetaV3
+          unzip -p "$APK" classes.dex | strings | grep -q PoliticaCofreFotosV3
           cp "$APK" "controle-release-${GITHUB_REF_NAME}.apk"
           gh release create "$GITHUB_REF_NAME" "controle-release-${GITHUB_REF_NAME}.apk" --title "$GITHUB_REF_NAME" --notes "APK do app Controle — versão ${GITHUB_REF_NAME} (arm64)." || gh release upload "$GITHUB_REF_NAME" "controle-release-${GITHUB_REF_NAME}.apk" --clobber
 

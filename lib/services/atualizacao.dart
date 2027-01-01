@@ -257,9 +257,9 @@ String textoEstadoAtualizacaoManual(
       return 'Você está atualizado: esta é a versão mais recente.';
     case EstadoBotaoAtualizacao.disponivel:
       return corridaAberta
-          ? 'Nova versão $versaoNova disponível. Você está em '
-                'corrida: baixe e instale quando ela fechar, '
-                'para não interromper nada.'
+          ? 'Nova versão $versaoNova disponível. Você pode '
+                'baixar e atualizar agora se quiser (o aviso '
+                'automático espera a corrida fechar).'
           : 'Nova versão $versaoNova disponível. Toque para '
                 'baixar; instalar pede seu toque e a confirmação '
                 'do Android.';
@@ -269,9 +269,9 @@ String textoEstadoAtualizacaoManual(
           : 'Baixando a versão $versaoNova…';
     case EstadoBotaoAtualizacao.pronta:
       return corridaAberta
-          ? 'Versão $versaoNova baixada e conferida. O aviso '
-                'espera a corrida fechar; instale quando estiver '
-                'parado.'
+          ? 'Versão $versaoNova baixada e conferida. Toque para '
+                'instalar quando quiser (o aviso automático espera '
+                'a corrida fechar).'
           : 'Versão $versaoNova baixada e conferida. Um toque '
                 'instala; o Android pede a confirmação final.';
     case EstadoBotaoAtualizacao.erro:

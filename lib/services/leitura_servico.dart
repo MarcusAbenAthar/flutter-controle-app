@@ -102,6 +102,10 @@ class EstadoLeitor {
   // o anel do log) e declaração de truncamento, quando houve.
   final String placarFalhasTexto;
   final String truncamentoDiagnostico;
+  // Motor V3: detector de deriva de layout (Uber/99) e
+  // resumo dos 4 slots fechados do cofre de fotos.
+  final String flagsDerivaLayout;
+  final String cofreFotosResumo;
   const EstadoLeitor({
     this.servicoAtivo = false,
     this.servicoConectado = false,
@@ -160,6 +164,8 @@ class EstadoLeitor {
     this.watchdogLinhaTempo = '',
     this.placarFalhasTexto = '',
     this.truncamentoDiagnostico = '',
+    this.flagsDerivaLayout = '',
+    this.cofreFotosResumo = '',
   });
 
   /// Lendo telas de verdade agora: habilitado E conectado E
@@ -481,54 +487,13 @@ String montarManifestoFeedback({
 String textoContadoresPorCaptureId({
   required String logMascarado,
   required List<Corrida> corridasRecentes,
+  String flagsDeriva = '',
 }) {
-  final formato = RegExp(r'^[A-Za-z0-9._-]+$');
-  final transicoes = <String, int>{};
-  for (final m in RegExp(r'cap=([A-Za-z0-9._-]+)').allMatches(logMascarado)) {
-    final id = m.group(1)!;
-    transicoes[id] = (transicoes[id] ?? 0) + 1;
-  }
-  final corridas = <String, int>{};
-  var semCaptureId = 0;
-  var omitidos = 0;
-  for (final c in corridasRecentes) {
-    if (c.captureId.isEmpty) {
-      semCaptureId++;
-    } else if (!formato.hasMatch(c.captureId)) {
-      omitidos++;
-    } else {
-      corridas[c.captureId] = (corridas[c.captureId] ?? 0) + 1;
-    }
-  }
-  final ids = {...transicoes.keys, ...corridas.keys}.toList()
-    ..sort((a, b) {
-      final totalA = (transicoes[a] ?? 0) + (corridas[a] ?? 0);
-      final totalB = (transicoes[b] ?? 0) + (corridas[b] ?? 0);
-      final porTotal = totalB.compareTo(totalA);
-      return porTotal != 0 ? porTotal : a.compareTo(b);
-    });
-  if (ids.isEmpty) {
-    return 'Nenhum captureId disponível neste pacote '
-        '(nada inventado).'
-        '${semCaptureId > 0 ? ' Corridas recentes sem captureId: $semCaptureId.' : ''}'
-        '${omitidos > 0 ? ' Ids fora do formato omitidos: $omitidos.' : ''}';
-  }
-  const maximo = 50;
-  final linhas = <String>[
-    '${ids.length} captureId(s): transições no log + '
-        'corridas recentes por captura.',
-    for (final id in ids.take(maximo))
-      '- $id: ${transicoes[id] ?? 0} transição(ões) no log, '
-          '${corridas[id] ?? 0} corrida(s) recente(s)',
-    if (ids.length > maximo)
-      '… e mais ${ids.length - maximo} captureId(s) fora '
-          'desta lista (corte declarado).',
-    if (semCaptureId > 0)
-      'Corridas recentes sem captureId: $semCaptureId.',
-    if (omitidos > 0)
-      'Ids fora do formato omitidos: $omitidos.',
-  ];
-  return linhas.join('\n');
+  return tabelaResumoCaptureIdV3(
+    logMascarado: logMascarado,
+    corridasRecentes: corridasRecentes,
+    flagsDeriva: flagsDeriva,
+  );
 }
 
 /// Pacote de feedback de um toque (Marcus 31/12): base do
@@ -569,7 +534,13 @@ String montarPacoteFeedback({
       textoContadoresPorCaptureId(
         logMascarado: logMascarado,
         corridasRecentes: corridasRecentes,
+        flagsDeriva: estado.flagsDerivaLayout,
       ),
+    )
+    ..writeln(
+      estado.cofreFotosResumo.isEmpty
+          ? 'Cofre de fotos V3: aguardando leitura nativa.'
+          : 'Cofre de fotos V3: ${estado.cofreFotosResumo}',
     )
     ..writeln()
     // v71 placar por sigla separado por versão de captura +
@@ -790,6 +761,8 @@ EstadoLeitor estadoLeitorDeMapa(Map<String, dynamic>? m) {
     watchdogLinhaTempo: m?['watchdogLinhaTempo'] as String? ?? '',
     placarFalhasTexto: m?['placarFalhasTexto'] as String? ?? '',
     truncamentoDiagnostico: m?['truncamentoDiagnostico'] as String? ?? '',
+    flagsDerivaLayout: m?['flagsDerivaLayout'] as String? ?? '',
+    cofreFotosResumo: m?['cofreFotosResumo'] as String? ?? '',
   );
 }
 
@@ -1432,6 +1405,11 @@ class ServicoLeituraCorrida {
               // gera por evento (reprocesso sem captureId
               // estável depende do tombstone por identidade).
               captureId: m['captureId'] as String? ?? '',
+              // Origem declarada da identidade cunhada no
+              // nativo (intencao-aceite/encerrada-sem-card
+              // sem card provado; card = identidade do card).
+              origemIdentidade:
+                  m['origemIdentidade'] as String? ?? '',
             ),
           );
         }

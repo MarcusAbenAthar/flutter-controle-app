@@ -111,10 +111,21 @@ void main() {
   });
 
   group('v82 card Uber sem valor (16:40/16:55)', () {
-    final servico = File(
-      'android/app/src/main/kotlin/br/com/marcusaben/controle/'
-      'CorridaAccessibilityService.java',
-    ).readAsStringSync();
+    final servico =
+        File(
+          'android/app/src/main/kotlin/br/com/marcusaben/controle/'
+          'CorridaAccessibilityService.java',
+        ).readAsStringSync() +
+        '\n' +
+        File(
+          'android/app/src/main/kotlin/br/com/marcusaben/controle/'
+          'RegrasV3.java',
+        ).readAsStringSync() +
+        '\n' +
+        File(
+          'android/app/src/main/kotlin/br/com/marcusaben/controle/'
+          'PortaoColetaV3.java',
+        ).readAsStringSync();
     test('maiorValor exclui R\$ que o parser Dart descarta', () {
       for (final termo in [
         'ganhos do dia',
@@ -123,7 +134,7 @@ void main() {
         'ultima viagem',
         'voce ganhou',
       ]) {
-        expect(servico, contains('n.contains("$termo")'));
+        expect(servico, contains('"$termo"'));
       }
     });
     test('portões pré-OCR registram motivo (prova na próxima)', () {
@@ -149,10 +160,16 @@ void main() {
     });
     test('teto-coletas e rechecagem são por pacote; '
         'arvore-vazia recheca; captura-preta repete', () {
-      final servico = File(
-        'android/app/src/main/kotlin/br/com/marcusaben/controle/'
-        'CorridaAccessibilityService.java',
-      ).readAsStringSync();
+      final servico =
+          File(
+            'android/app/src/main/kotlin/br/com/marcusaben/controle/'
+            'CorridaAccessibilityService.java',
+          ).readAsStringSync() +
+          '\n' +
+          File(
+            'android/app/src/main/kotlin/br/com/marcusaben/controle/'
+            'PortaoColetaV3.java',
+          ).readAsStringSync();
       expect(servico, contains('"throttle-sem-sinal-forte"'));
       expect(servico, contains('"teto-de-coletas"'));
       expect(servico, contains('"arvore-vazia"'));

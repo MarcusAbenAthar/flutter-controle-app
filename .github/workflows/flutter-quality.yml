@@ -1,10 +1,14 @@
 name: Flutter quality
 # Integration revision: apply tolerance only to v14 backup preview tests.
+# Motor V3 audit: run against the isolated complement branch.
 
 on:
   push:
     branches:
       - main
+      - v3-antigravity
+      - audit/motor-v3-complemento-20270101
+      - fix/motor-v3-piloto-20270101
       - release/v93-20261231
       - fix/v90-integridade-casamento-20261230
       - fix/feedback13-fragmento-20261231
@@ -62,6 +66,15 @@ jobs:
         # Erros e warnings continuam fatais; infos não bloqueiam a suíte.
         run: flutter analyze --no-fatal-infos --fatal-warnings
 
+      - name: Motor V3 privacy guard (fixtures/config)
+        run: |
+          if [ -d test/fixtures/rua ]; then
+            if grep -rnE '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}' test/fixtures/rua; then
+              echo "::error::Possível e-mail encontrado em test/fixtures/rua"
+              exit 1
+            fi
+          fi
+
       - name: Test
         # Falha nomeada na annotation: log completo exige admin,
         # o nome do teste que quebrou tem que ser publico.
@@ -100,9 +113,47 @@ jobs:
             exit 1
           }
 
+      - name: V3 production wiring gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          SERVICE=android/app/src/main/kotlin/br/com/marcusaben/controle/CorridaAccessibilityService.java
+          grep -Fq 'OlhosV3.avaliar(' "$SERVICE" || { echo "::error::OlhosV3 não está ligado ao serviço de produção"; exit 1; }
+          grep -Fq 'RegrasV3.ehTelaMissaoOuPromocao(r.linhas)' "$SERVICE" || { echo "::error::OCR sem filtro de missão no caminho de produção"; exit 1; }
+          grep -Fq 'return true;' "$SERVICE" || exit 1
+
       - name: Build direta debug
         run: flutter build apk --debug --flavor direta
 
       - name: Build loja debug
         run: flutter build apk --debug --flavor loja
+
+      - name: APK DEX gate (direta + loja)
+        shell: bash
+        run: |
+          set -euo pipefail
+          verify_dex() {
+            local apk="$1"
+            local label="$2"
+            test -s "$apk" || { echo "::error::$label APK ausente"; exit 1; }
+            local dex_entries
+            dex_entries="$(unzip -Z1 "$apk" | grep -E '^classes([0-9]+)?[.]dex$' || true)"
+            test -n "$dex_entries" || { echo "::error::$label APK sem DEX"; exit 1; }
+            local dump
+            dump="$(mktemp)"
+            while IFS= read -r entry; do
+              unzip -p "$apk" "$entry" >> "$dump"
+            done <<< "$dex_entries"
+            for symbol in MainActivity CorridaAccessibilityService OlhosV3 PortaoColetaV3 RegrasV3 PoliticaCofreFotosV3; do
+              if ! strings "$dump" | grep -Fq "$symbol"; then
+                echo "::error::$label APK não contém símbolo DEX $symbol"
+                rm -f "$dump"
+                exit 1
+              fi
+            done
+            rm -f "$dump"
+            echo "$label APK DEX verificado ($dex_entries)"
+          }
+          verify_dex build/app/outputs/flutter-apk/app-direta-debug.apk direta
+          verify_dex build/app/outputs/flutter-apk/app-loja-debug.apk loja
 

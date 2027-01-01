@@ -120,6 +120,12 @@ public class LeituraCorridaChannel {
                     estado.put("truncamentoDiagnostico",
                             CapacidadeDiagnostico
                                     .textoTruncamento(activity));
+                    estado.put("flagsDerivaLayout",
+                            CorridaAccessibilityService
+                                    .resumoDerivaLayout());
+                    estado.put("cofreFotosResumo",
+                            CorridaAccessibilityService
+                                    .resumoSlotsCofreFotos(activity));
                     estado.put("heartbeatMs", heartbeatMs);
                     estado.put("conectadoMs", prefs.getLong(
                             CorridaAccessibilityService
@@ -968,14 +974,61 @@ public class LeituraCorridaChannel {
                     }
                     saida.closeEntry();
                 }
+                // Imediato 6: cofre inteiro no pacote — os 4
+                // slots relevantes saem, cada foto com o
+                // metadado DO SLOT (captureId/cycleId/hora),
+                // nunca o global de outra foto.
+                StringBuilder cofreTxt = new StringBuilder();
+                for (String slot
+                        : PoliticaCofreFotosV3.SLOTS) {
+                    byte[] slotBytes = CorridaAccessibilityService
+                            .lerImagemSlotBytes(activity, slot);
+                    String[] meta = CorridaAccessibilityService
+                            .metadadoImagemSlot(activity, slot);
+                    if (slotBytes == null
+                            || slotBytes.length == 0
+                            || meta[2].isEmpty()) {
+                        cofreTxt.append(slot)
+                                .append("=vazio\n");
+                        continue;
+                    }
+                    long slotMs = 0;
+                    try {
+                        slotMs = Long.parseLong(meta[1]);
+                    } catch (Throwable ignored) {
+                    }
+                    String slotCaptureCurto = meta[2].length() >= 8
+                            ? meta[2].substring(0, 8) : meta[2];
+                    cofreTxt.append(slot)
+                            .append(" captureId=").append(meta[2])
+                            .append(" cycleId=").append(meta[3])
+                            .append(" cyclePendente=")
+                            .append(meta[4])
+                            .append(" pacote=").append(meta[5])
+                            .append(" tipo=").append(meta[6])
+                            .append(" coletadaMs=")
+                            .append(meta[1])
+                            .append(" versao=").append(meta[0])
+                            .append("\n");
+                    saida.putNextEntry(new java.util.zip.ZipEntry(
+                            "cofre-" + slot + "-capture-"
+                                    + slotCaptureCurto + ".jpg"));
+                    if (!escreverImagemComFaixa(slotBytes,
+                            meta[0], slotMs, slotCaptureCurto,
+                            saida)) {
+                        saida.write(slotBytes);
+                    }
+                    saida.closeEntry();
+                }
+                saida.putNextEntry(new java.util.zip.ZipEntry(
+                        "cofre_slots.txt"));
+                saida.write(cofreTxt.toString().getBytes(
+                        java.nio.charset.StandardCharsets.UTF_8));
+                saida.closeEntry();
             }
-            // Origem local apagada apos montar o pacote; o zip
-            // de compartilhamento expira em 15 min (limpeza na
-            // abertura/proximo feedback + agendamento abaixo).
-            if (comImagem) {
-                CorridaAccessibilityService
-                        .apagarImagemFeedback(activity);
-            }
+            // A criacao do ZIP nao comprova envio: o chooser pode
+            // ser cancelado ou o app de destino pode falhar. Mantem a
+            // origem cifrada ate o proximo ciclo explicito do cofre.
             new android.os.Handler(android.os.Looper.getMainLooper())
                     .postDelayed(() -> {
                         try {

@@ -152,7 +152,11 @@ void main() {
       expect(c.valor, 12.22);
       expect(c.status, 'fechada');
       expect(c.valorPendente, isFalse);
-      expect(c.valorConfirmado, 12.22);
+      // Motor V3 (feedback 17/18): sem km de viagem, valor cheio
+      // vai para Conferir (fora do bruto) até completar o km.
+      expect(c.reajusteAConfirmar, isTrue);
+      expect(c.reajusteMotivo, 'km-viagem-ausente');
+      expect(c.valorConfirmado, 0);
       // Desfecho no log mascarado.
       expect(
         r.avisos.any(

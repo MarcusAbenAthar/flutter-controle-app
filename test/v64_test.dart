@@ -242,7 +242,7 @@ void main() {
             valorDoCard: true,
             inicio: h(6, 54),
             fim: h(7, 9),
-          ),
+          ).copiarCom(kmDestino: 5.0),
         ],
         eventos: [
           ev(h(7, 10), ['Última viagem de Comfort', 'R\$ 13,39']),

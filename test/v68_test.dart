@@ -117,12 +117,16 @@ void main() {
       atualizadaMs: h(16, 33, 6).millisecondsSinceEpoch,
     );
 
-    test('16:39 fecha; v77 duracao compativel confirma sem conferir', () {
+    test('16:39 fecha; sem valor final observado continua em conferir', () {
       final alteradas = expirarRascunhosPresos([rascunho()], h(16, 39, 26));
       final c = alteradas.single;
       expect(c.status, 'fechada');
       expect(c.valor, 7.60);
-      expect(c.reajusteAConfirmar, isFalse); // v77: sem excesso, confirma
+      // A duração é compatível, mas o cronômetro não prova o
+      // valor final. A corrida fecha sem sair da fila de conferência.
+      expect(c.reajusteAConfirmar, isTrue);
+      expect(c.valorLidoDaTela, isTrue);
+      expect(c.confirmado, isFalse);
       expect(c.fimMs, h(16, 33, 6).millisecondsSinceEpoch);
     });
 

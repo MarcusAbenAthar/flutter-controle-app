@@ -1102,6 +1102,10 @@ class FilaOfertas {
       if (c.kmIda > 0 && leitura.kmIda > 0) {
         pontos -= (c.kmIda - leitura.kmIda).abs();
       }
+      if (c.kmDestino > 0 && leitura.kmDestino > 0) {
+        final diffKmDest = (c.kmDestino - leitura.kmDestino).abs();
+        pontos += diffKmDest <= 0.2 ? 25 : -diffKmDest * 2;
+      }
       if (c.tempoIdaMin > 0 && leitura.tempoIdaMin > 0) {
         pontos -= (c.tempoIdaMin - leitura.tempoIdaMin).abs() / 2;
       }
@@ -2004,6 +2008,7 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
       evento.textos,
       quando: evento.quando,
       captureId: captureIdEvento,
+      origemIdentidade: evento.origemIdentidade,
     );
     etapasPendentes.add((EtapaCiclo.capturado, ResultadoCiclo.ok, 'farejado'));
     if (leitura == null) {
@@ -2146,12 +2151,17 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
           // marcado conferir, fora do bruto, editável. Sem
           // duplicar nem sobrescrever valor já presente
           // (divergente mantém o atual e marca conferir).
-          final promoveConfirmada =
-              atual.valorPendente &&
-              atual.valor <= 0 &&
-              valorCompletado > 0 &&
-              !conflitoOcr &&
-              !leitura.valorImplausivel;
+          // Invariante V3: km0 nao promove a confirmada;
+          // confirmada provada nao rebaixa por conflito OCR.
+          final promoveConfirmada = ocrTardioPodePromoverConfirmada(
+            atual: atual,
+            valorCompletado: valorCompletado,
+            kmDestinoCompletado: kmDestinoCompletado,
+            conflitoOcr: conflitoOcr,
+            valorImplausivel: leitura.valorImplausivel,
+          );
+          final conflitoEfetivo =
+              conflitoOcr && !confirmadaImutavelContraOcr(atual);
           final atualizada = atual.copiarCom(
             status: atual.valorPendente && valorCompletado > 0
                 ? 'fechada'
@@ -2165,13 +2175,13 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
                 : atual.valorLidoDaTela,
             valorAmbiguo: promoveConfirmada
                 ? false
-                : atual.valorAmbiguo || conflitoOcr,
+                : atual.valorAmbiguo || conflitoEfetivo,
             reajusteAConfirmar: promoveConfirmada
                 ? false
-                : atual.reajusteAConfirmar || conflitoOcr,
+                : atual.reajusteAConfirmar || conflitoEfetivo,
             reajusteMotivo: promoveConfirmada
                 ? ''
-                : conflitoOcr
+                : conflitoEfetivo
                 ? 'extracao-ambigua'
                 : atual.reajusteMotivo,
             kmIda: kmIdaCompletado,
@@ -4442,29 +4452,130 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
     // o card (Harley 23,00 → 33,03 com excesso de km provado,
     // base ainda rascunho). Correção de confirmada é manual,
     // na aba Corridas — nunca releitura automática.
-    // Exceção provada: final maior COM excesso de km/tempo
-    // contra o card ainda corrige confirmada sem final visto
-    // (Harley 23,00 → 33,03); sem prova, imutável.
+    // Motor V3 (feedback 14 + invariante de imutabilidade):
+    // - Se valorFinalVisto > 0 ja foi aplicado (ou confirmada
+    //   com fechamento final real), eh 100% IMUTAVEL — nem
+    //   final menor nem maior reabre para reajuste nem altera
+    //   valor/valorFinalVisto (fecha o buraco do feedback 14).
+    // - Se ainda esta so com estimativa de card (valorFinalVisto == 0),
+    //   a PRIMEIRA tela final pode aplicar excecao provada
+    //   (Harley 23->33,03 com excesso de km/tempo), divergencia
+    //   pequena (13,26->13,39) ou marcar reajuste em divergencia
+    //   grande/final menor — preservando feedback5 e v64.
     final excessoProvadoFinal =
-        (base.kmDestino > 0 &&
-            leitura.kmDestino > base.kmDestino * 1.2) ||
+        (base.kmDestino > 0 && leitura.kmDestino > base.kmDestino * 1.2) ||
         (base.tempoEstimadoMin > 0 &&
             leitura.tempoMin > base.tempoEstimadoMin * 1.2);
     final confirmadoImutavel =
         base.confirmado &&
         base.valor > 0 &&
         (base.valorFinalVisto > 0 ||
-            (valorFinalVisto > base.valor * 3 &&
-                !excessoProvadoFinal)) &&
-        // Final menor sem prova completa segue marcando
-        // reajuste na primeira tela final (regra vigente);
-        // imutável protege contra maior sem prova/total do dia.
-        !(valorFinalVisto > 0 && valorFinalVisto < base.valor);
+            (valorFinalVisto > base.valor * 3 && !excessoProvadoFinal));
     if (confirmadoImutavel) {
       valorAplicado = base.valor;
       finalAplicado = false;
       reajuste = false;
       reajusteMotivo = '';
+    }
+    // Motor V3 (feedback 17/18): encerrada com valor cheio e
+    // km de viagem zero/ausente NUNCA fecha no bruto — fica em
+    // Conferir (km-viagem-ausente) até completar.
+    final kmFinalPrevisto = leitura.fase == FaseCorrida.encerrada &&
+            leitura.kmDestino > 0
+        ? leitura.kmDestino
+        : (base.kmDestino > leitura.kmDestino
+              ? base.kmDestino
+              : leitura.kmDestino);
+    final valorFinalEfetivo = valorAplicado > 0 ? valorAplicado : base.valor;
+    final ehCancelamentoAtual =
+        canceladaPorEspera || base.categoria.contains('cancelamento');
+    if (!confirmadoImutavel &&
+        leitura.fase == FaseCorrida.encerrada &&
+        exigeConferirPorKmZero(
+          valor: valorFinalEfetivo,
+          kmDestino: kmFinalPrevisto,
+          status: valorFinalEfetivo > 0 ? 'fechada' : 'pendente-valor',
+          ehCancelamento: ehCancelamentoAtual,
+        )) {
+      reajuste = true;
+      if (reajusteMotivo.isEmpty) {
+        reajusteMotivo = 'km-viagem-ausente';
+      }
+    }
+    // Motor V3 (feedback 17/18): duplicidade de mesmo valor +
+    // app + janela com km divergente/ausente (R$ 16,21 real
+    // de 3,39 km virando 3,5 km e 4,5 km) nasce em Conferir.
+    if (!confirmadoImutavel &&
+        !ehCancelamentoAtual &&
+        leitura.fase == FaseCorrida.encerrada &&
+        valorFinalEfetivo > 0 &&
+        suspeitaDuplicidadeMesmoValor(
+          candidata: base.copiarCom(
+            valor: valorFinalEfetivo,
+            kmDestino: kmFinalPrevisto,
+            status: 'fechada',
+          ),
+          existentes: trabalho,
+        )) {
+      reajuste = true;
+      if (reajusteMotivo.isEmpty) {
+        reajusteMotivo = 'suspeita-duplicidade';
+      }
+    }
+    // Motor V3 (reauditoria, parciais 1+3): invariantes
+    // ligadas no fechamento, nao so testadas isoladas.
+    // - Valor que nasce neste fechamento sem captureId
+    //   PROVADO (card casado, registro ou carimbo nativo do
+    //   evento; id gerado no Dart para rastreio nao prova
+    //   identidade) nasce Conferir, fora do bruto.
+    // - Missao/bonus contaminando linhas ou destino nunca
+    //   confirma valor: Conferir com motivo fechado.
+    // - Encerrada com identidade cunhada sem card
+    //   (origemIdentidade do payload) e sem card casado
+    //   nao confirma sozinha pelo valor da secao.
+    final captureIdProvado =
+        (cardConfirmado != null && !cardConfirmado.semDadosDeIdentidade)
+        ? cardConfirmado.captureId
+        : (base.captureId.isNotEmpty ? base.captureId : evento.captureId);
+    if (!confirmadoImutavel &&
+        !canceladaPorEspera &&
+        !ehCancelamentoAtual &&
+        leitura.fase == FaseCorrida.encerrada &&
+        valorFinalEfetivo > 0) {
+      final candidataFechamento = base.copiarCom(
+        valor: valorFinalEfetivo,
+        kmDestino: kmFinalPrevisto,
+        status: 'fechada',
+        captureId: captureIdProvado,
+      );
+      // Registro que ja nasceu com valor de card/aceite
+      // (legado sem captureId) nao rebaixa por final provado
+      // revisitado — Harley 23->33,03 e divergencia pequena
+      // v64 confirmam. Sem-capture morde quando o valor
+      // NASCE neste fechamento sem identidade provada.
+      if (base.valor <= 0 &&
+          exigeConferirSemCaptureId(candidataFechamento)) {
+        reajuste = true;
+        if (reajusteMotivo.isEmpty) {
+          reajusteMotivo = 'sem-capture-id';
+        }
+      } else if (missaoContaminaRegistro(
+        linhas: evento.textos,
+        destinoTexto: leitura.bairroDestino.isNotEmpty
+            ? leitura.bairroDestino
+            : base.bairroDestino,
+      )) {
+        reajuste = true;
+        if (reajusteMotivo.isEmpty) {
+          reajusteMotivo = 'missao-contamina-registro';
+        }
+      } else if (leitura.origemIdentidade == 'encerrada-sem-card' &&
+          cardConfirmado == null) {
+        reajuste = true;
+        if (reajusteMotivo.isEmpty) {
+          reajusteMotivo = 'encerrada-sem-card';
+        }
+      }
     }
     double maior(double a, double b) => a > b ? a : b;
     final atualizada = base.copiarCom(
@@ -4593,9 +4704,9 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
       valorAnunciadoCard: cardConfirmado != null && cardConfirmado.valor > 0
           ? cardConfirmado.valor
           : base.valorAnunciadoCard,
-      valorFinalVisto: valorFinalVisto > 0
-          ? valorFinalVisto
-          : base.valorFinalVisto,
+      valorFinalVisto: confirmadoImutavel
+          ? base.valorFinalVisto
+          : (valorFinalVisto > 0 ? valorFinalVisto : base.valorFinalVisto),
       reajusteMotivo: canceladaPorEspera ? '' : reajusteMotivo,
     );
     final idx = trabalho.indexWhere((c) => c.id == atualizada.id);
@@ -4747,7 +4858,13 @@ List<Corrida> destravarValidacaoCompativel(List<Corrida> todas) {
     if (!c.automatica ||
         c.status != 'fechada' ||
         c.valor <= 0 ||
+        c.kmDestino <= 0 ||
+        exigeConferirSemCaptureId(c) ||
+        motivoNuncaDestravaSozinho(c.reajusteMotivo) ||
         c.valorAmbiguo ||
+        c.valorFinalVisto <= 0 ||
+        (c.valorFinalVisto - c.valor).abs() >=
+            MotorV3Regras.toleranciaValorCentavos ||
         (!c.reajusteAConfirmar && !c.valorLidoDaTela)) {
       continue;
     }
@@ -4839,7 +4956,15 @@ List<Corrida> expirarRascunhosPresos(List<Corrida> todas, DateTime agora) =>
         // card (antes marcava conferir sempre — atrito do
         // print de 28/12). Só excesso provado mantém
         // reajuste; sem estimado, mantém a marca que havia.
-        reajusteAConfirmar: c.valorAmbiguo
+        reajusteAConfirmar: c.valorAmbiguo ||
+                exigeConferirSemCaptureId(
+                  c.copiarCom(status: 'fechada'),
+                ) ||
+                motivoNuncaDestravaSozinho(c.reajusteMotivo) ||
+                c.kmDestino <= 0 ||
+                c.valorFinalVisto <= 0 ||
+                (c.valorFinalVisto - c.valor).abs() >=
+                    MotorV3Regras.toleranciaValorCentavos
             ? true
             : c.tempoTotalEstimadoMin > 0 && c.valor > 0
             ? !duracaoCompativelComCard(
@@ -4849,6 +4974,12 @@ List<Corrida> expirarRascunhosPresos(List<Corrida> todas, DateTime agora) =>
             : c.reajusteAConfirmar,
         valorLidoDaTela:
             c.valor > 0 &&
+                c.captureId.isNotEmpty &&
+                !motivoNuncaDestravaSozinho(c.reajusteMotivo) &&
+                c.kmDestino > 0 &&
+                c.valorFinalVisto > 0 &&
+                (c.valorFinalVisto - c.valor).abs() <
+                    MotorV3Regras.toleranciaValorCentavos &&
                 duracaoCompativelComCard(
                   estimadoMin: c.tempoTotalEstimadoMin,
                   realMin: realMin,

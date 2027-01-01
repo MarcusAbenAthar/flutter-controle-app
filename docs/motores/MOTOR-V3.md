@@ -1,4 +1,4 @@
-# Motor V3 — fusão do V1 com o V2 (a criar)
+# Motor V3 — fusão do V1 com o V2 (implementação em auditoria)
 
 **Definição do Marcus (31/12/2026): o V3 é a FUSÃO do V1 e do V2 — pegar o
 melhor dos dois mundos e transformar no definitivo. Não é um terceiro
@@ -118,6 +118,42 @@ substituído pelo transplante, não remendado.
 6. Backup verificado da versão publicada anterior antes de publicar;
    varredura de segredos/dados pessoais no diff (repo público).
 7. Atualizar a tabela versão→motor em [README.md](README.md) na publicação.
+
+## Status da implementação inicial (`v3-antigravity`, 31/12/2026)
+
+Implementação inicial do Motor V3 criada em branch separada (`v3-antigravity`, a partir de `bd961f1`) **cobrindo tanto Uber quanto 99**, pronta para auditoria do Piloto e validação no CI:
+
+- **Contrato único:** `config/regras_leitor_v3.json` espelhado em `RegrasV3.java` e `lib/services/motor_v3_regras.dart` (verificado por `test/motor_v3_paridade_test.dart`).
+- **Módulos nativos V3 (fora do monólito):** `RegrasV3.java`, `OlhosV3.java` (Olho Uber e Olho 99 isolados, preservando 99 exclusiva sem botão do V1 e card dinâmico Uber/99), `PortaoColetaV3.java` (anti-throttle com retry garantido de 350 ms para árvore vazia/card desenhado), `ContadoresVersaoV3.java` (recongela base ao zerar + clamp `>= 0`), `PoliticaCofreFotosV3.java` (4 slots fechados: `oferta_uber`, `oferta_99`, `encerrada_suspeita`, `descarte_missao`; `<= 720 px`, JPEG q=55, `<= 60 KB`/foto, `<= 240 KB` total, sem expiração de 30 min) e `DetectorDerivaLayoutV3.java` (alerta após 5 falhas consecutivas por app).
+- **Invariantes Dart V3:** `lib/services/motor_v3_invariantes.dart` — viagem com `km == 0` e valor cheio vai para Conferir (`km-viagem-ausente`), duplicidade de mesmo valor+app+janela com km divergente/ausente vai para Conferir (`suspeita-duplicidade`), `confirmada` com `valorFinalVisto > 0` é imutável mesmo com final menor, tabela compacta de 1 linha por `captureId` + alerta de deriva no pacote de feedback (preservando as linhas de contagem existentes).
+- **Replay de rua sanitizado:** `test/fixtures/rua/casos_reais_v3.json` (`R$36,18`/`21.12 km`, `R$ 8.63` + `Est. R$2,78/km` + `+15%`, `R$ 13,90` com `R$ 1,91/km` e `por espera`, 99 exclusiva sem botão `R$54,89`, 99 `R$ 19,10` com base/parada/dinâmico, e missão `R$ 28,00` marcada **provisória até foto/árvore real**).
+- **CI:** `flutter-quality.yml` inclui `v3-antigravity` e verificação anti-e-mail em `test/fixtures/rua/`; `build-apk.yml` confere `RegrasV3`, `OlhosV3`, `PortaoColetaV3` e `PoliticaCofreFotosV3` no `classes.dex`.
+- **Pendências / limitações declaradas:** comparação histórica exata `v92 × v93` na detecção 99 (os sinais `card99SemBotao` já foram preservados em `RegrasV3`/`OlhosV3`), abertura do pacote do feedback 18, foto/árvore real da tela de missão `7/7 viagens` (filtro de missão segue provisório), e **prova de rua** (≥30 corridas, ≥3 dias, ≥95% completas, zero duplicadas, zero nomes).
+
+## Auditoria independente e complemento (01/01/2027)
+
+A auditoria do diff e o complemento em branch separada estão documentados em
+[ AUDITORIA-V3-20270101.md ](AUDITORIA-V3-20270101.md). Reauditoria do head
+`548a4a8` (01/01/2027): 0/11 Imediato fechados por inteiro — identidade
+`captureId` pós-oferta era o núcleo. Correção dos Imediatos nesta branch:
+`captureId` resolvido **no evento** (`resolverIdentidadeCiclo`: aceita/
+embarque/andamento/encerrada/cancelada/espera com fase/idade/tipo checados,
+intenção de aceite e encerrada-sem-card cunhadas e declaradas, radar/lista
+nunca ligam aceite, sem fallback no executor); OCR consumido não remove a
+ativa; `cancelada` é fase própria (reserva/agendamento cancelado nunca é
+aceite; taxa de cancelamento é encerrada); `OlhosV3` decide oferta e ciclo
+na classificação viva da coleta e na revalidação da foto; cofre com
+metadado por slot, pacote exportando os 4 slots e foto
+`encerrada_suspeita` escrita; candidatos OCR com exclusão por token e
+só-card; retry do portão garantido (pendente satisfaz, janela mínima
+reagenda); paridade Java×Dart×JSON executável no CI (vocabulário, frases,
+categorias, tetos nomeados card 600/encerrada 2000); invariantes Dart
+completas (sem captureId fora de Feitas, missão não escreve, confirmada
+imutável, tabela com disparo/foto/ocr/pouso, OCR tardio km0 não promove).
+**Não fundir/publicar sem reauditoria do SHA novo + CI verde no SHA exato
++ APK dex conferido.** Faltam ainda a árvore/foto real da missão 7/7
+(filtro provisório) e a prova de rua (≥30/≥3 dias/≥95%/zero duplicadas/
+zero nomes) — CI verde não é prova de rua.
 
 ## Critério de prova (rua)
 

@@ -138,9 +138,9 @@ class PlatformRideOfferParser {
       category: category,
       pickupLocality: localities.isNotEmpty ? localities.first : null,
       destinationLocality: localities.length > 1 ? localities[1] : null,
-      extractionAmbiguous: issues.any(
-        (issue) => issue != 'offer_kind_unproven',
-      ) || kind == OfferKind.unknown,
+      extractionAmbiguous:
+          issues.any((issue) => issue != 'offer_kind_unproven') ||
+          kind == OfferKind.unknown,
       exclusiveProof: kind == OfferKind.exclusive,
     );
 

@@ -24,6 +24,12 @@ void main() {
     expect(parser.parse('12 reais'), isNull);
   });
 
+  test('rejects magnitudes that would overflow integer cents', () {
+    expect(parser.parse('99999999999999999'), isNull);
+    expect(parser.parse('-99999999999999999'), isNull);
+    expect(parser.parse('90071992547409,91')?.cents, 9007199254740991);
+  });
+
   test('supports negative adjustments explicitly', () {
     expect(parser.parse('-R\$ 12,34')?.cents, -1234);
   });

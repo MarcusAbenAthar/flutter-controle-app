@@ -29,6 +29,10 @@ class NativeReaderEvent {
   final String? captureOrigin;
   final String? phase;
 
+  /// A card-origin capture ID is the identity of that visual appearance.
+  /// Intentional-acceptance and no-card identities are not card appearances.
+  String? get appearanceId => identityOrigin == 'card' ? captureId : null;
+
   factory NativeReaderEvent.fromJson(Object? value) {
     if (value is! Map) {
       throw const FormatException('Native reader event must be an object.');

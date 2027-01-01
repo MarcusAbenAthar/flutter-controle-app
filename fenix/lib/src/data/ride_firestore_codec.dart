@@ -8,8 +8,11 @@ class RideFirestoreCodec {
     if (ride.id.trim().isEmpty) {
       throw ArgumentError.value(ride.id, 'ride.id', 'ID cannot be empty');
     }
-    if (ride.isAutomatic && ride.captureId.trim().isEmpty) {
-      throw ArgumentError('Automatic rides require a capture identity.');
+    if (ride.isAutomatic &&
+        (ride.captureId.trim().isEmpty || ride.cycleId?.trim().isEmpty != false)) {
+      throw ArgumentError(
+        'Automatic rides require capture and trip-cycle identities.',
+      );
     }
 
     return {
@@ -20,6 +23,7 @@ class RideFirestoreCodec {
       'createdAtUtcMs': ride.createdAtUtcMs,
       'updatedAtUtcMs': ride.updatedAtUtcMs,
       'captureId': ride.captureId,
+      'cycleId': ride.cycleId,
       'isAutomatic': ride.isAutomatic,
       'category': ride.category,
       'offeredFareCents': ride.offeredFare.cents,
@@ -51,6 +55,7 @@ class RideFirestoreCodec {
       createdAtUtcMs: data['createdAtUtcMs'] as int,
       updatedAtUtcMs: data['updatedAtUtcMs'] as int,
       captureId: data['captureId'] as String? ?? '',
+      cycleId: data['cycleId'] as String?,
       isAutomatic: data['isAutomatic'] as bool? ?? false,
       category: data['category'] as String?,
       offeredFare: Money(data['offeredFareCents'] as int? ?? 0),

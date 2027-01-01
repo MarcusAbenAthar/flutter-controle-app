@@ -130,7 +130,8 @@ class Ride {
       valueConfirmed &&
       finalFare.isPositive &&
       tripDistanceMeters > 0 &&
-      (!isAutomatic || captureId.isNotEmpty);
+      (!isAutomatic ||
+          (captureId.isNotEmpty && cycleId?.trim().isNotEmpty == true));
 
   Ride copyWith({
     RideStatus? status,

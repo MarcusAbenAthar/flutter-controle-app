@@ -52,10 +52,23 @@ void main() {
     expect(events.single.textLines, ['R\$ 32,50', '8,2 km']);
     expect(events.single.captureId, 'capture-1');
     expect(events.single.identityOrigin, 'card');
+    expect(events.single.appearanceId, 'capture-1');
     expect(events.single.offerType, 'radar');
     expect(events.single.captureOrigin, 'arvore');
     expect(events.single.phase, 'oferta');
     expect(calls.map((call) => call.method), ['espiarFila']);
+  });
+
+  test('non-card native identities cannot become appearance identities', () {
+    const event = NativeReaderEvent(
+      id: 'event-intention',
+      occurredAtUtcMs: 1798837200000,
+      packageName: 'com.ubercab.driver',
+      textLines: [],
+      captureId: 'intent-1',
+      identityOrigin: 'intencao-aceite',
+    );
+    expect(event.appearanceId, isNull);
   });
 
   test('acknowledges only supplied stable event IDs', () async {

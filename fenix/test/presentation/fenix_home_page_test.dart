@@ -39,56 +39,6 @@ class _FakeRideRepository implements RideRepository {
 
   @override
   Future<void> putRide(Ride ride) async {}
-  testWidgets('finalized day displays the immutable saved snapshot', (
-    tester,
-  ) async {
-    final now = DateTime.now();
-    final date =
-        '${now.year.toString().padLeft(4, '0')}-'
-        '${now.month.toString().padLeft(2, '0')}-'
-        '${now.day.toString().padLeft(2, '0')}';
-    final saved = DayClosing(
-      date: date,
-      initialOdometerMeters: 140000,
-      finalOdometerMeters: 152345,
-      confirmedAppGross: const Money(12345),
-      confirmedPrivateGross: const Money(5000),
-      manualAdditionalIncome: Money.zero,
-      expenses: const Money(2345),
-      rideCount: 7,
-      totalRideDistanceMeters: 45000,
-      appTripDistanceMeters: 30000,
-    );
-
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          rideRepositoryProvider.overrideWithValue(
-            _FakeRideRepository(const []),
-          ),
-          financialRepositoryProvider.overrideWithValue(
-            _FakeFinancialRepository(closings: [saved]),
-          ),
-        ],
-        child: const MaterialApp(home: Scaffold(body: FenixHomePage())),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('Fechamento diário'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-
-    expect(find.text('R\\$ 123,45'), findsOneWidget);
-    expect(find.text('R\\$ 50,00'), findsOneWidget);
-    expect(find.text('R\\$ 23,45'), findsOneWidget);
-    expect(find.text('R\\$ 150,00'), findsOneWidget);
-    expect(find.text('Reabrir fechamento'), findsOneWidget);
-    expect(find.text('Finalizar dia'), findsNothing);
-    expect(find.text('12,345'), findsOneWidget);
-  });
-
 }
 
 class _FakeFinancialRepository implements FinancialRepository {
@@ -216,4 +166,55 @@ void main() {
     );
     expect(find.text('Fechamento diário'), findsOneWidget);
   });
+
+  testWidgets('finalized day displays the immutable saved snapshot', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final date =
+        '${now.year.toString().padLeft(4, '0')}-'
+        '${now.month.toString().padLeft(2, '0')}-'
+        '${now.day.toString().padLeft(2, '0')}';
+    final saved = DayClosing(
+      date: date,
+      initialOdometerMeters: 140000,
+      finalOdometerMeters: 152345,
+      confirmedAppGross: const Money(12345),
+      confirmedPrivateGross: const Money(5000),
+      manualAdditionalIncome: Money.zero,
+      expenses: const Money(2345),
+      rideCount: 7,
+      totalRideDistanceMeters: 45000,
+      appTripDistanceMeters: 30000,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          rideRepositoryProvider.overrideWithValue(
+            _FakeRideRepository(const []),
+          ),
+          financialRepositoryProvider.overrideWithValue(
+            _FakeFinancialRepository(closings: [saved]),
+          ),
+        ],
+        child: const MaterialApp(home: Scaffold(body: FenixHomePage())),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Fechamento diário'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+
+    expect(find.text('R\$ 123,45'), findsOneWidget);
+    expect(find.text('R\$ 50,00'), findsOneWidget);
+    expect(find.text('R\$ 23,45'), findsOneWidget);
+    expect(find.text('R\$ 150,00'), findsOneWidget);
+    expect(find.text('Reabrir fechamento'), findsOneWidget);
+    expect(find.text('Finalizar dia'), findsNothing);
+    expect(find.text('152,345'), findsOneWidget);
+  });
+
 }

@@ -70,6 +70,14 @@ final class PoliticaCofreFotosV3 {
         return slot != null && SLOTS.contains(slot);
     }
 
+    /** Metadado POR SLOT (Imediato 6): cada foto carrega o
+     *  proprio captureId/cycleId/hora; o metadado global e
+     *  so compatibilidade da ultima foto, nunca a verdade
+     *  dos outros slots. */
+    static String chaveMetadado(String chaveBase, String slot) {
+        return chaveBase + "__slot_" + slot;
+    }
+
     /**
      * Recupera o slot da metadata da ultima foto persistida.
      * A metadata de captureId e global; portanto o pacote deve

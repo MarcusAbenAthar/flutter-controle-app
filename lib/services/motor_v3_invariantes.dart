@@ -28,18 +28,18 @@ bool suspeitaDuplicidadeMesmoValor({
         MotorV3Regras.toleranciaValorCentavos) {
       continue;
     }
+    // Identidade forte ANTES da janela: mesmo captureId e
+    // duplicidade mesmo com inicios >30 min apart (a janela
+    // so limita a suspeita por valor/km, nunca a identidade).
+    final mesmaCaptura = candidata.captureId.isNotEmpty &&
+        candidata.captureId == e.captureId;
+    if (mesmaCaptura) return true;
     final eMs = e.inicioMs > 0 ? e.inicioMs : e.atualizadaMs;
     if (refMs > 0 && eMs > 0 && (refMs - eMs).abs() > janelaMs) {
       continue;
     }
     final kmA = candidata.kmDestino;
     final kmB = e.kmDestino;
-    // Identidade forte: mesmo captureId, ou mesmo instante de
-    // aceite (<=3 s) + mesmo valor e km. A regra antiga só
-    // sinalizava km ausente/divergente e deixava a cópia exata
-    // escapar justamente porque todos os campos coincidiam.
-    final mesmaCaptura = candidata.captureId.isNotEmpty &&
-        candidata.captureId == e.captureId;
     final mesmoInstante = candidata.inicioMs > 0 &&
         e.inicioMs > 0 &&
         (candidata.inicioMs - e.inicioMs).abs() <= 3000;
@@ -71,6 +71,69 @@ bool exigeConferirPorKmZero({
   return status == 'fechada' && valor > 0 && kmDestino <= 0;
 }
 
+/// Invariante V3 (Imediato 11): corrida automatica fechada
+/// SEM captureId nao entra em Feitas/bruto confirmado —
+/// nasce Conferir. Manual (automatica=false) nao e afetada.
+bool exigeConferirSemCaptureId(Corrida c) {
+  return c.automatica &&
+      c.captureId.isEmpty &&
+      c.status == 'fechada' &&
+      c.valor > 0;
+}
+
+/// Missao/bonus nunca escreve valor nem destino: texto de
+/// missao como destino, ou valor vindo de tela de missao,
+/// e contaminacao e fica fora do bruto.
+bool missaoContaminaRegistro({
+  required List<String> linhas,
+  required String destinoTexto,
+}) {
+  if (MotorV3Regras.ehTelaMissaoOuPromocao(linhas)) return true;
+  return MotorV3Regras.ehTextoDestinoContaminado(destinoTexto);
+}
+
+/// Confirmada com valorFinalVisto provado e imutavel: OCR
+/// tardio/conflito nao rebaixa nem reabre. Sem valor final
+/// visto (==0), confirmada tambem nao reabre por OCR
+/// tardio — so prova nova de encerrada decide.
+bool confirmadaImutavelContraOcr(Corrida c) {
+  return c.status == 'fechada' &&
+      !c.reajusteAConfirmar &&
+      !c.valorAmbiguo &&
+      c.valor > 0 &&
+      c.kmDestino > 0;
+}
+
+/// OCR tardio so promove pendente a confirmada com km de
+/// destino provado; km0 promove no maximo a Conferir.
+bool ocrTardioPodePromoverConfirmada({
+  required Corrida atual,
+  required double valorCompletado,
+  required double kmDestinoCompletado,
+  required bool conflitoOcr,
+  required bool valorImplausivel,
+}) {
+  return atual.valorPendente &&
+      atual.valor <= 0 &&
+      valorCompletado > 0 &&
+      kmDestinoCompletado > 0 &&
+      atual.captureId.isNotEmpty &&
+      !conflitoOcr &&
+      !valorImplausivel;
+}
+
+/// Motivo de conferir que NUNCA destrava sozinho por
+/// igualdade de valor final/km (duplicidade e identidade,
+/// nao divergencia de valor).
+bool motivoNuncaDestravaSozinho(String motivo) {
+  final m = motivo.toLowerCase();
+  return m.contains('duplicidade') ||
+      m.contains('duplicada') ||
+      m.contains('sem-capture') ||
+      m.contains('km-viagem-ausente') ||
+      m.contains('missao');
+}
+
 /// Gera tabela compacta de 1 linha por `captureId` para o
 /// pacote de feedback:
 /// `captureId | app | trans | corr | valor | km | tempo | destino`
@@ -86,6 +149,26 @@ String tabelaResumoCaptureIdV3({
   for (final m in RegExp(r'cap=([A-Za-z0-9._-]+)').allMatches(logMascarado)) {
     final id = m.group(1)!;
     transicoes[id] = (transicoes[id] ?? 0) + 1;
+  }
+  // 4 etapas por captura (Imediato 11): disparo/foto/ocr/
+  // pouso do resumo nativo "captura capture=<prefixo8> ...
+  // disparos=N fotos=N ocr=N pouso=X".
+  final etapas = <String, String>{};
+  for (final m in RegExp(
+    r'captura capture=([A-Za-z0-9._-]+).*?disparos=(\d+) fotos=(\d+) ocr=(\d+) pouso=(\S+)',
+  ).allMatches(logMascarado)) {
+    etapas[m.group(1)!] =
+        'disparo=${m.group(2)} foto=${m.group(3)} '
+        'ocr=${m.group(4)} pouso=${m.group(5)}';
+  }
+  String etapaDe(String id) {
+    final direta = etapas[id];
+    if (direta != null) return direta;
+    if (id.length >= 8) {
+      final porPrefixo = etapas[id.substring(0, 8)];
+      if (porPrefixo != null) return porPrefixo;
+    }
+    return 'disparo=- foto=- ocr=- pouso=sem-resumo';
   }
   final porCap = <String, List<Corrida>>{};
   var legadoSemCap = 0;
@@ -133,12 +216,14 @@ String tabelaResumoCaptureIdV3({
       '${lista.length} corrida(s) recente(s)',
     );
   }
-  out.add('captureId | app | trans | corr | valor | km | min | destino');
+  out.add(
+    'captureId | app | trans | corr | valor | km | min | destino | etapas',
+  );
   for (final id in ids.take(limiteLinhas)) {
     final lista = porCap[id] ?? const [];
     final t = transicoes[id] ?? 0;
     if (lista.isEmpty) {
-      out.add('$id | - | $t | 0 | - | - | - | sem-corrida');
+      out.add('$id | - | $t | 0 | - | - | - | sem-corrida | ${etapaDe(id)}');
       continue;
     }
     final c = lista.first;
@@ -152,7 +237,8 @@ String tabelaResumoCaptureIdV3({
     out.add(
       '$id | ${c.origem} | $t | ${lista.length} | '
       'R\$${c.valor.toStringAsFixed(2)} | '
-      '${c.kmDestino.toStringAsFixed(1)} | ${c.tempoMin} | $destino',
+      '${c.kmDestino.toStringAsFixed(1)} | ${c.tempoMin} | $destino | '
+      '${etapaDe(id)}',
     );
   }
   if (ids.length > limiteLinhas) {

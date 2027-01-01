@@ -196,6 +196,61 @@ public class MotorV3Test {
     }
 
     @Test
+    public void canceladaEhFasePropriaENuncaAceite() {
+        assertEquals("cancelada",
+                CorridaAccessibilityService.faseDaTela(
+                        Arrays.asList("Reserva cancelada")));
+        assertEquals("cancelada",
+                CorridaAccessibilityService.faseDaTela(
+                        Arrays.asList("Corrida cancelada")));
+        assertEquals("encerrada",
+                CorridaAccessibilityService.faseDaTela(
+                        Arrays.asList("Corrida cancelada",
+                                "Taxa de cancelamento R$ 5,00")));
+        OlhosV3.LeituraOlho olho = OlhosV3.avaliar(
+                "com.ubercab.driver",
+                Arrays.asList("Agendamento cancelado"),
+                false, false, 0, false);
+        assertEquals("cancelada", olho.fase);
+        OlhosV3.LeituraOlho aceita = OlhosV3.avaliar(
+                "com.app99.driver",
+                Arrays.asList("Corrida aceita",
+                        "A caminho do passageiro"),
+                false, false, 0, false);
+        assertEquals("aceita", aceita.fase);
+        OlhosV3.LeituraOlho encerrada = OlhosV3.avaliar(
+                "com.ubercab.driver",
+                Arrays.asList("Voce ganhou", "R$ 20,00"),
+                false, false, 20, false);
+        assertEquals("encerrada", encerrada.fase);
+    }
+
+    @Test
+    public void tokenParcelaExcluidoPorPrefixoESufixo() {
+        String linha = "Tarifa base R$ 3,46 inclusa";
+        int ini = linha.indexOf("R$");
+        assertTrue(RegrasV3.tokenValorExcluido(
+                linha, ini, linha.indexOf(" inclusa")));
+        String parada = "Taxa de parada R$ 0,70";
+        assertTrue(RegrasV3.tokenValorExcluido(
+                parada, parada.indexOf("R$"), parada.length()));
+        String principal = "R$19,10";
+        assertFalse(RegrasV3.tokenValorExcluido(
+                principal, 0, principal.length()));
+        assertTrue(RegrasV3.linhaExcluidaCardOferta(
+                "voce ganhou r$ 99,00"));
+        assertEquals(600.0, RegrasV3.VALOR_MAX_CARD, 0.001);
+        assertEquals(2000.0, RegrasV3.VALOR_MAX_ENCERRADA,
+                0.001);
+        assertEquals("chave__slot_oferta_uber",
+                PoliticaCofreFotosV3.chaveMetadado("chave",
+                        PoliticaCofreFotosV3.SLOT_OFERTA_UBER));
+        assertEquals("encerrada_suspeita",
+                PoliticaCofreFotosV3.escolherSlot(
+                        "com.ubercab.driver", "encerrada"));
+    }
+
+    @Test
     public void detectorDerivaLayoutAlertaEm5FalhasEResetaNoSucesso() {
         DetectorDerivaLayoutV3 d = new DetectorDerivaLayoutV3();
         for (int i = 0; i < 4; i++) {

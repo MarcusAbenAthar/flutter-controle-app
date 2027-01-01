@@ -19,6 +19,90 @@ final class RegrasV3 {
     static final String STATUS_FILTRO_MISSAO =
             "provisorio_aguardando_foto_missao";
 
+    // Paridade executavel Java x Dart x JSON (Imediato 10):
+    // teto do card/OCR e teto da encerrada sao constantes
+    // nomeadas nos tres lados; nenhum teto solto no caminho.
+    static final double VALOR_MIN = 3.0;
+    static final double VALOR_MAX_CARD = 600.0;
+    static final double VALOR_MAX_ENCERRADA = 2000.0;
+    static final long JANELA_DUPLICIDADE_MS = 30L * 60 * 1000;
+    static final double TOLERANCIA_KM_IDENTIDADE = 0.2;
+    static final double TOLERANCIA_VALOR_CENTAVOS = 0.01;
+    static final int FALHAS_CONSECUTIVAS_DERIVA = 5;
+
+    static final String[] BOTOES_ACEITAR = {"aceitar"};
+    static final String[] BOTOES_SELECIONAR = {
+            "selecionar", "escolher"
+    };
+    static final String[] MISSAO_PALAVRAS_CHAVE = {
+            "missao", "parabens", "bonus", "ganho garantido",
+            "ganhos garantidos", "proxima fase",
+            "taxa de finalizacao"
+    };
+    static final String[] SUFIXOS_PARCELA_EXCLUIDOS = {
+            "/km", "por km", "/min", "por min", "/hora",
+            "por hora", "por espera", "de espera", "espera",
+            "de parada", "por parada", "inclusa", "incluso"
+    };
+    static final String[] CATEGORIAS_UBER = {
+            "comfort", "uberx", "uber x", "black", "entrega"
+    };
+    static final String[] CATEGORIAS_99 = {
+            "99plus", "99 plus", "99pop", "99 pop",
+            "tipo de corrida pop", "tipo de corrida plus",
+            "entrega"
+    };
+    // Fase cancelada propria (Imediato 5): desfecho, nunca
+    // aceite. "cancelar corrida" (botao de acao em andamento)
+    // NAO entra; "taxa de cancelamento" sozinha e encerrada
+    // com taxa, tratada antes no servico/parser.
+    static final String[] FRASES_CANCELADA = {
+            "corrida cancelada", "viagem cancelada",
+            "solicitacao cancelada", "reserva cancelada",
+            "agendamento cancelado",
+            "corrida agendada cancelada", "voce cancelou",
+            "cancelamento confirmado",
+            "passageiro cancelou", "cancelada pelo passageiro"
+    };
+    static final String[] FRASES_ENCERRADA = {
+            "corrida concluida", "viagem concluida",
+            "corrida finalizada", "viagem finalizada",
+            "corrida encerrada", "viagem encerrada",
+            "voce ganhou", "valor recebido",
+            "pagamento recebido", "resumo da corrida",
+            "resumo da viagem", "ganhos da viagem",
+            "ganhos da corrida", "total da viagem",
+            "tarifa da viagem", "obrigado por dirigir",
+            "avalie o passageiro", "como foi a viagem",
+            "corrida completa", "viagem completa",
+            "ultima viagem", "ultima corrida",
+            "atualizando ganhos", "detalhes da corrida",
+            "detalhes da viagem", "seus ganhos"
+    };
+    static final String[] FRASES_ACEITA = {
+            "corrida aceita", "viagem aceita",
+            "a caminho do passageiro", "ir ate o passageiro",
+            "buscar o passageiro", "buscar passageiro",
+            "iniciar corrida", "iniciar viagem",
+            "aguardando passageiro", "passageiro aguardando",
+            "confirmar embarque", "aguardando usuario",
+            "aguardando o passageiro",
+            "a caminho do local de embarque",
+            "chegou ao local", "embarcando passageiro",
+            "chegue antes de", "reserva aceita",
+            "agendamento confirmado", "reserva confirmada",
+            "solicitacoes pausadas",
+            "interromper novas solicitacoes"
+    };
+    static final String[] FRASES_ANDAMENTO = {
+            "a caminho do destino", "encerrar corrida",
+            "finalizar corrida", "finalizar viagem",
+            "encerrar viagem", "confirmar chegada",
+            "chegando ao destino", "destino final",
+            "passageiro a bordo", "viagem em andamento",
+            "corrida em andamento", "em corrida"
+    };
+
     static final Pattern RE_VALOR = Pattern.compile(
             "(?i)(?<![a-z])r\\s*(?:\\$|§|s|5)\\s*"
             + "(\\d{1,3}(?:\\.\\d{3})+(?:,\\d{2})?|\\d+,\\d{2}"
@@ -122,6 +206,51 @@ final class RegrasV3 {
         if (normTexto == null || normTexto.isEmpty()) return false;
         for (String t : termos) {
             if (normTexto.contains(t)) return true;
+        }
+        return false;
+    }
+
+    private static boolean linhasContem(List<String> linhas,
+            String[] frases) {
+        if (linhas == null) return false;
+        for (String l : linhas) {
+            if (contemQualquer(norm(l), frases)) return true;
+        }
+        return false;
+    }
+
+    static boolean ehTelaCancelada(List<String> linhas) {
+        return linhasContem(linhas, FRASES_CANCELADA);
+    }
+
+    static boolean ehTelaEncerrada(List<String> linhas) {
+        return linhasContem(linhas, FRASES_ENCERRADA);
+    }
+
+    static boolean ehTelaAceita(List<String> linhas) {
+        if (linhasContem(linhas, FRASES_ACEITA)) return true;
+        if (linhas == null) return false;
+        for (String l : linhas) {
+            String n = norm(l);
+            if (n.startsWith("encontro com ")
+                    || n.equals("cheguei")
+                    || n.startsWith("cheguei ")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean ehTelaAndamento(List<String> linhas) {
+        if (linhasContem(linhas, FRASES_ANDAMENTO)) return true;
+        if (linhas == null) return false;
+        for (String l : linhas) {
+            String n = norm(l);
+            if (n.startsWith("destino de ")
+                    || n.equals("finalizar")
+                    || n.equals("encerrar")) {
+                return true;
+            }
         }
         return false;
     }
@@ -231,6 +360,9 @@ final class RegrasV3 {
                 || compacto.startsWith("deparada")) {
             return true;
         }
+        for (String s : SUFIXOS_PARCELA_EXCLUIDOS) {
+            if (d.startsWith(s)) return true;
+        }
         return RE_SUFIXO_PARCELA.matcher(d).find();
     }
 
@@ -322,7 +454,7 @@ final class RegrasV3 {
                     continue;
                 }
                 double v = parseNumeroValor(m.group(1));
-                if (v > maior && v <= 2000) {
+                if (v > maior && v <= VALOR_MAX_CARD) {
                     maior = v;
                 }
             }

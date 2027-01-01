@@ -133,14 +133,27 @@ Implementação inicial do Motor V3 criada em branch separada (`v3-antigravity`,
 ## Auditoria independente e complemento (01/01/2027)
 
 A auditoria do diff e o complemento em branch separada estão documentados em
-[ AUDITORIA-V3-20270101.md ](AUDITORIA-V3-20270101.md). Veredito atual:
-**não fundir ainda**. O bloqueador principal é que `OlhosV3` existe e tem
-testes puros, mas não está chamado pelo caminho de classificação do serviço
-nativo; portanto, a separação Uber/99 anunciada não está provada no pipeline
-real. Também faltam a árvore/foto real da missão 7/7, o pacote técnico do
-feedback 18 e integração nativa de ponta a ponta. O complemento corrigiu o
-vínculo entre slot da foto e metadata global de captureId; isso não elimina
-os bloqueadores restantes.
+[ AUDITORIA-V3-20270101.md ](AUDITORIA-V3-20270101.md). Reauditoria do head
+`548a4a8` (01/01/2027): 0/11 Imediato fechados por inteiro — identidade
+`captureId` pós-oferta era o núcleo. Correção dos Imediatos nesta branch:
+`captureId` resolvido **no evento** (`resolverIdentidadeCiclo`: aceita/
+embarque/andamento/encerrada/cancelada/espera com fase/idade/tipo checados,
+intenção de aceite e encerrada-sem-card cunhadas e declaradas, radar/lista
+nunca ligam aceite, sem fallback no executor); OCR consumido não remove a
+ativa; `cancelada` é fase própria (reserva/agendamento cancelado nunca é
+aceite; taxa de cancelamento é encerrada); `OlhosV3` decide oferta e ciclo
+na classificação viva da coleta e na revalidação da foto; cofre com
+metadado por slot, pacote exportando os 4 slots e foto
+`encerrada_suspeita` escrita; candidatos OCR com exclusão por token e
+só-card; retry do portão garantido (pendente satisfaz, janela mínima
+reagenda); paridade Java×Dart×JSON executável no CI (vocabulário, frases,
+categorias, tetos nomeados card 600/encerrada 2000); invariantes Dart
+completas (sem captureId fora de Feitas, missão não escreve, confirmada
+imutável, tabela com disparo/foto/ocr/pouso, OCR tardio km0 não promove).
+**Não fundir/publicar sem reauditoria do SHA novo + CI verde no SHA exato
++ APK dex conferido.** Faltam ainda a árvore/foto real da missão 7/7
+(filtro provisório) e a prova de rua (≥30/≥3 dias/≥95%/zero duplicadas/
+zero nomes) — CI verde não é prova de rua.
 
 ## Critério de prova (rua)
 

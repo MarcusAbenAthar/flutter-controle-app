@@ -25,11 +25,137 @@ class MotorV3Regras {
   static const int limitePacoteChars = 195000;
 
   static const double valorMin = 3.0;
+  // Teto do card/OCR e teto da encerrada: constantes
+  // nomeadas nos tres lados (Java/Dart/JSON), nenhum teto
+  // solto divergente (Imediato 10).
   static const double valorMax = 600.0;
+  static const double valorMaxCard = 600.0;
+  static const double valorMaxEncerrada = 2000.0;
   static const int janelaDuplicidadeMs = 30 * 60 * 1000;
   static const double toleranciaKmIdentidade = 0.2;
   static const double toleranciaValorCentavos = 0.01;
   static const int falhasConsecutivasDeriva = 5;
+
+  static const List<String> botoesAceitar = ['aceitar'];
+  static const List<String> botoesSelecionar = ['selecionar', 'escolher'];
+  static const List<String> missaoPalavrasChave = [
+    'missao',
+    'parabens',
+    'bonus',
+    'ganho garantido',
+    'ganhos garantidos',
+    'proxima fase',
+    'taxa de finalizacao',
+  ];
+  static const List<String> sufixosParcelaExcluidos = [
+    '/km',
+    'por km',
+    '/min',
+    'por min',
+    '/hora',
+    'por hora',
+    'por espera',
+    'de espera',
+    'espera',
+    'de parada',
+    'por parada',
+    'inclusa',
+    'incluso',
+  ];
+  static const List<String> categoriasUber = [
+    'comfort',
+    'uberx',
+    'uber x',
+    'black',
+    'entrega',
+  ];
+  static const List<String> categorias99 = [
+    '99plus',
+    '99 plus',
+    '99pop',
+    '99 pop',
+    'tipo de corrida pop',
+    'tipo de corrida plus',
+    'entrega',
+  ];
+  static const List<String> frasesCancelada = [
+    'corrida cancelada',
+    'viagem cancelada',
+    'solicitacao cancelada',
+    'reserva cancelada',
+    'agendamento cancelado',
+    'corrida agendada cancelada',
+    'voce cancelou',
+    'cancelamento confirmado',
+    'passageiro cancelou',
+    'cancelada pelo passageiro',
+  ];
+  static const List<String> frasesEncerrada = [
+    'corrida concluida',
+    'viagem concluida',
+    'corrida finalizada',
+    'viagem finalizada',
+    'corrida encerrada',
+    'viagem encerrada',
+    'voce ganhou',
+    'valor recebido',
+    'pagamento recebido',
+    'resumo da corrida',
+    'resumo da viagem',
+    'ganhos da viagem',
+    'ganhos da corrida',
+    'total da viagem',
+    'tarifa da viagem',
+    'obrigado por dirigir',
+    'avalie o passageiro',
+    'como foi a viagem',
+    'corrida completa',
+    'viagem completa',
+    'ultima viagem',
+    'ultima corrida',
+    'atualizando ganhos',
+    'detalhes da corrida',
+    'detalhes da viagem',
+    'seus ganhos',
+  ];
+  static const List<String> frasesAceita = [
+    'corrida aceita',
+    'viagem aceita',
+    'a caminho do passageiro',
+    'ir ate o passageiro',
+    'buscar o passageiro',
+    'buscar passageiro',
+    'iniciar corrida',
+    'iniciar viagem',
+    'aguardando passageiro',
+    'passageiro aguardando',
+    'confirmar embarque',
+    'aguardando usuario',
+    'aguardando o passageiro',
+    'a caminho do local de embarque',
+    'chegou ao local',
+    'embarcando passageiro',
+    'chegue antes de',
+    'reserva aceita',
+    'agendamento confirmado',
+    'reserva confirmada',
+    'solicitacoes pausadas',
+    'interromper novas solicitacoes',
+  ];
+  static const List<String> frasesAndamento = [
+    'a caminho do destino',
+    'encerrar corrida',
+    'finalizar corrida',
+    'finalizar viagem',
+    'encerrar viagem',
+    'confirmar chegada',
+    'chegando ao destino',
+    'destino final',
+    'passageiro a bordo',
+    'viagem em andamento',
+    'corrida em andamento',
+    'em corrida',
+  ];
 
   static const List<String> telaIgnoradaSemBotao = [
     'pico de ganhos',
@@ -226,6 +352,9 @@ class MotorV3Regras {
         compacto.startsWith('deparada')) {
       return true;
     }
+    for (final s in sufixosParcelaExcluidos) {
+      if (d.startsWith(s)) return true;
+    }
     return reSufixoParcela.hasMatch(d);
   }
 
@@ -272,6 +401,37 @@ class MotorV3Regras {
     }
     return false;
   }
+
+  /// Exclusao extra somente para card de oferta (nao
+  /// encerrada): "voce ganhou"/ultima viagem nunca sao
+  /// valor de card. Ligada no parser (candidatos de card).
+  static bool linhaExcluidaCardOferta(String linhaNorm) {
+    if (linhaValorExcluida(linhaNorm)) return true;
+    final n = norm(linhaNorm);
+    for (final t in linhasExcluidasSomenteCardOferta) {
+      if (n.contains(t)) return true;
+    }
+    return false;
+  }
+
+  static bool _linhasContem(List<String> linhas, List<String> frases) {
+    for (final l in linhas) {
+      final n = norm(l);
+      for (final f in frases) {
+        if (n.contains(f)) return true;
+      }
+    }
+    return false;
+  }
+
+  static bool ehTelaCancelada(List<String> linhas) =>
+      _linhasContem(linhas, frasesCancelada);
+  static bool ehTelaEncerrada(List<String> linhas) =>
+      _linhasContem(linhas, frasesEncerrada);
+  static bool ehTelaAceita(List<String> linhas) =>
+      _linhasContem(linhas, frasesAceita);
+  static bool ehTelaAndamento(List<String> linhas) =>
+      _linhasContem(linhas, frasesAndamento);
 
   /// Destino contaminado por texto de missão/bônus nunca é
   /// persistido (ids 16/17/18).

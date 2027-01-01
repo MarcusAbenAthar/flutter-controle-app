@@ -32,6 +32,129 @@ void main() {
       expect(cofre['max_bytes_foto'], MotorV3Regras.maxBytesFoto);
       expect(cofre['max_bytes_total'], MotorV3Regras.maxBytesTotalCofre);
       expect(cofre['limite_pacote_chars'], MotorV3Regras.limitePacoteChars);
+      expect(cofre['prioridade_pacote'], [
+        'descarte_missao',
+        'encerrada_suspeita',
+        'oferta_99',
+        'oferta_uber',
+      ]);
+
+      // Vocabulario completo JSON x Dart.
+      expect(json['botoes_aceitar'], MotorV3Regras.botoesAceitar);
+      expect(json['botoes_selecionar'], MotorV3Regras.botoesSelecionar);
+      expect(json['tela_ignorada_sem_botao'],
+          MotorV3Regras.telaIgnoradaSemBotao);
+      expect(json['missao_palavras_chave'],
+          MotorV3Regras.missaoPalavrasChave);
+      expect(json['parcelas_sufixo_excluido'],
+          MotorV3Regras.sufixosParcelaExcluidos);
+      expect(json['parcelas_prefixo_excluido'],
+          MotorV3Regras.prefixosParcelaExcluidos);
+      expect(json['linhas_excluidas_valor'],
+          MotorV3Regras.linhasExcluidasValor);
+      expect(json['linhas_excluidas_somente_card_oferta'],
+          MotorV3Regras.linhasExcluidasSomenteCardOferta);
+      expect(json['frases_cancelada'], MotorV3Regras.frasesCancelada);
+      expect(json['frases_encerrada'], MotorV3Regras.frasesEncerrada);
+      expect(json['frases_aceita'], MotorV3Regras.frasesAceita);
+      expect(json['frases_andamento'], MotorV3Regras.frasesAndamento);
+      final categorias = json['categorias_por_app'] as Map<String, dynamic>;
+      expect(categorias['Uber'], MotorV3Regras.categoriasUber);
+      expect(categorias['99'], MotorV3Regras.categorias99);
+      final dinheiro = json['regras_dinheiro'] as Map<String, dynamic>;
+      expect(dinheiro['valor_min'], MotorV3Regras.valorMin);
+      expect(dinheiro['valor_max_card'], MotorV3Regras.valorMaxCard);
+      expect(
+        dinheiro['valor_max_encerrada'],
+        MotorV3Regras.valorMaxEncerrada,
+      );
+      expect(dinheiro['janela_duplicidade_ms'],
+          MotorV3Regras.janelaDuplicidadeMs);
+      expect(dinheiro['tolerancia_km_identidade'],
+          MotorV3Regras.toleranciaKmIdentidade);
+      expect(dinheiro['tolerancia_valor_centavos'],
+          MotorV3Regras.toleranciaValorCentavos);
+      expect(
+        (json['deriva_layout'] as Map)['falhas_consecutivas_alerta'],
+        MotorV3Regras.falhasConsecutivasDeriva,
+      );
+      final portao = json['portao_coleta'] as Map<String, dynamic>;
+      expect(portao['retry_arvore_vazia_ms'], 350);
+      expect(portao['max_retries_arvore_vazia'], 1);
+    });
+
+    test('Java RegrasV3/Olhos/Portao/Cofre batem com JSON e Dart', () {
+      final json = jsonDecode(
+        File('config/regras_leitor_v3.json').readAsStringSync(),
+      ) as Map<String, dynamic>;
+      const base =
+          'android/app/src/main/kotlin/br/com/marcusaben/controle/';
+      final regrasJava = File('${base}RegrasV3.java').readAsStringSync();
+      final olhosJava = File('${base}OlhosV3.java').readAsStringSync();
+      final portaoJava = File('${base}PortaoColetaV3.java')
+          .readAsStringSync();
+      final cofreJava = File('${base}PoliticaCofreFotosV3.java')
+          .readAsStringSync();
+      final servicoJava = File('${base}CorridaAccessibilityService.java')
+          .readAsStringSync();
+
+      List<String> arrayJava(String nome) {
+        final m = RegExp(
+          '$nome\\s*=\\s*\\{([^}]*)\\}',
+          dotAll: true,
+        ).firstMatch(regrasJava);
+        expect(m, isNotNull, reason: 'array Java $nome ausente');
+        return RegExp(r'"([^"]*)"')
+            .allMatches(m!.group(1)!)
+            .map((e) => e.group(1)!)
+            .toList();
+      }
+
+      expect(arrayJava('BOTOES_ACEITAR'), json['botoes_aceitar']);
+      expect(arrayJava('BOTOES_SELECIONAR'), json['botoes_selecionar']);
+      expect(arrayJava('TELA_IGNORADA_SEM_BOTAO'),
+          json['tela_ignorada_sem_botao']);
+      expect(arrayJava('MISSAO_PALAVRAS_CHAVE'),
+          json['missao_palavras_chave']);
+      expect(arrayJava('SUFIXOS_PARCELA_EXCLUIDOS'),
+          json['parcelas_sufixo_excluido']);
+      expect(arrayJava('PREFIXOS_PARCELA_EXCLUIDOS'),
+          json['parcelas_prefixo_excluido']);
+      expect(arrayJava('LINHAS_EXCLUIDAS_VALOR'),
+          json['linhas_excluidas_valor']);
+      expect(arrayJava('LINHAS_EXCLUIDAS_SOMENTE_CARD'),
+          json['linhas_excluidas_somente_card_oferta']);
+      expect(arrayJava('FRASES_CANCELADA'), json['frases_cancelada']);
+      expect(arrayJava('FRASES_ENCERRADA'), json['frases_encerrada']);
+      expect(arrayJava('FRASES_ACEITA'), json['frases_aceita']);
+      expect(arrayJava('FRASES_ANDAMENTO'), json['frases_andamento']);
+      final categorias = json['categorias_por_app'] as Map<String, dynamic>;
+      expect(arrayJava('CATEGORIAS_UBER'), categorias['Uber']);
+      expect(arrayJava('CATEGORIAS_99'), categorias['99']);
+
+      // Constantes numericas Java x JSON/Dart.
+      expect(regrasJava, contains('VALOR_MAX_CARD = 600.0'));
+      expect(regrasJava, contains('VALOR_MAX_ENCERRADA = 2000.0'));
+      expect(regrasJava, contains('VALOR_MIN = 3.0'));
+      expect(portaoJava, contains('RETRY_ARVORE_VAZIA_MS = 350L'));
+      expect(portaoJava, contains('MAX_RETRIES_ARVORE_VAZIA = 1'));
+      for (final slot in MotorV3Regras.slotsCofre) {
+        expect(cofreJava, contains('"$slot"'));
+      }
+      // Caminho vivo ligado (nao so modulo isolado).
+      expect(servicoJava, contains('resolverIdentidadeCiclo('));
+      expect(servicoJava, contains('OlhosV3.avaliar('));
+      expect(servicoJava, contains('RegrasV3.tokenValorExcluido(l,'));
+      expect(servicoJava, contains('"encerrada", "encerrada"'));
+      expect(olhosJava, contains('avaliarCiclo('));
+      // Regex comportamental Dart (espelho dos formatos Java).
+      expect(MotorV3Regras.reValor.hasMatch(r'R$36,18'), isTrue);
+      expect(MotorV3Regras.reValor.hasMatch(r'R$ 8.63'), isTrue);
+      expect(MotorV3Regras.reMinKm.hasMatch('25 min (21.12 km)'), isTrue);
+      expect(MotorV3Regras.reXdeYViagens.hasMatch('7/7 viagens'), isTrue);
+      expect(MotorV3Regras.ehBotaoAceitar('aceitar'), isTrue);
+      expect(MotorV3Regras.ehBotaoAceitar('aceitar dinheiro'), isFalse);
+      expect(MotorV3Regras.ehBotaoSelecionar('escolher'), isTrue);
     });
   });
 

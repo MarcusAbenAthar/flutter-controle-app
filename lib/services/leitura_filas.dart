@@ -2150,12 +2150,17 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
           // marcado conferir, fora do bruto, editável. Sem
           // duplicar nem sobrescrever valor já presente
           // (divergente mantém o atual e marca conferir).
-          final promoveConfirmada =
-              atual.valorPendente &&
-              atual.valor <= 0 &&
-              valorCompletado > 0 &&
-              !conflitoOcr &&
-              !leitura.valorImplausivel;
+          // Invariante V3: km0 nao promove a confirmada;
+          // confirmada provada nao rebaixa por conflito OCR.
+          final promoveConfirmada = ocrTardioPodePromoverConfirmada(
+            atual: atual,
+            valorCompletado: valorCompletado,
+            kmDestinoCompletado: kmDestinoCompletado,
+            conflitoOcr: conflitoOcr,
+            valorImplausivel: leitura.valorImplausivel,
+          );
+          final conflitoEfetivo =
+              conflitoOcr && !confirmadaImutavelContraOcr(atual);
           final atualizada = atual.copiarCom(
             status: atual.valorPendente && valorCompletado > 0
                 ? 'fechada'
@@ -2169,13 +2174,13 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
                 : atual.valorLidoDaTela,
             valorAmbiguo: promoveConfirmada
                 ? false
-                : atual.valorAmbiguo || conflitoOcr,
+                : atual.valorAmbiguo || conflitoEfetivo,
             reajusteAConfirmar: promoveConfirmada
                 ? false
-                : atual.reajusteAConfirmar || conflitoOcr,
+                : atual.reajusteAConfirmar || conflitoEfetivo,
             reajusteMotivo: promoveConfirmada
                 ? ''
-                : conflitoOcr
+                : conflitoEfetivo
                 ? 'extracao-ambigua'
                 : atual.reajusteMotivo,
             kmIda: kmIdaCompletado,
@@ -4798,6 +4803,8 @@ List<Corrida> destravarValidacaoCompativel(List<Corrida> todas) {
         c.status != 'fechada' ||
         c.valor <= 0 ||
         c.kmDestino <= 0 ||
+        c.captureId.isEmpty ||
+        motivoNuncaDestravaSozinho(c.reajusteMotivo) ||
         c.valorAmbiguo ||
         c.valorFinalVisto <= 0 ||
         (c.valorFinalVisto - c.valor).abs() >=
@@ -4894,6 +4901,8 @@ List<Corrida> expirarRascunhosPresos(List<Corrida> todas, DateTime agora) =>
         // print de 28/12). Só excesso provado mantém
         // reajuste; sem estimado, mantém a marca que havia.
         reajusteAConfirmar: c.valorAmbiguo ||
+                c.captureId.isEmpty ||
+                motivoNuncaDestravaSozinho(c.reajusteMotivo) ||
                 c.kmDestino <= 0 ||
                 c.valorFinalVisto <= 0 ||
                 (c.valorFinalVisto - c.valor).abs() >=
@@ -4907,6 +4916,8 @@ List<Corrida> expirarRascunhosPresos(List<Corrida> todas, DateTime agora) =>
             : c.reajusteAConfirmar,
         valorLidoDaTela:
             c.valor > 0 &&
+                c.captureId.isNotEmpty &&
+                !motivoNuncaDestravaSozinho(c.reajusteMotivo) &&
                 c.kmDestino > 0 &&
                 c.valorFinalVisto > 0 &&
                 (c.valorFinalVisto - c.valor).abs() <

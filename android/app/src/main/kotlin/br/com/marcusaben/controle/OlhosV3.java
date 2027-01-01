@@ -42,6 +42,57 @@ final class OlhosV3 {
     private OlhosV3() {
     }
 
+    /**
+     * Fases de ciclo decididas pelo olho do app dono
+     * (Imediato 1+5): cancelada e desfecho proprio, nunca
+     * aceite; encerrada/aceita/andamento vencem oferta
+     * (total do dia + navegacao nao vira card). Null =
+     * sem fase de ciclo, segue a avaliacao de oferta.
+     * Missao e checada antes pelo chamador de cada olho.
+     */
+    static LeituraOlho avaliarCiclo(App app,
+            List<String> linhas) {
+        if (RegrasV3.ehTelaCancelada(linhas)) {
+            boolean taxa = false;
+            boolean historico = false;
+            if (linhas != null) {
+                for (String l : linhas) {
+                    String n = RegrasV3.norm(l);
+                    if (n.contains("taxa de cancelamento")) {
+                        taxa = true;
+                    }
+                    if (n.contains("historico")
+                            || n.contains("viagens anteriores")
+                            || n.contains("corridas anteriores")) {
+                        historico = true;
+                    }
+                }
+            }
+            if (taxa) {
+                return new LeituraOlho(app, "encerrada", "",
+                        false, false, false,
+                        "encerrada-taxa-cancelamento");
+            }
+            if (!historico) {
+                return new LeituraOlho(app, "cancelada", "",
+                        false, false, false, "cancelada");
+            }
+        }
+        if (RegrasV3.ehTelaEncerrada(linhas)) {
+            return new LeituraOlho(app, "encerrada", "",
+                    false, false, false, "encerrada");
+        }
+        if (RegrasV3.ehTelaAndamento(linhas)) {
+            return new LeituraOlho(app, "andamento", "",
+                    false, false, false, "andamento");
+        }
+        if (RegrasV3.ehTelaAceita(linhas)) {
+            return new LeituraOlho(app, "aceita", "",
+                    false, false, false, "aceita");
+        }
+        return null;
+    }
+
     static App identificarApp(String pacote) {
         if (pacote == null) return App.DESCONHECIDO;
         String p = pacote.toLowerCase(java.util.Locale.ROOT);
@@ -69,6 +120,8 @@ final class OlhosV3 {
             return new LeituraOlho(App.UBER, "ignorada", "",
                     false, false, false, "missao-promocao");
         }
+        LeituraOlho cicloUber = avaliarCiclo(App.UBER, linhas);
+        if (cicloUber != null) return cicloUber;
         boolean aceitar = false;
         boolean selecionar = false;
         boolean seloExclusivo = false;
@@ -176,6 +229,9 @@ final class OlhosV3 {
             return new LeituraOlho(App.NOVENTA_E_NOVE, "ignorada",
                     "", false, false, false, "missao-promocao");
         }
+        LeituraOlho ciclo99 = avaliarCiclo(
+                App.NOVENTA_E_NOVE, linhas);
+        if (ciclo99 != null) return ciclo99;
         boolean aceitar = false;
         boolean escolher = false;
         boolean lista = false;

@@ -353,12 +353,23 @@ LeituraTela? interpretarTela(
   // ganhos" — o bloqueio abaixo descartava a tela inteira e o
   // valor real da última corrida nunca chegava ao parser.
   // Encerramento forte vence o bloqueio.
-  final encerradaForte = _contem(linhas, [
-    'ultima viagem',
-    'ultima corrida',
-    'voce ganhou',
-    'como foi a viagem',
-  ]);
+  // Card real com Aceitar na tela nao vira encerrada por
+  // "voce ganhou"/ultima viagem de secao vizinha; essa
+  // linha e exclusao so-card nos candidatos abaixo.
+  final temAceitarNaTela = linhas.any(
+    (l) =>
+        l == 'aceitar' ||
+        l.startsWith('aceitar ') ||
+        RegExp(r'^aceitar\s*[•|\-]\s*r\$').hasMatch(l),
+  );
+  final encerradaForte =
+      !temAceitarNaTela &&
+      _contem(linhas, [
+        'ultima viagem',
+        'ultima corrida',
+        'voce ganhou',
+        'como foi a viagem',
+      ]);
   // v68 (feedback 16:39, campanha 99): tela "Ganho Garantido"
   // traz "Detalhes da corrida" + "Voce finalizou N corrida(s)"
   // + valores das fases (R$96/137/175) e era classificada
@@ -895,7 +906,13 @@ LeituraTela? interpretarTela(
     final permiteTaxaCancelamento =
         (agendadaCancelada || cancelamento) &&
         l.contains('taxa de cancelamento');
-    if (MotorV3Regras.linhaValorExcluida(l) && !permiteTaxaCancelamento) {
+    // Card: exclusao so-card (voce ganhou/ultima viagem/
+    // seus ganhos) ligada; encerrada: exclusao comum, para
+    // o valor final da secao continuar legivel.
+    final linhaExcluida = ehCard
+        ? MotorV3Regras.linhaExcluidaCardOferta(l)
+        : MotorV3Regras.linhaValorExcluida(l);
+    if (linhaExcluida && !permiteTaxaCancelamento) {
       continue;
     }
     if (_contem([l], ['taxa', 'deslocamento']) && !permiteTaxaCancelamento) {
@@ -912,7 +929,8 @@ LeituraTela? interpretarTela(
         continue;
       }
       final v = parseNum(m.group(1)!);
-      if (v <= 0 || v > 2000) continue;
+      if (v <= 0 || v > MotorV3Regras.valorMaxEncerrada) continue;
+      if (ehCard && v > MotorV3Regras.valorMaxCard) continue;
       if (v > valorMaior) valorMaior = v;
       if (ehCard && !candidatos.any((c) => (c - v).abs() < 0.01)) {
         candidatos.add(v);

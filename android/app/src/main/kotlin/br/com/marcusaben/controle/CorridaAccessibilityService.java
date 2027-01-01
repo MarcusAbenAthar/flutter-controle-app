@@ -611,11 +611,13 @@ public class CorridaAccessibilityService extends AccessibilityService {
         String descricao = prefs.getString(KEY_IMAGEM_TIPO_OFERTA, "");
         String slotAtual = PoliticaCofreFotosV3.slotDaDescricao(descricao);
         if (!slotAtual.isEmpty()) {
-            java.io.File atual = arquivoSlotFoto(ctx, slotAtual);
-            if (atual.exists()) return atual;
+            // Slot identificado e arquivo ausente: devolve o
+            // caminho ausente (leitura null). NUNCA parear
+            // foto de outro slot/captureId com este metadado.
+            return arquivoSlotFoto(ctx, slotAtual);
         }
-        // Compatibilidade com instalacoes cujo metadata ainda
-        // nao identifica slot (ou arquivo atual ausente).
+        // Compatibilidade so com instalacoes cujo metadata
+        // ainda nao identifica slot (legado sem slot).
         for (String slot : PoliticaCofreFotosV3.PRIORIDADE_PACOTE) {
             java.io.File f = arquivoSlotFoto(ctx, slot);
             if (f.exists()) return f;
@@ -665,16 +667,43 @@ public class CorridaAccessibilityService extends AccessibilityService {
             java.nio.file.Files.deleteIfExists(new java.io.File(
                     ctx.getFilesDir(), ARQUIVO_IMAGEM_LEGADO)
                     .toPath());
-            ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                    .edit()
+            SharedPreferences.Editor ed = ctx
+                    .getSharedPreferences(PREFS,
+                            Context.MODE_PRIVATE).edit()
                     .remove(KEY_IMAGEM_VERSAO)
                     .remove(KEY_IMAGEM_MS)
                     .remove(KEY_IMAGEM_CAPTURE_ID)
                     .remove(KEY_IMAGEM_CYCLE_ID)
                     .remove(KEY_IMAGEM_CYCLE_PENDENTE)
                     .remove(KEY_IMAGEM_PACOTE)
-                    .remove(KEY_IMAGEM_TIPO_OFERTA)
-                    .apply();
+                    .remove(KEY_IMAGEM_TIPO_OFERTA);
+            for (String slot : PoliticaCofreFotosV3.SLOTS) {
+                ed.remove(PoliticaCofreFotosV3.chaveMetadado(
+                        KEY_IMAGEM_VERSAO, slot))
+                        .remove(PoliticaCofreFotosV3
+                                .chaveMetadado(KEY_IMAGEM_MS,
+                                        slot))
+                        .remove(PoliticaCofreFotosV3
+                                .chaveMetadado(
+                                        KEY_IMAGEM_CAPTURE_ID,
+                                        slot))
+                        .remove(PoliticaCofreFotosV3
+                                .chaveMetadado(
+                                        KEY_IMAGEM_CYCLE_ID,
+                                        slot))
+                        .remove(PoliticaCofreFotosV3
+                                .chaveMetadado(
+                                        KEY_IMAGEM_CYCLE_PENDENTE,
+                                        slot))
+                        .remove(PoliticaCofreFotosV3
+                                .chaveMetadado(KEY_IMAGEM_PACOTE,
+                                        slot))
+                        .remove(PoliticaCofreFotosV3
+                                .chaveMetadado(
+                                        KEY_IMAGEM_TIPO_OFERTA,
+                                        slot));
+            }
+            ed.apply();
         } catch (Throwable ignored) {
         }
     }
@@ -725,9 +754,54 @@ public class CorridaAccessibilityService extends AccessibilityService {
     /** Decifra em memoria; null se ausente/expirada/corrompida
      *  (corrompida e apagada, nunca entregue parcial). */
     static byte[] lerImagemFeedbackBytes(Context ctx) {
+        return lerImagemBytesDeArquivo(ctx,
+                arquivoImagemFeedback(ctx));
+    }
+
+    /** Foto de UM slot do cofre, decifrada em memoria. */
+    static byte[] lerImagemSlotBytes(Context ctx, String slot) {
+        if (!PoliticaCofreFotosV3.slotValido(slot)) return null;
+        return lerImagemBytesDeArquivo(ctx,
+                arquivoSlotFoto(ctx, slot));
+    }
+
+    /** Metadado do slot: [versao, ms, captureId, cycleId,
+     *  cyclePendente, pacote, tipo]. Cycle so o real. */
+    static String[] metadadoImagemSlot(Context ctx, String slot) {
+        SharedPreferences prefs = ctx.getSharedPreferences(
+                PREFS, Context.MODE_PRIVATE);
+        String captureId = prefs.getString(
+                PoliticaCofreFotosV3.chaveMetadado(
+                        KEY_IMAGEM_CAPTURE_ID, slot), "");
+        String cycleId = prefs.getString(
+                PoliticaCofreFotosV3.chaveMetadado(
+                        KEY_IMAGEM_CYCLE_ID, slot), "");
+        if (!LeitorDecisoes.cycleIdReal(cycleId, captureId)) {
+            cycleId = "";
+        }
+        return new String[]{
+                prefs.getString(PoliticaCofreFotosV3
+                        .chaveMetadado(KEY_IMAGEM_VERSAO, slot),
+                        ""),
+                String.valueOf(prefs.getLong(
+                        PoliticaCofreFotosV3.chaveMetadado(
+                                KEY_IMAGEM_MS, slot), 0)),
+                captureId,
+                cycleId,
+                String.valueOf(cycleId.isEmpty()),
+                prefs.getString(PoliticaCofreFotosV3
+                        .chaveMetadado(KEY_IMAGEM_PACOTE, slot),
+                        ""),
+                prefs.getString(PoliticaCofreFotosV3
+                        .chaveMetadado(KEY_IMAGEM_TIPO_OFERTA,
+                                slot), "")
+        };
+    }
+
+    private static byte[] lerImagemBytesDeArquivo(Context ctx,
+            java.io.File f) {
         try {
             apagarImagemFeedbackExpirada(ctx);
-            java.io.File f = arquivoImagemFeedback(ctx);
             if (!f.exists() || f.length() <= 12) return null;
             byte[] bruto = java.nio.file.Files
                     .readAllBytes(f.toPath());
@@ -742,7 +816,12 @@ public class CorridaAccessibilityService extends AccessibilityService {
                             128, iv));
             return cifra.doFinal(bruto, 12, bruto.length - 12);
         } catch (Throwable e) {
-            apagarImagemFeedback(ctx);
+            // Corrompida apaga so este arquivo; os outros
+            // slots do cofre continuam prova valida.
+            try {
+                java.nio.file.Files.deleteIfExists(f.toPath());
+            } catch (Throwable ignored) {
+            }
             return null;
         }
     }
@@ -853,20 +932,51 @@ public class CorridaAccessibilityService extends AccessibilityService {
                     java.nio.file.StandardCopyOption
                             .REPLACE_EXISTING);
             destino.setLastModified(System.currentTimeMillis());
+            long agoraFoto = System.currentTimeMillis();
+            String tipoFoto = (tipoOferta == null
+                    ? "" : tipoOferta) + " [slot=" + slot + "]";
+            // Global = ultima foto (compat); slot = verdade
+            // desta foto (Imediato 6).
             getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                     .edit()
                     .putString(KEY_IMAGEM_VERSAO,
                             MarcaVersao.etiqueta(this))
-                    .putLong(KEY_IMAGEM_MS,
-                            System.currentTimeMillis())
+                    .putLong(KEY_IMAGEM_MS, agoraFoto)
                     .putString(KEY_IMAGEM_CAPTURE_ID, captureId)
                     .remove(KEY_IMAGEM_CYCLE_ID)
                     .putBoolean(KEY_IMAGEM_CYCLE_PENDENTE, true)
                     .putString(KEY_IMAGEM_PACOTE,
                             appCurto(pacote))
-                    .putString(KEY_IMAGEM_TIPO_OFERTA,
-                            (tipoOferta == null ? "" : tipoOferta)
-                                    + " [slot=" + slot + "]")
+                    .putString(KEY_IMAGEM_TIPO_OFERTA, tipoFoto)
+                    .putString(PoliticaCofreFotosV3
+                                    .chaveMetadado(
+                                            KEY_IMAGEM_VERSAO,
+                                            slot),
+                            MarcaVersao.etiqueta(this))
+                    .putLong(PoliticaCofreFotosV3.chaveMetadado(
+                            KEY_IMAGEM_MS, slot), agoraFoto)
+                    .putString(PoliticaCofreFotosV3
+                                    .chaveMetadado(
+                                            KEY_IMAGEM_CAPTURE_ID,
+                                            slot),
+                            captureId)
+                    .remove(PoliticaCofreFotosV3.chaveMetadado(
+                            KEY_IMAGEM_CYCLE_ID, slot))
+                    .putBoolean(PoliticaCofreFotosV3
+                                    .chaveMetadado(
+                                            KEY_IMAGEM_CYCLE_PENDENTE,
+                                            slot),
+                            true)
+                    .putString(PoliticaCofreFotosV3
+                                    .chaveMetadado(
+                                            KEY_IMAGEM_PACOTE,
+                                            slot),
+                            appCurto(pacote))
+                    .putString(PoliticaCofreFotosV3
+                                    .chaveMetadado(
+                                            KEY_IMAGEM_TIPO_OFERTA,
+                                            slot),
+                            tipoFoto)
                     .apply();
         } catch (Throwable e) {
             registrarErro(e);
@@ -876,6 +986,75 @@ public class CorridaAccessibilityService extends AccessibilityService {
             if (reduzida != bitmap && !reduzida.isRecycled()) {
                 reduzida.recycle();
             }
+        }
+    }
+
+    /** Imediato 7: encerrada suspeita fotografa para o
+     *  slot encerrada_suspeita (prova de feedback, cifrada,
+     *  sem OCR e sem valor enfileirado). Throttle 60 s por
+     *  pacote; sem captureId nao guarda foto orfa. */
+    private void capturarFotoEncerradaSuspeita(String pacote,
+            String captureId, long quando) {
+        try {
+            if (captureId == null || captureId.isEmpty()
+                    || !monitoramentoLigado(this)) {
+                return;
+            }
+            synchronized (travaCapturas) {
+                long ultima = ultimaFotoEncerradaSuspeitaMs
+                        .getOrDefault(pacote, 0L);
+                if (quando - ultima < 60000) return;
+                ultimaFotoEncerradaSuspeitaMs.put(pacote,
+                        quando);
+            }
+            takeScreenshot(Display.DEFAULT_DISPLAY, executorOcr,
+                    new TakeScreenshotCallback() {
+                @Override
+                public void onSuccess(ScreenshotResult resultado) {
+                    Bitmap bitmap = null;
+                    HardwareBuffer buffer =
+                            resultado.getHardwareBuffer();
+                    try {
+                        Bitmap hardware = Bitmap
+                                .wrapHardwareBuffer(buffer,
+                                        resultado.getColorSpace());
+                        if (hardware != null) {
+                            bitmap = hardware.copy(
+                                    Bitmap.Config.ARGB_8888,
+                                    false);
+                            hardware.recycle();
+                        }
+                    } catch (Throwable e) {
+                        registrarErro(e);
+                    } finally {
+                        if (buffer != null) buffer.close();
+                    }
+                    if (bitmap == null) return;
+                    try {
+                        if (monitoramentoLigado(
+                                CorridaAccessibilityService
+                                        .this)) {
+                            guardarImagemFeedback(bitmap,
+                                    captureId, pacote,
+                                    "encerrada", "encerrada");
+                        }
+                    } finally {
+                        if (!bitmap.isRecycled()) {
+                            bitmap.recycle();
+                        }
+                    }
+                }
+
+                @Override
+                public void onFailure(int codigoErro) {
+                    registrarLogMascarado(
+                            "foto encerrada-suspeita falhou ("
+                                    + appCurto(pacote)
+                                    + ") codigo " + codigoErro);
+                }
+            });
+        } catch (Throwable e) {
+            registrarErro(e);
         }
     }
 
@@ -904,21 +1083,58 @@ public class CorridaAccessibilityService extends AccessibilityService {
             apagarImagemFeedbackExpirada(ctx);
             SharedPreferences prefs = ctx.getSharedPreferences(
                     PREFS, Context.MODE_PRIVATE);
+            // Vincula no slot dono do captureId (Imediato 6);
+            // global so acompanha se for a mesma foto.
+            String slotDono = null;
+            for (String slot : PoliticaCofreFotosV3.SLOTS) {
+                if (captureId.equals(prefs.getString(
+                        PoliticaCofreFotosV3.chaveMetadado(
+                                KEY_IMAGEM_CAPTURE_ID, slot),
+                        ""))
+                        && arquivoSlotFoto(ctx, slot).exists()) {
+                    slotDono = slot;
+                    break;
+                }
+            }
             String guardado = prefs.getString(
                     KEY_IMAGEM_CAPTURE_ID, "");
-            if (!captureId.equals(guardado)
-                    || !arquivoImagemFeedback(ctx).exists()) {
+            if (slotDono == null
+                    && (!captureId.equals(guardado)
+                            || !arquivoImagemFeedback(ctx)
+                                    .exists())) {
                 return false;
             }
-            String atual = cycleIdImagemReal(prefs);
-            if (!atual.isEmpty() && !atual.equals(cycleId)) {
-                // Ja vinculada a outro ciclo real: nao sobrescreve.
-                return false;
+            if (slotDono != null) {
+                String atualSlot = prefs.getString(
+                        PoliticaCofreFotosV3.chaveMetadado(
+                                KEY_IMAGEM_CYCLE_ID, slotDono),
+                        "");
+                if (LeitorDecisoes.cycleIdReal(atualSlot,
+                        captureId)
+                        && !atualSlot.equals(cycleId)) {
+                    return false;
+                }
             }
-            prefs.edit()
-                    .putString(KEY_IMAGEM_CYCLE_ID, cycleId)
-                    .putBoolean(KEY_IMAGEM_CYCLE_PENDENTE, false)
-                    .apply();
+            SharedPreferences.Editor ed = prefs.edit();
+            if (slotDono != null) {
+                ed.putString(PoliticaCofreFotosV3.chaveMetadado(
+                        KEY_IMAGEM_CYCLE_ID, slotDono), cycleId)
+                        .putBoolean(PoliticaCofreFotosV3
+                                        .chaveMetadado(
+                                                KEY_IMAGEM_CYCLE_PENDENTE,
+                                                slotDono),
+                                false);
+            }
+            if (captureId.equals(guardado)) {
+                String atual = cycleIdImagemReal(prefs);
+                if (!atual.isEmpty() && !atual.equals(cycleId)) {
+                    return false;
+                }
+                ed.putString(KEY_IMAGEM_CYCLE_ID, cycleId)
+                        .putBoolean(KEY_IMAGEM_CYCLE_PENDENTE,
+                                false);
+            }
+            ed.apply();
             return true;
         } catch (Throwable ignored) {
             return false;
@@ -1009,26 +1225,16 @@ public class CorridaAccessibilityService extends AccessibilityService {
             + "prefer[êe]ncias de solicita[çc][õo]es|status da solicita[çc][ãa]o|"
             + "pico de ganhos|pre[çc]o din[âa]mico|conclua|ganhe|"
             // v61 agendada: reserva/agendamento/fique online.
-            + "reserva|agendada|agendamento|fique online|"
+            + "reserva|agendada|agendamento|fique online|cancelad|"
             // v62: nota/selos so pra casar candidato x aceite
             // na fila transitoria; fora do log/registro.
             + "verificado|★)");
 
     // Fases (espelho simplificado do parser Dart, so para o aviso
     // visual imediato; o registro final e sempre do parser Dart).
-    private static final String[] FASE_ENCERRADA = {
-            "corrida concluida", "viagem concluida",
-            "corrida finalizada", "viagem finalizada",
-            "corrida encerrada", "viagem encerrada", "voce ganhou",
-            "valor recebido", "pagamento recebido",
-            "resumo da corrida", "resumo da viagem",
-            "ganhos da viagem", "ganhos da corrida",
-            "total da viagem", "tarifa da viagem",
-            "obrigado por dirigir", "avalie o passageiro",
-            "como foi a viagem", "corrida completa", "viagem completa",
-            "ultima viagem", "ultima corrida", "atualizando ganhos",
-            "detalhes da corrida", "detalhes da viagem",
-            "seus ganhos"};
+    // Fonte unica RegrasV3 (paridade Java/Dart/JSON).
+    private static final String[] FASE_ENCERRADA =
+            RegrasV3.FRASES_ENCERRADA;
     // v20: so frases fortes. "finalizar"/"encerrar"/"iniciar" como
     // substring e "embarque"/"coleta" soltos disparavam fase em
     // menu/notificacao sem corrida; botao exato e tratado a parte.
@@ -1053,13 +1259,18 @@ public class CorridaAccessibilityService extends AccessibilityService {
             // v61: "Encontro com [nome]" (Uber, nome mascarado
             // na coleta) e embarque/aceita.
             "encontro com [nome]",
-            // v61: aceite/cancelamento de agendada grava
-            // agendamento (parser Dart), nao corrida feita.
+            // v61: aceite de agendada grava agendamento
+            // (parser Dart), nao corrida feita. Cancelamento
+            // de agendada NAO e aceite (Imediato 5): mora em
+            // FASE_CANCELADA.
             "reserva aceita", "agendamento confirmado",
-            "reserva confirmada", "reserva cancelada",
-            "agendamento cancelado",
+            "reserva confirmada",
             "solicitacoes pausadas",
             "interromper novas solicitacoes"};
+    // Imediato 5: cancelada e fase propria de desfecho.
+    // Espelho de RegrasV3.FRASES_CANCELADA (paridade).
+    private static final String[] FASE_CANCELADA =
+            RegrasV3.FRASES_CANCELADA;
     // Telas que nunca sao corrida (cortina de notificacoes,
     // tendencias, compartilhamento): nem fila, so log.
     private static final String[] TELA_IGNORADA = {
@@ -1477,11 +1688,21 @@ public class CorridaAccessibilityService extends AccessibilityService {
      *  forte = aceita/andamento/encerrada/espera (o que cria,
      *  atualiza ou fecha corrida); fraco/sem-fase so conta. */
     private void registrarFase(String fase, String pacote, long quando) {
+        registrarFase(fase, pacote, quando, null);
+    }
+
+    /** captureIdResolvido: identidade resolvida NO EVENTO
+     *  (coleta), antes da fila assincrona e antes de fechar
+     *  captura (Imediatos 2-4). Null = sem identidade
+     *  provada para esta janela; nunca herdar depois. */
+    private void registrarFase(String fase, String pacote, long quando,
+            String captureIdResolvido) {
         carregarContadores();
         switch (fase) {
             case "aceita": case "embarque": contFaseAceita++; break;
             case "andamento": contFaseAndamento++; break;
-            case "encerrada": contFaseEncerrada++; break;
+            case "encerrada": case "cancelada":
+                contFaseEncerrada++; break;
             case "espera": contFaseEspera++; break;
             case "andamento-fraco": contFaseFraca++; break;
             case "oferta": contFaseOferta++; break;
@@ -1489,7 +1710,9 @@ public class CorridaAccessibilityService extends AccessibilityService {
         }
         if ("aceita".equals(fase) || "embarque".equals(fase)
                 || "andamento".equals(fase)
-                || "encerrada".equals(fase) || "espera".equals(fase)) {
+                || "encerrada".equals(fase)
+                || "cancelada".equals(fase)
+                || "espera".equals(fase)) {
             // Marca no proprio evento, antes da fila assincrona:
             // uma oferta seguinte nao pode herdar o cooldown da
             // captura anterior enquanto o executor ainda processa
@@ -1498,10 +1721,12 @@ public class CorridaAccessibilityService extends AccessibilityService {
             ultimoSinalForte = fase + " (" + pacote + ")";
             ultimoSinalForteMs = quando;
         }
-        // Integridade: fase forte fecha/marca captura aberta
-        // ja na coleta, antes da fila assincrona — OCR
-        // atrasado nao pousa depois do ciclo encerrado.
-        aoVerFaseForte(pacote, fase, quando);
+        // Integridade: fase forte fecha/marca SOMENTE a
+        // captura resolvida no evento, ja na coleta, antes
+        // da fila assincrona — OCR atrasado nao pousa depois
+        // do ciclo encerrado e card encadeado novo nao morre
+        // pelo encerramento da corrida anterior.
+        aoVerFaseForte(pacote, fase, quando, captureIdResolvido);
         ultimaFasePorPacote.put(pacote, fase);
         flushContadores(false);
     }
@@ -1694,7 +1919,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
                     // realmente enfileirada no Handler. Rechecagem
                     // ja pendente/na janela minima nao conta como retry.
                     if (agendarRechecagemComAtraso(
-                            pacote, portao.delayMs)) {
+                            pacote, portao.delayMs, true)) {
                         retriesThrottlePorPacote.put(
                                 pacote, retriesFeitos + 1);
                     }
@@ -1762,11 +1987,25 @@ public class CorridaAccessibilityService extends AccessibilityService {
 
     private boolean agendarRechecagemComAtraso(String pacoteEvento,
             long delayMs) {
+        return agendarRechecagemComAtraso(pacoteEvento, delayMs,
+                false);
+    }
+
+    /** Retry do portao e GARANTIDO (Imediato 9): rechecagem
+     *  ja pendente satisfaz o retry (retorna true, cota so
+     *  conta porque ha tarefa enfileirada); janela minima
+     *  de 1 s nao descarta — reagenda para depois dela. */
+    private boolean agendarRechecagemComAtraso(String pacoteEvento,
+            long delayMs, boolean garantir) {
         long agora = System.currentTimeMillis();
-        if (rechecagemPendente.contains(pacoteEvento)
-                || agora - ultimaRechecagemMs
-                        .getOrDefault(pacoteEvento, 0L) < 1000) {
-            return false;
+        if (rechecagemPendente.contains(pacoteEvento)) {
+            return garantir;
+        }
+        long desdeUltima = agora - ultimaRechecagemMs
+                .getOrDefault(pacoteEvento, 0L);
+        if (desdeUltima < 1000) {
+            if (!garantir) return false;
+            delayMs = Math.max(delayMs, 1000 - desdeUltima + 50);
         }
         rechecagemPendente.add(pacoteEvento);
         heartbeatHandler.postDelayed(() -> {
@@ -1968,6 +2207,39 @@ public class CorridaAccessibilityService extends AccessibilityService {
                     contJanelasApp++;
                 }
                 String fase = faseDaTela(linhas);
+                // Imediato 1: olho do app dono participa da
+                // classificacao VIVA, nao so da foto. Missao
+                // rebaixa oferta/encerrada; cancelada/
+                // encerrada/aceita/andamento do olho vencem
+                // oferta legada; oferta do olho com sinal
+                // promove sem-fase/andamento-fraco. Sem sinal
+                // do olho, a fase legada continua (fallback
+                // declarado, nao dois olhos falsos).
+                {
+                    OlhosV3.LeituraOlho olho = OlhosV3.avaliar(
+                            pacoteJanela, linhas,
+                            temMinKm(linhas),
+                            !categoriaDaTela(linhas).isEmpty(),
+                            maiorValor(linhas), linhas.isEmpty());
+                    if ("ignorada".equals(olho.fase)
+                            && ("oferta".equals(fase)
+                                    || "encerrada".equals(fase))) {
+                        fase = "ignorada";
+                    } else if (("cancelada".equals(olho.fase)
+                            || "encerrada".equals(olho.fase)
+                            || "aceita".equals(olho.fase)
+                            || "andamento".equals(olho.fase))
+                            && !"espera".equals(fase)
+                            && !"embarque".equals(fase)) {
+                        fase = olho.fase;
+                    } else if ("oferta".equals(olho.fase)
+                            && olho.sinalCard
+                            && ("sem-fase".equals(fase)
+                                    || "andamento-fraco"
+                                            .equals(fase))) {
+                        fase = "oferta";
+                    }
+                }
                 String faseAnterior = ultimaFasePorPacote
                         .get(pacoteJanela);
                 // Captura alternativa segura (v90): sem o id
@@ -2034,14 +2306,46 @@ public class CorridaAccessibilityService extends AccessibilityService {
                         && !"oferta".equals(fase)
                         && !"aceita".equals(fase)
                         && !"embarque".equals(fase)
-                        && !"encerrada".equals(fase)) {
+                        && !"encerrada".equals(fase)
+                        && !"cancelada".equals(fase)) {
                     continue;
                 }
-                registrarFase(fase, pacoteJanela, agora);
-                lidas.add(new Object[]{linhas, arvore, textosArvore,
-                        descricao, fase, boundsCard[0],
-                        limitesJanela, tipoJanela, pacoteJanela,
-                        estrutura, alternativa});
+                // Imediatos 2-5: identidade resolvida AGORA,
+                // no evento, com fase/idade/tipo checados.
+                // Oferta abre a propria captura mais abaixo;
+                // ciclo herda so com prova, ou cunha
+                // intencao/encerrada-sem-card declarada.
+                String captureIdEvento = "oferta".equals(fase)
+                        ? null
+                        : resolverIdentidadeCiclo(pacoteJanela,
+                                fase, agora, linhas);
+                registrarFase(fase, pacoteJanela, agora,
+                        captureIdEvento);
+                if ("encerrada".equals(fase)
+                        && (captureIdEvento == null
+                                || valorSecaoUltimaViagem(linhas)
+                                        <= 0)) {
+                    // Imediato 7: encerrada suspeita (sem
+                    // identidade provada ou sem valor da
+                    // secao) fotografa para o slot proprio;
+                    // foto so prova, nao enfileira valor.
+                    capturarFotoEncerradaSuspeita(pacoteJanela,
+                            captureIdEvento, agora);
+                }
+                Object[] itemLido = new Object[12];
+                itemLido[0] = linhas;
+                itemLido[1] = arvore;
+                itemLido[2] = textosArvore;
+                itemLido[3] = descricao;
+                itemLido[4] = fase;
+                itemLido[5] = boundsCard[0];
+                itemLido[6] = limitesJanela;
+                itemLido[7] = tipoJanela;
+                itemLido[8] = pacoteJanela;
+                itemLido[9] = estrutura;
+                itemLido[10] = alternativa;
+                itemLido[11] = captureIdEvento;
+                lidas.add(itemLido);
             }
             if (lidas.isEmpty()) {
                 registrarDescarte("arvore-vazia", pacote);
@@ -2240,16 +2544,12 @@ public class CorridaAccessibilityService extends AccessibilityService {
                     }
                     String captureIdF = itemUm.length > 11
                             ? (String) itemUm[11] : null;
-                    // Motor V3 (ids 16/17/18): propaga o
-                    // captureId ativo do pacote para aceite,
-                    // embarque, andamento e encerrada (nunca
-                    // envia null para o Dart inventar outro).
-                    if (captureIdF == null || captureIdF.isEmpty()) {
-                        synchronized (travaCapturas) {
-                            captureIdF = capturaAtivaPorPacote
-                                    .get(pacoteF);
-                        }
-                    }
+                    // Imediato 4: NENHUM fallback no executor.
+                    // captureId foi resolvido no evento (oferta
+                    // abre a sua; ciclo resolve com prova ou
+                    // cunha intencao). Janela sem id aqui e
+                    // sem-fase/ignorada/amostra: vai sem id,
+                    // nunca herda a ativa de outra corrida.
                     boolean alternativaF = itemUm.length > 10
                             && Boolean.TRUE.equals(itemUm[10]);
                     enfileirar(pacoteF, linhasF, agora,
@@ -3488,8 +3788,12 @@ public class CorridaAccessibilityService extends AccessibilityService {
                 String depois = l.substring(m.end())
                         .trim().toLowerCase();
                 if (LeitorDecisoes.ehSufixoTaxa(depois)) continue;
+                if (RegrasV3.tokenValorExcluido(l, m.start(),
+                        m.end())) continue;
                 double v = parseValor(m.group(1));
-                if (v > 0 && v <= 2000) return v;
+                if (v > 0 && v <= RegrasV3.VALOR_MAX_ENCERRADA) {
+                    return v;
+                }
             }
         }
         return 0;
@@ -3594,7 +3898,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
                 + "-" + b.length();
     }
 
-    /** "oferta"|"aceita"|"andamento"|"encerrada"|"sem-fase"|"ignorada". */
+    /** "oferta"|"aceita"|"andamento"|"encerrada"|"cancelada"|"sem-fase"|"ignorada". */
     static String faseDaTela(List<String> linhas) {
         List<String> n = new ArrayList<>();
         for (String l : linhas) n.add(norm(l));
@@ -3629,6 +3933,23 @@ public class CorridaAccessibilityService extends AccessibilityService {
         // "voce ganhou". Card de oferta com botao+min/km nao cai.
         if (RegrasV3.ehTelaMissaoOuPromocao(linhas)) {
             return "ignorada";
+        }
+        // Imediato 5: cancelada e desfecho proprio, antes
+        // de oferta/aceita. Taxa de cancelamento com valor
+        // e encerrada com taxa (ganho), nao cancelada seca.
+        // Historico/ultima viagem com linha cancelada antiga
+        // nao e desfecho da corrida aberta.
+        if (contem(n, FASE_CANCELADA)
+                && !contem(n, new String[]{
+                        "taxa de cancelamento"})
+                && !contem(n, new String[]{
+                        "historico", "viagens anteriores",
+                        "corridas anteriores"})) {
+            return "cancelada";
+        }
+        if (contem(n, new String[]{"taxa de cancelamento"})
+                && contem(n, FASE_CANCELADA)) {
+            return "encerrada";
         }
         // v55 (rua 25/12 20:00): "Ultima viagem R$ X" na tela
         // inicial vem junto do carrossel "Tendencias de ganhos"
@@ -3808,14 +4129,28 @@ public class CorridaAccessibilityService extends AccessibilityService {
     }
 
     private static String categoriaDaTela(List<String> linhas) {
+        // Vocabulario da fonte unica RegrasV3 (paridade);
+        // ordem = prioridade de exibicao.
+        String[][] mapa = {
+                {"99plus", "99Plus"}, {"99 plus", "99Plus"},
+                {"tipo de corrida plus", "99Plus"},
+                {"99pop", "99Pop"}, {"99 pop", "99Pop"},
+                {"tipo de corrida pop", "99Pop"},
+                {"comfort", "Comfort"},
+                {"uberx", "UberX"}, {"uber x", "UberX"},
+                {"black", "Black"}, {"entrega", "Entrega"}
+        };
         for (String l : linhas) {
             String n = norm(l);
-            if (n.contains("99plus") || n.contains("99 plus")) return "99Plus";
-            if (n.contains("99pop") || n.contains("99 pop")) return "99Pop";
-            if (n.contains("comfort")) return "Comfort";
-            if (n.contains("uberx") || n.contains("uber x")) return "UberX";
-            if (n.contains("black")) return "Black";
-            if (n.contains("entrega")) return "Entrega";
+            for (String[] par : mapa) {
+                boolean conhecida = RegrasV3.contemQualquer(n,
+                        RegrasV3.CATEGORIAS_UBER)
+                        || RegrasV3.contemQualquer(n,
+                                RegrasV3.CATEGORIAS_99);
+                if (conhecida && n.contains(par[0])) {
+                    return par[1];
+                }
+            }
         }
         return "";
     }
@@ -3862,6 +4197,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
         if ("andamento".equals(fase)) return 1;
         if ("oferta".equals(fase) || "aceita".equals(fase)
                 || "embarque".equals(fase) || "encerrada".equals(fase)
+                || "cancelada".equals(fase)
                 || "espera".equals(fase)) return 2;
         return 0;
     }
@@ -3887,6 +4223,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
         // assinatura igual (lista 99 sem texto).
         if ("aceita".equals(faseAtual) || "andamento".equals(faseAtual)
                 || "encerrada".equals(faseAtual)
+                || "cancelada".equals(faseAtual)
                 || "espera".equals(faseAtual)) {
             marcarFaseForteDesdeCaptura(pacote);
         }
@@ -4636,6 +4973,13 @@ public class CorridaAccessibilityService extends AccessibilityService {
         volatile boolean aberta = true;
         volatile String motivoFechamento = "";
         volatile long aceiteMs = 0;
+        // Imediatos 2-5: estado de ciclo da identidade.
+        // consumidaOcr nao fecha nem remove a ativa: o
+        // aceite seguinte ainda e desta captura.
+        volatile boolean consumidaOcr = false;
+        volatile long encerradaMs = 0;
+        volatile long canceladaMs = 0;
+        volatile String origemIdentidade = "card";
         volatile String chaveAlternativa = "";
         // Motor novo 31/12 (B1): contadores por captureId -
         // disparo x foto x OCR x pouso distinguiveis no
@@ -4663,6 +5007,15 @@ public class CorridaAccessibilityService extends AccessibilityService {
             new java.util.HashMap<>();
     private final java.util.Map<String, String>
             capturaAtivaPorPacote = new java.util.HashMap<>();
+    // Ultima identidade de ciclo por pacote: sobrevive ao
+    // fechamento (consumida-ocr/ciclo-encerrado) para o
+    // desfecho seguinte resolver com prova de estado/idade,
+    // sem fallback cego no executor.
+    private final java.util.Map<String, String>
+            ultimaIdentidadePorPacote = new java.util.HashMap<>();
+    private final java.util.Map<String, Long>
+            ultimaFotoEncerradaSuspeitaMs =
+            new java.util.HashMap<>();
     private final java.util.Map<String, Long>
             falhaCapturaPorAssinatura = new java.util.HashMap<>();
     private final java.util.Map<String, String>
@@ -4702,6 +5055,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
                         && quando - c.quandoMs
                                 < SILENCIO_NOVA_APARICAO_MS) {
                     capturaAtivaPorPacote.put(pacote, c.id);
+                    ultimaIdentidadePorPacote.put(pacote, c.id);
                     return c;
                 }
             }
@@ -4711,6 +5065,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
                             : tipoOferta, alternativa);
             capturas.put(nova.id, nova);
             capturaAtivaPorPacote.put(pacote, nova.id);
+            ultimaIdentidadePorPacote.put(pacote, nova.id);
             // Poda: fechadas velhas nao acumulam no servico.
             capturas.values().removeIf(c -> !c.aberta
                     && quando - c.quandoMs
@@ -4770,6 +5125,121 @@ public class CorridaAccessibilityService extends AccessibilityService {
         if (c.id.equals(capturaAtivaPorPacote.get(c.pacote))) {
             capturaAtivaPorPacote.remove(c.pacote);
         }
+        // Identidade nao some com o fechamento: desfecho
+        // seguinte resolve por estado/idade, nao por heranca
+        // cega. Quem limpa e um card/aceite novo do pacote.
+        ultimaIdentidadePorPacote.put(c.pacote, c.id);
+    }
+
+    /**
+     * Resolve captureId de fase de ciclo NO EVENTO
+     * (Imediatos 2-5). Regras:
+     * - aceita/embarque: liga na captura ativa/ultima se
+     *   tipo nao e radar/lista (selecionar/escolher nunca
+     *   e aceite) e idade do card <= 10 min (agendada
+     *   aceita pode ser compromisso: tipo agendada liga
+     *   sem teto de idade curto, ate 24 h). Sem card:
+     *   cunha intencao-aceite (identidade declarada, Dart
+     *   cria pendente; valor nunca inventado).
+     * - andamento: so liga em captura ja aceita (ou
+     *   intencao); sem aceite provado, null (amostra).
+     * - encerrada: liga em aceita/intencao, ou em card
+     *   recente com valor de secao provado; sem card,
+     *   cunha encerrada-sem-card. Encerrada repetida da
+     *   mesma identidade ja encerrada ha > 2 min e
+     *   consulta: null (nao ressuscita desfecho).
+     * - cancelada: liga em aceita/agendada/card recente;
+     *   sem identidade, null (cancelada orfa nao cria
+     *   dinheiro nem registro).
+     * - espera: liga em aceita (fecha ciclo); senao null.
+     */
+    private String resolverIdentidadeCiclo(String pacote,
+            String fase, long quando, List<String> linhas) {
+        if (fase == null || "sem-fase".equals(fase)
+                || "ignorada".equals(fase)
+                || "andamento-fraco".equals(fase)
+                || "oferta".equals(fase)) {
+            return null;
+        }
+        synchronized (travaCapturas) {
+            String id = capturaAtivaPorPacote.get(pacote);
+            Captura c = id == null ? null : capturas.get(id);
+            if (c == null) {
+                id = ultimaIdentidadePorPacote.get(pacote);
+                c = id == null ? null : capturas.get(id);
+            }
+            boolean mesmaJanelaDesfecho = c != null
+                    && ((c.encerradaMs > 0
+                            && quando - c.encerradaMs <= 120000)
+                            || (c.canceladaMs > 0
+                                    && quando - c.canceladaMs
+                                            <= 120000));
+            if (c != null && !c.pacote.equals(pacote)) c = null;
+            if ("aceita".equals(fase)
+                    || "embarque".equals(fase)) {
+                if (c != null && c.encerradaMs == 0
+                        && c.canceladaMs == 0
+                        && !"radar".equals(c.tipoOferta)
+                        && !"lista".equals(c.tipoOferta)
+                        && (c.aceiteMs > 0
+                                || quando - c.quandoMs
+                                        <= ("agendada".equals(
+                                                c.tipoOferta)
+                                                ? 24L * 3600000
+                                                : 600000))) {
+                    return c.id;
+                }
+                Captura intencao = new Captura(novoCaptureId(),
+                        pacote, "intencao-aceite", quando,
+                        "desconhecida", false);
+                intencao.origemIdentidade = "intencao-aceite";
+                intencao.aceiteMs = quando;
+                capturas.put(intencao.id, intencao);
+                capturaAtivaPorPacote.put(pacote, intencao.id);
+                ultimaIdentidadePorPacote.put(pacote,
+                        intencao.id);
+                return intencao.id;
+            }
+            if ("andamento".equals(fase)) {
+                return c != null && c.aceiteMs > 0
+                        && c.encerradaMs == 0
+                        && c.canceladaMs == 0 ? c.id : null;
+            }
+            if ("espera".equals(fase)) {
+                return c != null && c.aceiteMs > 0
+                        && c.encerradaMs == 0 ? c.id : null;
+            }
+            if ("cancelada".equals(fase)) {
+                if (c == null) return null;
+                if (c.canceladaMs > 0) {
+                    return mesmaJanelaDesfecho ? c.id : null;
+                }
+                if (c.encerradaMs > 0) return null;
+                boolean ligavel = c.aceiteMs > 0
+                        || "agendada".equals(c.tipoOferta)
+                        || quando - c.quandoMs <= 600000;
+                return ligavel ? c.id : null;
+            }
+            if ("encerrada".equals(fase)) {
+                if (c != null && c.canceladaMs > 0) return null;
+                if (c != null && c.encerradaMs > 0) {
+                    return mesmaJanelaDesfecho ? c.id : null;
+                }
+                if (c != null && (c.aceiteMs > 0
+                        || quando - c.quandoMs <= 600000)) {
+                    return c.id;
+                }
+                Captura semCard = new Captura(novoCaptureId(),
+                        pacote, "encerrada-sem-card", quando,
+                        "desconhecida", false);
+                semCard.origemIdentidade = "encerrada-sem-card";
+                capturas.put(semCard.id, semCard);
+                capturaAtivaPorPacote.put(pacote, semCard.id);
+                ultimaIdentidadePorPacote.put(pacote, semCard.id);
+                return semCard.id;
+            }
+            return null;
+        }
     }
 
     private void fecharCaptura(String captureId, String motivo) {
@@ -4779,34 +5249,47 @@ public class CorridaAccessibilityService extends AccessibilityService {
         }
     }
 
-    /** Fase forte do pacote fecha/marca capturas abertas:
-     *  encerrada/espera encerram; aceita/embarque abrem a
-     *  graca curta do OCR atrasado vinculado (corrigir o
-     *  aviso sem valor), depois disso descarta. */
+    /** Fase forte marca/fecha SOMENTE a captura resolvida
+     *  no evento (Imediatos 2-5): encerrada/cancelada/
+     *  espera encerram essa identidade; aceita/embarque
+     *  abrem a graca do OCR atrasado vinculado. Card
+     *  encadeado aberto de outra janela nao e fechado pelo
+     *  desfecho da corrida anterior. */
     private void aoVerFaseForte(String pacote, String fase,
-            long quando) {
+            long quando, String captureIdResolvido) {
         java.util.List<Captura> fechadas = new ArrayList<>();
         synchronized (travaCapturas) {
-            for (Captura c : capturas.values()) {
-                if (!c.aberta || !c.pacote.equals(pacote)) {
-                    continue;
+            Captura c = captureIdResolvido == null ? null
+                    : capturas.get(captureIdResolvido);
+            if (c == null || !c.pacote.equals(pacote)) return;
+            if ("aceita".equals(fase)
+                    || "embarque".equals(fase)) {
+                if (c.aceiteMs == 0 && quando >= c.quandoMs) {
+                    c.aceiteMs = quando;
                 }
+                capturaAtivaPorPacote.put(pacote, c.id);
+                ultimaIdentidadePorPacote.put(pacote, c.id);
+            } else if ("encerrada".equals(fase)
+                    || "cancelada".equals(fase)
+                    || "espera".equals(fase)) {
                 if ("encerrada".equals(fase)
-                        || "espera".equals(fase)) {
-                    fecharCapturaInterno(c, "ciclo-encerrado");
+                        && c.encerradaMs == 0) {
+                    c.encerradaMs = quando;
+                }
+                if ("cancelada".equals(fase)
+                        && c.canceladaMs == 0) {
+                    c.canceladaMs = quando;
+                }
+                if (c.aberta) {
+                    fecharCapturaInterno(c,
+                            "cancelada".equals(fase)
+                                    ? "ciclo-cancelado"
+                                    : "ciclo-encerrado");
                     if (c.pouso.isEmpty()) {
-                        c.pouso = "descartado:ciclo-encerrado";
+                        c.pouso = "descartado:"
+                                + c.motivoFechamento;
                     }
                     fechadas.add(c);
-                } else if (("aceita".equals(fase)
-                        || "embarque".equals(fase))
-                        && c.aceiteMs == 0
-                        && quando >= c.quandoMs
-                        // Item 12: so a captura ativa do pacote
-                        // recebe aceite; aberta qualquer nao.
-                        && c.id.equals(
-                                capturaAtivaPorPacote.get(pacote))) {
-                    c.aceiteMs = quando;
                 }
             }
         }
@@ -4833,6 +5316,12 @@ public class CorridaAccessibilityService extends AccessibilityService {
             if (c == null) return "ocr-captura-desconhecida";
             if (!c.pacote.equals(pacote)) {
                 return "ocr-captura-outro-pacote";
+            }
+            if (c.consumidaOcr) {
+                return "ocr-ja-consumido";
+            }
+            if (c.encerradaMs > 0 || c.canceladaMs > 0) {
+                return "ocr-captura-encerrada";
             }
             long agora = System.currentTimeMillis();
             if (!c.aberta) {
@@ -5269,11 +5758,9 @@ public class CorridaAccessibilityService extends AccessibilityService {
                         new ArrayList<>(), new Rect[1], false,
                         new long[5]);
                 raiz.recycle();
-                // Motor V3: OlhosV3 participa da classificacao
-                // nativa em producao, nao apenas dos testes unitarios.
-                // Mantem o classificador legado como fallback para fases
-                // de corrida; o olho so promove oferta quando tem sinal
-                // positivo do card, evitando inferir aceite por ausencia.
+                // Motor V3: olho do app dono decide oferta E
+                // ciclo na revalidacao da foto (Imediato 1);
+                // legado e fallback sem sinal do olho.
                 OlhosV3.LeituraOlho olho = OlhosV3.avaliar(
                         pacote, linhas, temMinKm(linhas),
                         !categoriaDaTela(linhas).isEmpty(),
@@ -5284,12 +5771,19 @@ public class CorridaAccessibilityService extends AccessibilityService {
                     return "oferta";
                 }
                 String fase = faseDaTela(linhas);
+                if ("cancelada".equals(olho.fase)
+                        || "encerrada".equals(olho.fase)
+                        || "aceita".equals(olho.fase)
+                        || "andamento".equals(olho.fase)) {
+                    fase = olho.fase;
+                }
                 if ("oferta".equals(fase)) return "oferta";
                 if (ciclo == null
                         && ("aceita".equals(fase)
                                 || "embarque".equals(fase)
                                 || "andamento".equals(fase)
                                 || "encerrada".equals(fase)
+                                || "cancelada".equals(fase)
                                 || "espera".equals(fase))) {
                     ciclo = fase;
                 }
@@ -5858,8 +6352,12 @@ public class CorridaAccessibilityService extends AccessibilityService {
             String n = norm(textoLinha);
             Rect b = (Rect) lp[1];
             if (b == null || b.bottom > fundoCard) continue;
-            boolean ancoraValor = RE_VALOR.matcher(textoLinha).find()
-                    && !LeitorDecisoes.linhaValorExcluida(n);
+            java.util.regex.Matcher mAncora =
+                    RE_VALOR.matcher(textoLinha);
+            boolean ancoraValor = mAncora.find()
+                    && !RegrasV3.linhaExcluidaCardOferta(n)
+                    && !RegrasV3.tokenValorExcluido(textoLinha,
+                            mAncora.start(), mAncora.end());
             boolean ancoraCategoria = n.equals("exclusivo")
                     || n.startsWith("exclusivo ")
                     || !categoriaDaTela(
@@ -5891,24 +6389,22 @@ public class CorridaAccessibilityService extends AccessibilityService {
         List<Double> candidatos = new ArrayList<>();
         for (String l : r.linhas) {
             String n = norm(l);
-            if (LeitorDecisoes.linhaValorExcluida(n)) {
+            // Imediato 8: exclusao de linha SO-CARD (voce
+            // ganhou/ultima viagem nao sao valor de card) +
+            // exclusao por TOKEN (prefixo base/parada/taxa
+            // e sufixo /km/espera) em cada candidato.
+            if (RegrasV3.linhaExcluidaCardOferta(n)) {
                 continue;
             }
             Matcher mc = RE_VALOR.matcher(l);
             while (mc.find()) {
-                if (mc.start() > 0
-                        && l.charAt(mc.start() - 1) == '+') {
-                    continue;
-                }
-                String depois = norm(l.substring(mc.end()))
-                        .trim();
-                // v67: taxa R$/min (Ganhos de R$0,69/min) nao
-                // e valor de corrida.
-                if (LeitorDecisoes.ehSufixoTaxa(depois)) {
+                if (RegrasV3.tokenValorExcluido(l, mc.start(),
+                        mc.end())) {
                     continue;
                 }
                 double v = parseValor(mc.group(1));
-                if (v < 3 || v > 600) continue;
+                if (v < RegrasV3.VALOR_MIN
+                        || v > RegrasV3.VALOR_MAX_CARD) continue;
                 boolean dup = false;
                 for (double c : candidatos) {
                     if (Math.abs(c - v) < 0.01) dup = true;
@@ -5926,7 +6422,8 @@ public class CorridaAccessibilityService extends AccessibilityService {
             r.valor = candidatos.get(0);
         } else {
             double maior = maiorValor(r.linhas);
-            r.valor = maior <= 600 ? maior : 0;
+            r.valor = maior <= RegrasV3.VALOR_MAX_CARD
+                    ? maior : 0;
         }
         // Reconstrucao: elementos vizinhos colados ("R$" +
         // "18,50", "18" + ",50", "RS" + "18.50").
@@ -5942,7 +6439,8 @@ public class CorridaAccessibilityService extends AccessibilityService {
         double vColado = maiorValor(
                 java.util.Collections.singletonList(
                         colado.toString()));
-        if (vColado > r.valor && vColado <= 600
+        if (vColado > r.valor
+                && vColado <= RegrasV3.VALOR_MAX_CARD
                 && candidatos.size() <= 1) {
             r.valor = vColado;
         }
@@ -5992,7 +6490,8 @@ public class CorridaAccessibilityService extends AccessibilityService {
             }
             boolean gigante = mediana > 0 && b != null
                     && b.height() >= mediana * 18 / 10;
-            if (r.valor > 0 || v < 3 || v > 600 || b == null
+            if (r.valor > 0 || v < RegrasV3.VALOR_MIN
+                    || v > RegrasV3.VALOR_MAX_CARD || b == null
                     || (!gigante && !contextoMonetario)) {
                 continue;
             }
@@ -6000,8 +6499,15 @@ public class CorridaAccessibilityService extends AccessibilityService {
                     ? norm((String) elementos.get(i + 1)[0]) : "")
                     + (i > 0
                     ? norm((String) elementos.get(i - 1)[0]) : "");
+            // Decimal solto vizinho de parcela (base/parada/
+            // taxa/dinamica/espera) nao vira valor principal.
             if (vizinho.contains("km") || vizinho.contains("min")
-                    || vizinho.contains("%")) {
+                    || vizinho.contains("%")
+                    || vizinho.contains("base")
+                    || vizinho.contains("parada")
+                    || vizinho.contains("taxa")
+                    || vizinho.contains("dinamic")
+                    || vizinho.contains("espera")) {
                 continue;
             }
             r.valor = v;
@@ -6277,9 +6783,19 @@ public class CorridaAccessibilityService extends AccessibilityService {
                     : (r.valor > 0 ? "enfileirado-com-valor"
                             : "enfileirado-sem-valor");
         }
-        // Consumida: segundo OCR com o mesmo captureId nao
-        // pousa de novo.
-        fecharCaptura(captureId, "consumida-ocr");
+        // Consumida pelo OCR, mas identidade VIVA
+        // (Imediato 3): segundo OCR nao pousa de novo
+        // (consumidaOcr), e o aceite/encerrada seguintes
+        // ainda resolvem para este captureId. Fechar aqui
+        // removia a ativa e o aceite caia sem identidade.
+        if (captura != null) {
+            synchronized (travaCapturas) {
+                captura.consumidaOcr = true;
+                capturaAtivaPorPacote.put(pacote, captura.id);
+                ultimaIdentidadePorPacote.put(pacote,
+                        captura.id);
+            }
+        }
         registrarResumoCaptura(captura);
     }
 

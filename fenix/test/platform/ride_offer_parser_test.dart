@@ -90,6 +90,23 @@ void main() {
     expect(result.offer!.hasPlausibleIdentity, isFalse);
   });
 
+  test('does not guess when multiple service categories are present', () {
+    final result = parser.parse(
+      event(
+        lines: const [
+          'UberX',
+          'Comfort',
+          'R\\$ 18,50',
+          '4 min (1,2 km)',
+          '12 min (6,0 km)',
+          'Exclusivo',
+        ],
+      ),
+    );
+
+    expect(result.offer!.category, isNull);
+  });
+
   test('radar offer keeps pickup metrics without inventing trip metrics', () {
     final result = parser.parse(
       event(

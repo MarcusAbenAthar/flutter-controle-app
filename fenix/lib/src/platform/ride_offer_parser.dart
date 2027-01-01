@@ -190,8 +190,97 @@ class PlatformRideOfferParser {
         ),
         '',
       );
-      final match = RegExp(r'^(.{2,45}?),\s*(.{2,45}?)\s*[-/]\s*([A-Za-z]{2})$')
-          .firstMatch(line);
+      final match = RegExp(
+        r'^(.{2,45}?),\s*(.{2,45}?)\s*[-/]\s*([A-Za-z]{2})
+      if (match == null) continue;
+      final neighborhood = match.group(1)!.trim();
+      final municipality = match.group(2)!.trim();
+      final stateCode = match.group(3)!.toUpperCase();
+      if (!validUfs.contains(stateCode) ||
+          !_isSafeLocalityPart(neighborhood, allowNumbers: true) ||
+          !_isSafeLocalityPart(municipality)) {
+        continue;
+      }
+      final key = '$neighborhood|$municipality|$stateCode'.toLowerCase();
+      if (seen.add(key)) {
+        result.add(
+          Locality(
+            neighborhood: neighborhood,
+            municipality: municipality,
+            stateCode: stateCode,
+          ),
+        );
+      }
+      if (result.length == 2) break;
+    }
+    return List.unmodifiable(result);
+  }
+
+  bool _isSafeLocalityPart(String value, {bool allowNumbers = false}) {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty ||
+        trimmed.length > 45 ||
+        trimmed.split(RegExp(r'\s+')).length > 5 ||
+        !RegExp(r'^[A-Za-zÀ-ÿ]').hasMatch(trimmed) ||
+        RegExp(r'\d{3,}').hasMatch(trimmed)) {
+      return false;
+    }
+    if (!allowNumbers && RegExp(r'\d').hasMatch(trimmed)) return false;
+    final normalized = trimmed.toLowerCase();
+    const forbidden = [
+      'rua',
+      'avenida',
+      'rodovia',
+      'estrada',
+      'alameda',
+      'travessa',
+      'aceitar',
+      'cancelar',
+      'corrida',
+      'viagem',
+      'passageiro',
+      'destino',
+      'embarque',
+      'coleta',
+      'entrega',
+      'ganhos',
+      'tendencias',
+      'spotify',
+      'hoje',
+      'amanha',
+      'ontem',
+      'agora',
+    ];
+    return !forbidden.any((word) => normalized.contains(word));
+  }
+
+  String? _extractCategory(List<String> lines, RidePlatform platform) {
+    final normalized = lines.map((line) => line.toLowerCase()).join(' ');
+    final categories = platform == RidePlatform.uber
+        ? const [
+            ('uberx', 'UberX'),
+            ('uber x', 'UberX'),
+            ('comfort', 'Comfort'),
+            ('black', 'Black'),
+            ('entrega', 'Entrega'),
+          ]
+        : const [
+            ('99pop', '99Pop'),
+            ('99 pop', '99Pop'),
+            ('99plus', '99Plus'),
+            ('99 plus', '99Plus'),
+            ('comfort', 'Comfort'),
+            ('black', 'Black'),
+            ('entrega', 'Entrega'),
+          ];
+    for (final (needle, label) in categories) {
+      if (normalized.contains(needle)) return label;
+    }
+    return null;
+  }
+}
+,
+      ).firstMatch(line);
       if (match == null) continue;
       final neighborhood = match.group(1)!.trim();
       final municipality = match.group(2)!.trim();

@@ -53,10 +53,37 @@ class RideFirestoreCodec {
   }
 
   Ride decode(String documentId, Map<String, dynamic> data) {
-    if ((data['schemaVersion'] != 1 && data['schemaVersion'] != 2) ||
+    final schemaVersion = data['schemaVersion'];
+    if ((schemaVersion != 1 && schemaVersion != 2) ||
         data['id'] != documentId) {
       throw FormatException('Unsupported or inconsistent ride document.');
     }
+
+    final captureId = data['captureId'] as String? ?? '';
+    final appearanceId = data['appearanceId'] as String?;
+    final cycleId = data['cycleId'] as String?;
+    final isAutomatic = data['isAutomatic'] as bool? ?? false;
+    final hasCompleteAutomaticIdentity =
+        captureId.trim().isNotEmpty &&
+        appearanceId?.trim().isNotEmpty == true &&
+        cycleId?.trim().isNotEmpty == true &&
+        cycleId == documentId;
+
+    // v1 documents predate the three-part identity contract. Preserve their
+    // history, but keep unverifiable automatic rides out of confirmed totals.
+    final legacyAutomaticNeedsReview =
+        schemaVersion == 1 && isAutomatic && !hasCompleteAutomaticIdentity;
+
+    // A malformed v2 document violates the current write contract. Do not
+    // silently reinterpret it as a legacy record.
+    if (schemaVersion == 2 && isAutomatic && !hasCompleteAutomaticIdentity) {
+      throw const FormatException(
+        'Automatic ride is missing a valid capture/appearance/cycle identity.',
+      );
+    }
+
+    final existingReview = data['adjustmentNeedsReview'] as bool? ?? false;
+    final existingEvidence = data['evidenceCode'] as String?;
 
     return Ride(
       id: documentId,
@@ -64,10 +91,10 @@ class RideFirestoreCodec {
       status: RideStatus.values.byName(data['status'] as String),
       createdAtUtcMs: data['createdAtUtcMs'] as int,
       updatedAtUtcMs: data['updatedAtUtcMs'] as int,
-      captureId: data['captureId'] as String? ?? '',
-      appearanceId: data['appearanceId'] as String?,
-      cycleId: data['cycleId'] as String?,
-      isAutomatic: data['isAutomatic'] as bool? ?? false,
+      captureId: captureId,
+      appearanceId: appearanceId,
+      cycleId: cycleId,
+      isAutomatic: isAutomatic,
       category: data['category'] as String?,
       offeredFare: Money(data['offeredFareCents'] as int? ?? 0),
       finalFare: Money(data['finalFareCents'] as int? ?? 0),
@@ -80,9 +107,13 @@ class RideFirestoreCodec {
       pickupLocality: _decodeLocality(data['pickupLocality']),
       destinationLocality: _decodeLocality(data['destinationLocality']),
       valueReadFromScreen: data['valueReadFromScreen'] as bool? ?? false,
-      adjustmentNeedsReview: data['adjustmentNeedsReview'] as bool? ?? false,
-      valueConfirmed: data['valueConfirmed'] as bool? ?? false,
-      evidenceCode: data['evidenceCode'] as String?,
+      adjustmentNeedsReview: existingReview || legacyAutomaticNeedsReview,
+      valueConfirmed: legacyAutomaticNeedsReview
+          ? false
+          : data['valueConfirmed'] as bool? ?? false,
+      evidenceCode: legacyAutomaticNeedsReview
+          ? existingEvidence ?? 'legacy_identity_requires_review'
+          : existingEvidence,
     );
   }
 

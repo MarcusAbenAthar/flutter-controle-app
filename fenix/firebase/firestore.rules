@@ -111,21 +111,36 @@ service cloud.firestore {
 
     function validClosing(docId) {
       let d = request.resource.data;
-      return d.keys().hasOnly([
-          'schemaVersion', 'date', 'finalOdometerMeters',
-          'confirmedAppGrossCents', 'rideCount'
-        ])
-        && d.keys().hasAll([
-          'schemaVersion', 'date', 'finalOdometerMeters',
-          'confirmedAppGrossCents', 'rideCount'
-        ])
-        && d.schemaVersion == 1
-        && validDate(d.date) && d.date == docId
+      let legacyKeys = [
+        'schemaVersion', 'date', 'finalOdometerMeters',
+        'confirmedAppGrossCents', 'rideCount'
+      ];
+      let currentKeys = [
+        'schemaVersion', 'date', 'finalOdometerMeters',
+        'confirmedAppGrossCents', 'confirmedPrivateGrossCents',
+        'manualAdditionalIncomeCents', 'expensesCents', 'rideCount',
+        'totalRideDistanceMeters', 'appTripDistanceMeters'
+      ];
+      return validDate(d.date)
+        && d.date == docId
         && nonNegativeInt(d.finalOdometerMeters, 2000000)
         && nonNegativeInt(d.confirmedAppGrossCents, 100000000)
-        && nonNegativeInt(d.rideCount, 10000);
+        && nonNegativeInt(d.rideCount, 10000)
+        && (
+          (d.schemaVersion == 1
+            && d.keys().hasOnly(legacyKeys)
+            && d.keys().hasAll(legacyKeys))
+          ||
+          (d.schemaVersion == 2
+            && d.keys().hasOnly(currentKeys)
+            && d.keys().hasAll(currentKeys)
+            && nonNegativeInt(d.confirmedPrivateGrossCents, 100000000)
+            && nonNegativeInt(d.manualAdditionalIncomeCents, 100000000)
+            && nonNegativeInt(d.expensesCents, 100000000)
+            && nonNegativeInt(d.totalRideDistanceMeters, 2000000)
+            && nonNegativeInt(d.appTripDistanceMeters, 2000000))
+        );
     }
-
     function validSettings() {
       let d = request.resource.data;
       return d.keys().hasOnly([
@@ -187,7 +202,8 @@ service cloud.firestore {
       }
       match /fechamentos/{docId} {
         allow read: if signedInAs(uid);
-        allow create, update: if signedInAs(uid) && validClosing(docId);
+        allow create: if signedInAs(uid) && validClosing(docId);
+        allow update: if false;
         allow delete: if signedInAs(uid);
       }
       match /config/{docId} {

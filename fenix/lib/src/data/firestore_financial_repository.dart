@@ -75,7 +75,16 @@ class FirestoreFinancialRepository implements FinancialRepository {
   @override
   Future<void> putClosing(DayClosing closing) async {
     closing.validate();
-    await _closings.doc(closing.date).set(_encodeClosing(closing));
+    final reference = _closings.doc(closing.date);
+    await _session.firestore.runTransaction((transaction) async {
+      final existing = await transaction.get(reference);
+      if (existing.exists) {
+        throw StateError(
+          'Day already finalized. Reopen it explicitly before replacing.',
+        );
+      }
+      transaction.set(reference, _encodeClosing(closing));
+    });
   }
 
   @override

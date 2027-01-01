@@ -79,11 +79,16 @@ test('allows a valid closing and rejects an invalid driver settings document', a
   await assertSucceeds(setDoc(
     doc(db, 'usuarios/alice/fechamentos/2027-01-01'),
     {
-      schemaVersion: 1,
+      schemaVersion: 2,
       date: '2027-01-01',
       finalOdometerMeters: 120000,
       confirmedAppGrossCents: 25000,
+      confirmedPrivateGrossCents: 9000,
+      manualAdditionalIncomeCents: 0,
+      expensesCents: 5000,
       rideCount: 8,
+      totalRideDistanceMeters: 30000,
+      appTripDistanceMeters: 20000,
     },
   ));
   await assertFails(setDoc(doc(db, 'usuarios/alice/config/motorista'), {
@@ -94,6 +99,35 @@ test('allows a valid closing and rejects an invalid driver settings document', a
     consumptionMilliKmPerLitre: 10000,
     dailyNetTargetCents: 50000,
     vehiclePaymentWeekday: 3,
+  }));
+});
+
+test('daily closing is immutable after finalization', async () => {
+  const db = env.authenticatedContext('alice').firestore();
+  const path = doc(db, 'usuarios/alice/fechamentos/2027-01-01');
+  await assertSucceeds(setDoc(path, {
+    schemaVersion: 2,
+    date: '2027-01-01',
+    finalOdometerMeters: 120000,
+    confirmedAppGrossCents: 25000,
+    confirmedPrivateGrossCents: 9000,
+    manualAdditionalIncomeCents: 0,
+    expensesCents: 5000,
+    rideCount: 8,
+    totalRideDistanceMeters: 30000,
+    appTripDistanceMeters: 20000,
+  }));
+  await assertFails(setDoc(path, {
+    schemaVersion: 2,
+    date: '2027-01-01',
+    finalOdometerMeters: 120000,
+    confirmedAppGrossCents: 26000,
+    confirmedPrivateGrossCents: 9000,
+    manualAdditionalIncomeCents: 0,
+    expensesCents: 5000,
+    rideCount: 8,
+    totalRideDistanceMeters: 30000,
+    appTripDistanceMeters: 20000,
   }));
 });
 

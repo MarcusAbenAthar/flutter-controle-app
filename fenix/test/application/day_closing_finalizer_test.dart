@@ -52,6 +52,7 @@ void main() {
     final reconciled = const DayClosingReconciler().reconcile(
       date: '2027-01-01',
       now: DateTime(2027, 1, 1, 12),
+      initialOdometerMeters: 140000,
       finalOdometerMeters: 150000,
       rides: SyncedCollection(
         isFromCache: false,

@@ -84,6 +84,34 @@ void main() {
     expect(persisted['appearance-1']!.readyForAcceptance, isTrue);
   });
 
+  test('late OCR in the same batch is processed before expiry', () async {
+    final queue = FakeNativeQueue([
+      offerEvent(
+        id: 'tree-late',
+        lines: const [
+          'UberX',
+          'R\$ 18,50',
+          '4 min (1,2 km)',
+          'Exclusivo',
+        ],
+      ),
+      offerEvent(id: 'ocr-late', captureOrigin: 'ocr'),
+    ]);
+    final persisted = <String, OfferReadResult>{};
+    final processor = NativeOfferQueueProcessor(
+      queue: queue,
+      maxIncompleteAgeMs: 1000,
+      persist: (key, result) async => persisted[key] = result,
+    );
+
+    final report = await processor.drain(nowUtcMs: capturedAt + 5000);
+
+    expect(report.persistedOffers, 1);
+    expect(report.expiredOffers, 0);
+    expect(report.acknowledgedEventIds, {'tree-late', 'ocr-late'});
+    expect(persisted['appearance-1']!.readyForAcceptance, isTrue);
+  });
+
   test('expires an incomplete appearance only after the configured age', () async {
     final queue = FakeNativeQueue([
       offerEvent(

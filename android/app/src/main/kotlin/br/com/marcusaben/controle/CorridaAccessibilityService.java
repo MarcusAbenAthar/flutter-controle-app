@@ -603,6 +603,19 @@ public class CorridaAccessibilityService extends AccessibilityService {
             "controle_imagem_feedback_v1";
 
     static java.io.File arquivoImagemFeedback(Context ctx) {
+        // captureId/cycleId sao metadata globais da ultima foto
+        // persistida. Preferir o slot registrado nessa mesma
+        // metadata evita anexar uma foto antiga de outro captureId.
+        android.content.SharedPreferences prefs =
+                ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String descricao = prefs.getString(KEY_IMAGEM_TIPO_OFERTA, "");
+        String slotAtual = PoliticaCofreFotosV3.slotDaDescricao(descricao);
+        if (!slotAtual.isEmpty()) {
+            java.io.File atual = arquivoSlotFoto(ctx, slotAtual);
+            if (atual.exists()) return atual;
+        }
+        // Compatibilidade com instalacoes cujo metadata ainda
+        // nao identifica slot (ou arquivo atual ausente).
         for (String slot : PoliticaCofreFotosV3.PRIORIDADE_PACOTE) {
             java.io.File f = arquivoSlotFoto(ctx, slot);
             if (f.exists()) return f;

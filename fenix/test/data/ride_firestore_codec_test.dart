@@ -6,14 +6,19 @@ import 'package:controle_fenix/src/domain/trip.dart';
 void main() {
   const codec = RideFirestoreCodec();
 
-  Ride automaticRide({String? cycleId, String? id}) => Ride(
+  Ride automaticRide({
+    String? cycleId,
+    String? id,
+    String captureId = 'capture-1',
+    String? appearanceId = 'appearance-1',
+  }) => Ride(
     id: id ?? cycleId ?? 'ride-missing-cycle',
     platform: RidePlatform.uber,
     status: RideStatus.completed,
     createdAtUtcMs: 100000,
     updatedAtUtcMs: 200000,
-    captureId: 'capture-1',
-    appearanceId: 'appearance-1',
+    captureId: captureId,
+    appearanceId: appearanceId,
     cycleId: cycleId,
     isAutomatic: true,
     finalFare: Money(2500),
@@ -43,6 +48,27 @@ void main() {
     expect(() => codec.encode(automaticRide()), throwsArgumentError);
   });
 
+  test('automatic ride rejects reused identity values', () {
+    expect(
+      () => codec.encode(
+        automaticRide(cycleId: 'cycle-uuid-3', appearanceId: 'capture-1'),
+      ),
+      throwsArgumentError,
+    );
+    expect(
+      () => codec.encode(
+        automaticRide(cycleId: 'capture-1'),
+      ),
+      throwsArgumentError,
+    );
+    expect(
+      () => codec.encode(
+        automaticRide(cycleId: 'cycle-uuid-4', appearanceId: 'cycle-uuid-4'),
+      ),
+      throwsArgumentError,
+    );
+  });
+
   test('automatic ride ID cannot diverge from its cycle identity', () {
     expect(
       () => codec.encode(automaticRide(cycleId: 'cycle-uuid-2', id: 'ride-2')),
@@ -69,6 +95,17 @@ void main() {
     expect(decoded.valueConfirmed, isFalse);
     expect(decoded.evidenceCode, 'legacy_identity_requires_review');
     expect(decoded.contributesToConfirmedGross, isFalse);
+  });
+
+  test('malformed current documents with reused appearance identity are rejected', () {
+    final malformed = codec.encode(
+      automaticRide(cycleId: 'cycle-identity-check'),
+    )..['appearanceId'] = 'capture-1';
+
+    expect(
+      () => codec.decode('cycle-identity-check', malformed),
+      throwsFormatException,
+    );
   });
 
   test('malformed current automatic documents are rejected', () {

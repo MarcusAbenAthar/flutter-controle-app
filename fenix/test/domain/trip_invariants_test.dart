@@ -10,19 +10,21 @@ void main() {
     bool confirmed = true,
     bool review = false,
     int km = 10000,
-  }) => Ride(
-    id: 'ride-1',
-    platform: RidePlatform.uber,
-    status: status,
-    createdAtUtcMs: 100,
-    updatedAtUtcMs: 200,
-    captureId: captureId,
-    isAutomatic: automatic,
-    finalFare: const Money(2500),
-    tripDistanceMeters: km,
-    valueConfirmed: confirmed,
-    adjustmentNeedsReview: review,
-  );
+  }) {
+    return Ride(
+      id: 'ride-1',
+      platform: RidePlatform.uber,
+      status: status,
+      createdAtUtcMs: 100,
+      updatedAtUtcMs: 200,
+      captureId: captureId,
+      isAutomatic: automatic,
+      finalFare: const Money(2500),
+      tripDistanceMeters: km,
+      valueConfirmed: confirmed,
+      adjustmentNeedsReview: review,
+    );
+  }
 
   test('automated completed ride contributes only with capture identity', () {
     expect(ride().contributesToConfirmedGross, isTrue);
@@ -37,7 +39,10 @@ void main() {
   });
 
   test('cancelled, unconfirmed, zero-km and review rides stay out of gross', () {
-    expect(ride(status: RideStatus.cancelled).contributesToConfirmedGross, isFalse);
+    expect(
+      ride(status: RideStatus.cancelled).contributesToConfirmedGross,
+      isFalse,
+    );
     expect(ride(confirmed: false).contributesToConfirmedGross, isFalse);
     expect(ride(km: 0).contributesToConfirmedGross, isFalse);
     expect(ride(review: true).contributesToConfirmedGross, isFalse);

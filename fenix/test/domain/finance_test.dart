@@ -58,7 +58,9 @@ void main() {
       dailyNetTarget: Money(30000),
       vehiclePaymentWeekday: 1,
     );
-    expect(() => const FinancialCalculator().totalCostRateScaled(invalid),
-        throwsArgumentError);
+    expect(
+      () => const FinancialCalculator().totalCostRateScaled(invalid),
+      throwsArgumentError,
+    );
   });
 }

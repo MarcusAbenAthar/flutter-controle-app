@@ -11,6 +11,7 @@ void main() {
     expect(Money.fromDecimal(1.005).cents, 101);
     expect(Money.fromDecimal(-1.005).cents, -101);
     expect(Money.fromDecimal(1.0049).cents, 100);
+    expect(Money.fromDecimal(1e-3).cents, 0);
   });
 
   test('rejects non-finite and malformed values', () {

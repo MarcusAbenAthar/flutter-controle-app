@@ -128,11 +128,9 @@ class OfferReadEngine {
     );
   }
 
-  OfferSnapshot? snapshotFor(String appearanceId) =>
-      _appearances[appearanceId];
+  OfferSnapshot? snapshotFor(String appearanceId) => _appearances[appearanceId];
 
-  bool isConflicted(String appearanceId) =>
-      _conflicted.contains(appearanceId);
+  bool isConflicted(String appearanceId) => _conflicted.contains(appearanceId);
 
   void clear() {
     _appearances.clear();
@@ -195,10 +193,16 @@ class OfferReadEngine {
         _conflicts(old.pickupDurationSeconds, next.pickupDurationSeconds) ||
         _conflicts(old.tripDurationSeconds, next.tripDurationSeconds) ||
         _conflicts(old.category, next.category) ||
-        _conflicts(old.pickupLocality, next.pickupLocality,
-            equals: _sameLocality) ||
-        _conflicts(old.destinationLocality, next.destinationLocality,
-            equals: _sameLocality) ||
+        _conflicts(
+          old.pickupLocality,
+          next.pickupLocality,
+          equals: _sameLocality,
+        ) ||
+        _conflicts(
+          old.destinationLocality,
+          next.destinationLocality,
+          equals: _sameLocality,
+        ) ||
         (old.kind != OfferKind.unknown &&
             next.kind != OfferKind.unknown &&
             old.kind != next.kind)) {
@@ -225,10 +229,8 @@ class OfferReadEngine {
       tripDurationSeconds: old.tripDurationSeconds ?? next.tripDurationSeconds,
       category: old.category ?? next.category,
       pickupLocality: old.pickupLocality ?? next.pickupLocality,
-      destinationLocality:
-          old.destinationLocality ?? next.destinationLocality,
-      extractionAmbiguous:
-          old.extractionAmbiguous && next.extractionAmbiguous,
+      destinationLocality: old.destinationLocality ?? next.destinationLocality,
+      extractionAmbiguous: old.extractionAmbiguous && next.extractionAmbiguous,
       exclusiveProof: old.exclusiveProof || next.exclusiveProof,
     );
   }

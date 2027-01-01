@@ -81,3 +81,6 @@ Também foi adicionada esta branch ao gatilho do workflow `flutter-quality.yml`,
 - Não foi feita publicação, merge, alteração de `main` nem comentário/review no PR 31.
 - O CI do complemento precisa terminar no SHA final desta branch. Até esse resultado existir, não há alegação de CI verde.
 - Mesmo com CI verde, não há validação de rua. O V3 não deve ser tratado como definitivo nem liberado para publicação por este relatório.
+
+
+Ponta documental desta auditoria: os commits de complemento estão nesta branch; o CI precisa ser lido no SHA final, não em um commit intermediário.

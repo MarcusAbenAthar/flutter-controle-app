@@ -70,6 +70,7 @@ class DayClosing {
     required Iterable<Ride> rides,
     required DailyEntry? entry,
     required int finalOdometerMeters,
+    DateTime? now,
   }) {
     if (!_isValidDate(date)) throw ArgumentError.value(date, 'date');
     if (finalOdometerMeters < 0 || finalOdometerMeters > 2000000) {

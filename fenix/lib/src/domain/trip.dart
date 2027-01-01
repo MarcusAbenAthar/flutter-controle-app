@@ -158,7 +158,7 @@ class Ride {
       pickupDistanceMeters: pickupDistanceMeters,
       tripDistanceMeters: tripDistanceMeters ?? this.tripDistanceMeters,
       estimatedDurationSeconds: estimatedDurationSeconds,
-      actualDurationSeconds: actualDurationSeconds,
+      actualDurationSeconds: actualDurationSeconds ?? this.actualDurationSeconds,
       startedAtUtcMs: startedAtUtcMs,
       finishedAtUtcMs: finishedAtUtcMs,
       pickupLocality: pickupLocality,

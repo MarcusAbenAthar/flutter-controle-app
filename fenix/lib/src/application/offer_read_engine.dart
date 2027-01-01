@@ -27,12 +27,15 @@ class OfferReadResult {
   final OfferSnapshot? offer;
   final List<String> issues;
 
-  bool get readyForAcceptance =>
-      (status == OfferReadStatus.ready || status == OfferReadStatus.updated) &&
-      offer != null &&
-      offer.hasPlausibleIdentity &&
-      !offer.extractionAmbiguous &&
-      offer.kind != OfferKind.unknown;
+  bool get readyForAcceptance {
+    final snapshot = offer;
+    return (status == OfferReadStatus.ready ||
+            status == OfferReadStatus.updated) &&
+        snapshot != null &&
+        snapshot.hasPlausibleIdentity &&
+        !snapshot.extractionAmbiguous &&
+        snapshot.kind != OfferKind.unknown;
+  }
 }
 
 /// Accumulates successive reads of the same visual appearance.

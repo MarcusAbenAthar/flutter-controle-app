@@ -131,8 +131,7 @@ class DayClosing {
         (legacyAppIncome.isPositive &&
             appLegacyIncomeResolution == LegacyIncomeResolution.unresolved) ||
         (legacyPrivateIncome.isPositive &&
-            privateLegacyIncomeResolution ==
-                LegacyIncomeResolution.unresolved);
+            privateLegacyIncomeResolution == LegacyIncomeResolution.unresolved);
     final manualAdditionalIncome = Money(
       (legacyAppIncome.isPositive &&
                   appLegacyIncomeResolution ==

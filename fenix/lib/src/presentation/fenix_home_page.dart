@@ -108,9 +108,7 @@ class FenixHomePage extends ConsumerWidget {
                     ),
                     _TodayMetric(
                       label: 'Distância das viagens de app',
-                      value: formatDistance(
-                        summary.overall.tripDistanceMeters,
-                      ),
+                      value: formatDistance(summary.overall.tripDistanceMeters),
                     ),
                     _TodayMetric(
                       label: 'Corridas particulares confirmadas',
@@ -377,9 +375,9 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
   Future<void> _finalize(DayClosingReconciliation reconciliation) async {
     setState(() => _saving = true);
     try {
-      await DayClosingFinalizer(widget.financialRepository).finalize(
-        reconciliation,
-      );
+      await DayClosingFinalizer(
+        widget.financialRepository,
+      ).finalize(reconciliation);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Dia finalizado e salvo no Firebase.')),

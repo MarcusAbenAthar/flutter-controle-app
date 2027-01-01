@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../application/ride_repository.dart';
 import '../domain/money.dart';
-import '../domain/trip.dart';
 import 'formatters.dart';
 import 'ride_providers.dart';
 
@@ -37,7 +36,8 @@ class FenixHomePage extends ConsumerWidget {
                 ride.createdAtUtcMs,
                 isUtc: true,
               ).toLocal();
-              return !created.isBefore(startOfDay) && created.isBefore(endOfDay);
+              return !created.isBefore(startOfDay) &&
+                  created.isBefore(endOfDay);
             })
             .toList(growable: false);
         final confirmedToday = todayRides
@@ -99,10 +99,7 @@ class _TodayMetric extends StatelessWidget {
     return Card(
       child: ListTile(
         title: Text(label),
-        trailing: Text(
-          value,
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
+        trailing: Text(value, style: Theme.of(context).textTheme.titleMedium),
       ),
     );
   }

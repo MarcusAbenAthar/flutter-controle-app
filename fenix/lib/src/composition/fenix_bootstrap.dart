@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/firebase_session.dart';
-import '../presentation/fenix_home_page.dart';
+import '../presentation/fenix_shell.dart';
 import 'fenix_scope.dart';
 
 /// Initializes identity and binds infrastructure before entering the UI.

@@ -87,6 +87,11 @@ void main() {
         platform: RidePlatform.ninetyNine,
         finishedAt: DateTime(2026, 12, 3),
       ),
+      _ride(
+        id: 'outside-thirty',
+        platform: RidePlatform.ninetyNine,
+        finishedAt: DateTime(2026, 12, 2, 23, 59),
+      ),
     ];
 
     final sevenDays = RideReportSummary.calculate(
@@ -101,6 +106,7 @@ void main() {
     );
 
     expect(sevenDays.overall.rideCount, 1);
+    // A corrida fora dos sete dias continua dentro dos trinta.
     expect(thirtyDays.overall.rideCount, 3);
   });
 

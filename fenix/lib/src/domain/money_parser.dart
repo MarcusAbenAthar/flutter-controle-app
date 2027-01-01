@@ -83,6 +83,9 @@ class BrazilianMoneyParser {
         ? 0
         : int.parse(fractionPart.padRight(2, '0'));
     if (whole == null) return null;
+    // Reject magnitudes whose cents would overflow a 64-bit int and wrap
+    // into a wrong (possibly negative) amount instead of failing closed.
+    if (whole > 90071992547409) return null;
     final cents = whole * 100 + fraction;
     return Money(negative ? -cents : cents);
   }

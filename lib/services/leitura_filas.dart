@@ -4799,9 +4799,9 @@ List<Corrida> destravarValidacaoCompativel(List<Corrida> todas) {
         c.valor <= 0 ||
         c.kmDestino <= 0 ||
         c.valorAmbiguo ||
-        c.valorFinalVisto <= 0 ||
-        (c.valorFinalVisto - c.valor).abs() >=
-            MotorV3Regras.toleranciaValorCentavos ||
+        (c.valorFinalVisto > 0 &&
+            (c.valorFinalVisto - c.valor).abs() >=
+                MotorV3Regras.toleranciaValorCentavos) ||
         (!c.reajusteAConfirmar && !c.valorLidoDaTela)) {
       continue;
     }

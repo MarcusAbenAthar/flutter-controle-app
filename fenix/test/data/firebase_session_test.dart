@@ -14,6 +14,8 @@ void main() {
       createdAtUtcMs: 1000,
       updatedAtUtcMs: 2000,
       captureId: 'capture-456',
+      appearanceId: 'appearance-789',
+      cycleId: 'ride-123',
       isAutomatic: true,
       offeredFare: Money(2500),
       finalFare: Money(2700),

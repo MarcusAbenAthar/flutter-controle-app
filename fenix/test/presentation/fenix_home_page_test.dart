@@ -16,11 +16,7 @@ class _FakeRideRepository implements RideRepository {
   @override
   Stream<List<SyncedRide>> watchRides() => Stream.value([
     for (final ride in rides)
-      SyncedRide(
-        ride: ride,
-        isFromCache: false,
-        hasPendingWrites: false,
-      ),
+      SyncedRide(ride: ride, isFromCache: false, hasPendingWrites: false),
   ]);
 
   @override
@@ -40,7 +36,9 @@ void main() {
         status: RideStatus.completed,
         createdAtUtcMs: yesterday.millisecondsSinceEpoch,
         updatedAtUtcMs: now.millisecondsSinceEpoch,
-        finishedAtUtcMs: now.subtract(const Duration(minutes: 2)).millisecondsSinceEpoch,
+        finishedAtUtcMs: now
+            .subtract(const Duration(minutes: 2))
+            .millisecondsSinceEpoch,
         captureId: 'capture-uber',
         finalFare: const Money(2500),
         tripDistanceMeters: 5000,
@@ -53,7 +51,9 @@ void main() {
         status: RideStatus.completed,
         createdAtUtcMs: now.millisecondsSinceEpoch,
         updatedAtUtcMs: now.millisecondsSinceEpoch,
-        finishedAtUtcMs: now.subtract(const Duration(minutes: 1)).millisecondsSinceEpoch,
+        finishedAtUtcMs: now
+            .subtract(const Duration(minutes: 1))
+            .millisecondsSinceEpoch,
         captureId: 'manual-private',
         finalFare: const Money(9000),
         tripDistanceMeters: 10000,
@@ -66,7 +66,9 @@ void main() {
         status: RideStatus.completed,
         createdAtUtcMs: now.millisecondsSinceEpoch,
         updatedAtUtcMs: now.millisecondsSinceEpoch,
-        finishedAtUtcMs: now.add(const Duration(hours: 1)).millisecondsSinceEpoch,
+        finishedAtUtcMs: now
+            .add(const Duration(hours: 1))
+            .millisecondsSinceEpoch,
         captureId: 'capture-future',
         finalFare: const Money(5000),
         tripDistanceMeters: 5000,

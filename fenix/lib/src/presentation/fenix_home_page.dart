@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../application/ride_repository.dart';
 import '../domain/ride_reports.dart';
-import '../domain/trip.dart';
 import 'formatters.dart';
 import 'ride_providers.dart';
 

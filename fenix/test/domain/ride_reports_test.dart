@@ -168,9 +168,6 @@ void main() {
     expect(summary.overall.rideCount, 1);
     expect(summary.privateRides.gross, const Money(9000));
     expect(summary.privateRides.rideCount, 1);
-    expect(
-      summary.byPlatform[RidePlatform.private]?.gross,
-      const Money(9000),
-    );
+    expect(summary.byPlatform[RidePlatform.private]?.gross, const Money(9000));
   });
 }

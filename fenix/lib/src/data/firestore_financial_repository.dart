@@ -78,12 +78,18 @@ class FirestoreFinancialRepository implements FinancialRepository {
     final reference = _closings.doc(closing.date);
     await _session.firestore.runTransaction((transaction) async {
       final existing = await transaction.get(reference);
+      final expected = _encodeClosing(closing);
       if (existing.exists) {
+        final stored = existing.data()!;
+        final isSameSnapshot = expected.entries.every(
+          (entry) => stored[entry.key] == entry.value,
+        );
+        if (isSameSnapshot) return;
         throw StateError(
           'Day already finalized. Reopen it explicitly before replacing.',
         );
       }
-      transaction.set(reference, _encodeClosing(closing));
+      transaction.set(reference, expected);
     });
   }
 

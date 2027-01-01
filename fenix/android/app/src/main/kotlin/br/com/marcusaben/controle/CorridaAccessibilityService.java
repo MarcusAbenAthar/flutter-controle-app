@@ -5113,8 +5113,12 @@ public class CorridaAccessibilityService extends AccessibilityService {
     }
 
     /** Identidade separada da sessão de captura, uma por aparição visual. */
-    private static String novoAppearanceId() {
-        return novoCaptureId();
+    private static String novoAppearanceId(String captureId) {
+        String appearanceId;
+        do {
+            appearanceId = novoCaptureId();
+        } while (appearanceId.equals(captureId));
+        return appearanceId;
     }
 
     /** Abre (ou reusa, mesma aparicao) a captura do card.
@@ -5141,8 +5145,9 @@ public class CorridaAccessibilityService extends AccessibilityService {
                     return c;
                 }
             }
+            String captureId = novoCaptureId();
             Captura nova = new Captura(
-                    novoCaptureId(), novoAppearanceId(), pacote,
+                    captureId, novoAppearanceId(captureId), pacote,
                     assinatura, quando,
                     tipoOferta == null ? "desconhecida"
                             : tipoOferta, alternativa);

@@ -35,6 +35,8 @@ jobs:
         run: flutter --version
       - name: Resolve dependencies
         run: flutter pub get
+      - name: Preview Dart formatter output
+        run: dart format --output=show lib/src/data/firestore_ride_repository.dart lib/src/domain/acceptance_policy.dart lib/src/domain/money.dart test/domain/trip_invariants_test.dart
       - name: Check formatting
         run: dart format --output=none --set-exit-if-changed lib test
       - name: Static analysis

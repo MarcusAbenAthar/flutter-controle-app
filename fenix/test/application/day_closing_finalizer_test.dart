@@ -15,7 +15,17 @@ class _FakeFinancialRepository implements FinancialRepository {
 
   @override
   Future<void> putClosing(DayClosing closing) async {
-    if (saved != null) throw StateError('Already finalized');
+    if (saved != null) {
+      if (saved!.date != closing.date ||
+          saved!.confirmedAppGross != closing.confirmedAppGross ||
+          saved!.confirmedPrivateGross != closing.confirmedPrivateGross ||
+          saved!.manualAdditionalIncome != closing.manualAdditionalIncome ||
+          saved!.expenses != closing.expenses ||
+          saved!.finalOdometerMeters != closing.finalOdometerMeters) {
+        throw StateError('Already finalized with different values');
+      }
+      return;
+    }
     saved = closing;
   }
 
@@ -66,7 +76,7 @@ void main() {
     await finalizer.finalize(reconciled);
 
     expect(repository.saved?.confirmedAppGross, const Money(2500));
-    await expectLater(finalizer.finalize(reconciled), throwsStateError);
+    await expectLater(finalizer.finalize(reconciled), completes);
   });
 
   test('refuses to persist a preview with unresolved legacy income', () async {

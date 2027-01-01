@@ -18,6 +18,9 @@ class DayClosingFinalizer {
     }
     final closing = reconciliation.preview.closing;
     closing.validate();
+    if (closing.finalOdometerMeters <= 0) {
+      throw StateError('A final odometer reading is required.');
+    }
     await _repository.putClosing(closing);
   }
 }

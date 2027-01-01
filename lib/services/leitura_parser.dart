@@ -930,7 +930,9 @@ LeituraTela? interpretarTela(
       }
       final v = parseNum(m.group(1)!);
       if (v <= 0 || v > MotorV3Regras.valorMaxEncerrada) continue;
-      if (ehCard && v > MotorV3Regras.valorMaxCard) continue;
+      // Valores acima do teto do card permanecem extraídos para
+      // diagnóstico/conferência; a plausibilidade os marca como
+      // implausíveis e impede confirmação, sem zerar o valor OCR.
       if (v > valorMaior) valorMaior = v;
       if (ehCard && !candidatos.any((c) => (c - v).abs() < 0.01)) {
         candidatos.add(v);

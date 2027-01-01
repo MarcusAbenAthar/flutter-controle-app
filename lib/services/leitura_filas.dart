@@ -2159,8 +2159,9 @@ ResultadoProcessamento processarEventosLeituraDetalhado({
             conflitoOcr: conflitoOcr,
             valorImplausivel: leitura.valorImplausivel,
           );
-          final conflitoEfetivo =
-              conflitoOcr && !confirmadaImutavelContraOcr(atual);
+          // Uma confirmação preserva status e valor contra OCR tardio,
+          // mas divergência nova continua visível para conferência.
+          final conflitoEfetivo = conflitoOcr;
           final atualizada = atual.copiarCom(
             status: atual.valorPendente && valorCompletado > 0
                 ? 'fechada'

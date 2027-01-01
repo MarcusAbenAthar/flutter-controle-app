@@ -34,6 +34,19 @@ bool suspeitaDuplicidadeMesmoValor({
     }
     final kmA = candidata.kmDestino;
     final kmB = e.kmDestino;
+    // Identidade forte: mesmo captureId, ou mesmo instante de
+    // aceite (<=3 s) + mesmo valor e km. A regra antiga só
+    // sinalizava km ausente/divergente e deixava a cópia exata
+    // escapar justamente porque todos os campos coincidiam.
+    final mesmaCaptura = candidata.captureId.isNotEmpty &&
+        candidata.captureId == e.captureId;
+    final mesmoInstante = candidata.inicioMs > 0 &&
+        e.inicioMs > 0 &&
+        (candidata.inicioMs - e.inicioMs).abs() <= 3000;
+    final mesmoKm = kmA > 0 && kmB > 0 && (kmA - kmB).abs() < 0.01;
+    if (mesmaCaptura || (mesmoInstante && mesmoKm)) {
+      return true;
+    }
     final kmAusenteOuDivergente =
         kmA <= 0 ||
         kmB <= 0 ||

@@ -298,7 +298,7 @@ class PlatformRideOfferParser {
     final found = <String>{};
     for (final (needle, label) in categories) {
       final pattern = RegExp(
-        '(^|[^a-z0-9])${RegExp.escape(needle)}([^a-z0-9]|$)',
+        '(^|[^a-z0-9])${RegExp.escape(needle)}([^a-z0-9]|\$)',
       );
       if (pattern.hasMatch(normalized)) found.add(label);
     }

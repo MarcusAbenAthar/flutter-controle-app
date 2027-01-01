@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'composition/fenix_scope.dart';
 import 'data/firebase_session.dart';
-import 'data/firestore_ride_repository.dart';
+import 'presentation/ride_providers.dart';
 
 class ControleFenixApp extends StatelessWidget {
   const ControleFenixApp({super.key});
@@ -90,20 +91,21 @@ class _FirebaseBootstrapPageState extends State<_FirebaseBootstrapPage> {
             ),
           );
         }
-        return _FenixHomePage(session: snapshot.data!);
+        return FenixScope(
+          session: snapshot.data!,
+          child: const _FenixHomePage(),
+        );
       },
     );
   }
 }
 
-class _FenixHomePage extends StatelessWidget {
-  const _FenixHomePage({required this.session});
-
-  final FirebaseSession session;
+class _FenixHomePage extends ConsumerWidget {
+  const _FenixHomePage({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final repository = FirestoreRideRepository(session);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final repository = ref.watch(rideRepositoryProvider);
     return Scaffold(
       appBar: AppBar(
         title: const Text('Controle'),

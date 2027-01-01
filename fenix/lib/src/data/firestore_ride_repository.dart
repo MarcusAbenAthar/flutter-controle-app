@@ -1,22 +1,11 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../application/ride_repository.dart';
 import '../domain/trip.dart';
 import 'firebase_session.dart';
 import 'ride_firestore_codec.dart';
 
-class SyncedRide {
-  const SyncedRide({
-    required this.ride,
-    required this.isFromCache,
-    required this.hasPendingWrites,
-  });
-
-  final Ride ride;
-  final bool isFromCache;
-  final bool hasPendingWrites;
-}
-
-class FirestoreRideRepository {
+class FirestoreRideRepository implements RideRepository {
   FirestoreRideRepository(
     this._session, {
     RideFirestoreCodec codec = const RideFirestoreCodec(),
@@ -33,6 +22,7 @@ class FirestoreRideRepository {
         .collection('corridas');
   }
 
+  @override
   Stream<List<SyncedRide>> watchRides() {
     return _rides
         .orderBy('createdAtUtcMs', descending: true)
@@ -52,6 +42,7 @@ class FirestoreRideRepository {
 
   /// The domain ID is assigned once and reused on every retry.
   /// Firestore mobile SDK persists pending writes while offline.
+  @override
   Future<void> putRide(Ride ride) async {
     _session.requireCurrent();
     final payload = _codec.encode(ride);

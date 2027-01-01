@@ -358,4 +358,5 @@ class PlatformRideOfferParser {
       category: found.isEmpty ? null : found.single,
       ambiguous: false,
     );
-  }}
+  }
+}

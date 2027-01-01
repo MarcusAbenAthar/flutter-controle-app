@@ -178,6 +178,79 @@ void main() {
     expect(aboveMaximum.issues, contains('fare_out_of_range'));
   });
 
+  test('ignores Uber wait supplement and keeps the exact fare and route legs', () {
+    final result = parser.parse(
+      event(
+        lines: const [
+          'Pgto. no app',
+          'R\$13,90',
+          'R\$1,91/km',
+          'R\$1,02 por espera longa incl.',
+          '2 min (0,648 km)',
+          'Jardim Nova Europa, Campinas - SP',
+          '13 min (6,6 km)',
+          'Jardim Campos Eliseos, Campinas - SP',
+          '1,7x',
+        ],
+      ),
+    );
+
+    expect(result.offer!.fare!.cents, 1390);
+    expect(result.offer!.pickupDistanceMeters, 648);
+    expect(result.offer!.tripDistanceMeters, 6600);
+    expect(result.offer!.category, isNull);
+    expect(result.offer!.extractionAmbiguous, isFalse);
+  });
+
+  test('keeps Comfort Exclusivo as the exact category with decimal point fare', () {
+    final result = parser.parse(
+      event(
+        lines: const [
+          'Comfort Exclusivo',
+          'R\$ 8.63',
+          'Est. de R\$2,78/km',
+          '+15% de ganhos Uber Pro',
+          '3 min (0.7 km)',
+          'Jardim Amanda I, Hortolândia - SP',
+          '6 minutos (2.4 km)',
+          'Jardim Amanda II, Hortolândia - SP',
+        ],
+      ),
+    );
+
+    expect(result.offer!.fare!.cents, 863);
+    expect(result.offer!.pickupDistanceMeters, 700);
+    expect(result.offer!.tripDistanceMeters, 2400);
+    expect(result.offer!.category, 'Comfort Exclusivo');
+    expect(result.offer!.extractionAmbiguous, isFalse);
+  });
+
+  test('ignores 99 dynamic base and stop fee, not the offered fare', () {
+    final result = parser.parse(
+      event(
+        package: 'com.app99.driver',
+        offerType: 'lista',
+        lines: const [
+          'R\$19,10',
+          'R\$1,80/km',
+          'R\$3,46 Tarifa base dinâmica incl.',
+          'Taxa de parada de R\$0,70 inclusa',
+          '9 min (2,7 km)',
+          'Jardim Paranapanema, Campinas - SP',
+          '1 parada(s)',
+          '19 min (7,9 km)',
+          'Vila Joaquim Inacio, Campinas - SP',
+        ],
+      ),
+    );
+
+    expect(result.offer!.fare!.cents, 1910);
+    expect(result.offer!.pickupDistanceMeters, 2700);
+    expect(result.offer!.tripDistanceMeters, 7900);
+    expect(result.offer!.category, isNull);
+    expect(result.offer!.extractionAmbiguous, isFalse);
+  });
+
   test('does not count R\$/km as the offered fare', () {
     final result = parser.parse(
       event(

@@ -11,6 +11,7 @@ enum OfferReadStatus {
   updated,
   duplicate,
   conflictingAppearance,
+  expiredIncomplete,
   notOffer,
   unsupportedPlatform,
   missingAppearanceIdentity,

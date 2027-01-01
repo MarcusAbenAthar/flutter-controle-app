@@ -295,9 +295,13 @@ class PlatformRideOfferParser {
             ('black', 'Black'),
             ('entrega', 'Entrega'),
           ];
+    final found = <String>{};
     for (final (needle, label) in categories) {
-      if (normalized.contains(needle)) return label;
+      final pattern = RegExp(
+        '(^|[^a-z0-9])${RegExp.escape(needle)}([^a-z0-9]|$)',
+      );
+      if (pattern.hasMatch(normalized)) found.add(label);
     }
-    return null;
+    return found.length == 1 ? found.single : null;
   }
 }

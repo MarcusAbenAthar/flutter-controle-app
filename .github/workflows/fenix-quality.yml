@@ -36,6 +36,8 @@ jobs:
         run: flutter --version
       - name: Resolve Flutter dependencies
         run: flutter pub get
+      - name: Show formatter output for driving screen
+        run: dart format --output=show lib/src/presentation/driving_page.dart
       - name: Format, analyze and test
         run: bash tool/verify.sh
       - name: Build Android debug flavors

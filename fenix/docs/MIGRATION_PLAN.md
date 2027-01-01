@@ -34,9 +34,9 @@ Inventário de árvore não equivale a auditoria linha a linha. Cada módulo ser
 ### Etapa 2 — Firebase e migração
 - [x] Definir Firestore como fonte oficial; remover Drift/SQLite do manifesto de dependências.
 - [x] Definir escopo por UID e coleções de domínio.
-- [ ] Implementar Auth/session e repositórios Firestore.
-- [ ] Implementar regras versionadas e testes no Emulator Suite.
-- [ ] Implementar escrita idempotente, observação de metadata/cache e recuperação offline.
+- [x] Implementar sessão Firebase/Auth inicial e repositórios de corridas, lançamentos, fechamentos e configuração (sem migração ainda).
+- [x] Versionar regras Firestore com allowlists/limites e adicionar testes no Emulator Suite ao CI (execução pendente da nova run).
+- [x] IDs estáveis e gravação idempotente por documento; observar metadata/cache e usar fila offline nativa do SDK. Recuperação/UX de falha ainda pendente.
 - [ ] Importador legado idempotente com relatório de divergência e backup verificado.
 - [ ] Backup/restore consistente, retomável e sem troca de UID.
 - [ ] Exclusão integral de conta/dados com prova por camada.

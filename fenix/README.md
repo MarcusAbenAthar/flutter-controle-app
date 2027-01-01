@@ -6,6 +6,35 @@ A Fênix é a reescrita do Controle. Firebase Auth e Cloud Firestore são a font
 O SDK móvel do Firestore fornece cache local e fila de escritas offline. O aplicativo observa o estado de sincronização e não confunde uma escrita pendente com confirmação do servidor. Sem UID autenticado, não lê nem grava dados de usuário. Não há migração automática entre contas.
 
 ## Estado
+- Branch criada diretamente de `main`; `main` permanece intacta.
+- Implementados núcleo inicial de domínio, autenticação Firebase, repositório de corridas e repositórios de lançamentos, fechamentos e configuração.
+- Valores financeiros do novo esquema são armazenados em centavos inteiros; distância em metros.
+- Regras Firestore com allowlists, limites e isolamento por UID.
+- Testes automatizados de regras Firestore no Emulator Suite adicionados ao CI.
+- Hook local `pre-push` e script comum de formatação, análise e testes.
+- Ainda faltam migração de dados legados, backup/restore, exclusão completa, leitor Android, telas funcionais, integração Android e validação em aparelho.
+
+## Executar
+Na raiz do clone, instalar o hook:
+
+```sh
+bash fenix/tool/install-git-hooks.sh
+```
+
+O hook executa antes de cada push. Para rodar manualmente:
+
+```sh
+bash fenix/tool/verify.sh
+```
+
+Para testar regras Firestore localmente:
+
+```sh
+cd fenix
+npm install
+npx firebase-tools@13.29.2 emulators:exec --only firestore --project demo-controle-fenix "npm test"
+```
+
 - Branch criada diretamente de `main`.
 - Núcleo inicial de domínio, sessão Firebase, repositório Firestore de corridas e catálogo de regressões adicionados.
 - Arquitetura alterada para Firebase-first.

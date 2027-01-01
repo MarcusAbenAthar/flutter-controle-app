@@ -177,7 +177,7 @@ class _ManualRideDialogState extends State<ManualRideDialog> {
                 ),
                 _field(
                   controller: _fare,
-                  label: 'Valor total (R$)',
+                  label: 'Valor total (R\\$)',
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),

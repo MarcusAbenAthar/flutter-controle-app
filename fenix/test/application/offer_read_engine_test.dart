@@ -11,7 +11,7 @@ void main() {
     String offerType = 'exclusiva',
     List<String> lines = const [
       'UberX',
-      'R\\$ 18,50',
+      'R\$ 18,50',
       '4 min (1,2 km)',
       '12 min (6,0 km)',
       'Centro, Campinas - SP',
@@ -37,7 +37,7 @@ void main() {
       event(
         lines: const [
           'UberX',
-          'R\\$ 18,50',
+          'R\$ 18,50',
           '4 min (1,2 km)',
           'Exclusivo',
           'Aceitar',
@@ -53,7 +53,7 @@ void main() {
         captureOrigin: 'ocr',
         lines: const [
           'UberX',
-          'R\\$ 18,50',
+          'R\$ 18,50',
           '4 min (1,2 km)',
           '12 min (6,0 km)',
           'Centro, Campinas - SP',
@@ -92,7 +92,7 @@ void main() {
         captureOrigin: 'ocr',
         lines: const [
           'UberX',
-          'R\\$ 22,50',
+          'R\$ 22,50',
           '4 min (1,2 km)',
           '12 min (6,0 km)',
           'Centro, Campinas - SP',
@@ -136,7 +136,7 @@ void main() {
         id: 'no-card-id',
         occurredAtUtcMs: 1798837200000,
         packageName: 'com.ubercab.driver',
-        textLines: const ['UberX', 'R\\$ 18,50'],
+        textLines: const ['UberX', 'R\$ 18,50'],
         identityOrigin: 'intencao-aceite',
         phase: 'oferta',
       ),

@@ -182,6 +182,12 @@ public class MotorV3Test {
                 "com.app99.driver", "oferta"));
         assertEquals("descarte_missao", PoliticaCofreFotosV3.escolherSlot(
                 "com.ubercab.driver", "descarte"));
+        assertEquals("oferta_99", PoliticaCofreFotosV3.slotDaDescricao(
+                "99-exclusiva [slot=oferta_99]"));
+        assertEquals("", PoliticaCofreFotosV3.slotDaDescricao(
+                "99-exclusiva [slot=slot-invalido]"));
+        assertEquals("", PoliticaCofreFotosV3.slotDaDescricao(
+                "99-exclusiva sem metadata"));
         int[] dim = PoliticaCofreFotosV3.calcularDimensoes(1080, 2400);
         assertTrue(Math.max(dim[0], dim[1]) <= 720);
         assertTrue(PoliticaCofreFotosV3.tamanhoPermitido(50_000, 200_000));

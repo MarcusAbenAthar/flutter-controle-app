@@ -46,6 +46,8 @@ void main() {
     expect(ride(appearanceId: 'cap-1').contributesToConfirmedGross, isFalse);
     expect(ride(cycleId: 'cap-1').contributesToConfirmedGross, isFalse);
     expect(ride(cycleId: 'app-1').contributesToConfirmedGross, isFalse);
+    expect(ride(captureId: 'cap-1 ').contributesToConfirmedGross, isFalse);
+    expect(ride(appearanceId: 'app-1 ').contributesToConfirmedGross, isFalse);
   });
 
   test('manual completed ride does not require capture id', () {

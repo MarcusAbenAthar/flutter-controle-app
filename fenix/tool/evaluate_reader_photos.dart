@@ -61,12 +61,12 @@ void main() {
 
   for (final fixture in fixtures) {
     final event = NativeReaderEvent(
-      id: 'fixture-\${fixture.id}',
+      id: 'fixture-' + fixture.id,
       occurredAtUtcMs: 1798837200000,
       packageName: fixture.packageName,
       textLines: fixture.lines,
-      captureId: 'capture-\${fixture.id}',
-      appearanceId: 'appearance-\${fixture.id}',
+      captureId: 'capture-' + fixture.id,
+      appearanceId: 'appearance-' + fixture.id,
       identityOrigin: 'card',
       offerType: fixture.offerType,
       captureOrigin: 'ocr-fixture',

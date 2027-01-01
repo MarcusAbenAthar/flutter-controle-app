@@ -39,6 +39,7 @@ jobs:
       - name: Validate photos and evaluate parser against real-card labels
         run: |
           set -euo pipefail
+          cd ..
           git fetch origin main
           mkdir -p /tmp/base-leitor
           git archive FETCH_HEAD docs/motores/base-leitor-fotos | tar -x -C /tmp/base-leitor
@@ -47,6 +48,7 @@ jobs:
             base64 --decode "$encoded" > "${encoded%.b64}"
           done
           python3 "$BASE/ferramentas/validar.py"
+          cd fenix
           dart run tool/evaluate_reader_photos.dart "$BASE/labels.jsonl" > /tmp/leitor-extracoes.jsonl
           python3 "$BASE/ferramentas/avaliar.py" /tmp/leitor-extracoes.jsonl
       - name: Format, analyze and test

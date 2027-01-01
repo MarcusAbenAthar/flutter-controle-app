@@ -16,11 +16,11 @@ void main() {
   test('fare per kilometre uses integer cents and rounds to nearest cent', () {
     expect(
       RideMetrics.farePerKm(fare: const Money(2500), distanceMeters: 10000),
-      const Money(2500),
+      const Money(250),
     );
     expect(
       RideMetrics.farePerKm(fare: const Money(2500), distanceMeters: 15000),
-      const Money(1667),
+      const Money(167),
     );
   });
 

@@ -35,6 +35,9 @@ jobs:
         run: flutter --version
       - name: Resolve Flutter dependencies
         run: flutter pub get
+      - name: Export formatter output for pending source files
+        run: |
+          dart format --output=show lib/src/data/firestore_financial_repository.dart lib/src/domain/daily_entry.dart lib/src/domain/day_closing.dart lib/src/domain/ride_lifecycle.dart test/domain/daily_entry_test.dart test/domain/ride_lifecycle_test.dart
       - name: Format, analyze and test
         run: bash tool/verify.sh
       - uses: actions/setup-node@v4

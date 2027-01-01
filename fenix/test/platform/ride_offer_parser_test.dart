@@ -130,7 +130,7 @@ void main() {
   });
 
 
-  test('does not count R$/km as the offered fare', () {
+  test('does not count R\\$/km as the offered fare', () {
     final result = parser.parse(
       event(
         lines: const [

@@ -171,10 +171,7 @@ void main() {
     tester,
   ) async {
     final now = DateTime.now();
-    final date =
-        '${now.year.toString().padLeft(4, '0')}-'
-        '${now.month.toString().padLeft(2, '0')}-'
-        '${now.day.toString().padLeft(2, '0')}';
+    final date = now.toIso8601String().substring(0, 10);
     final saved = DayClosing(
       date: date,
       initialOdometerMeters: 140000,

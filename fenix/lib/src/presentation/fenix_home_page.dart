@@ -272,7 +272,8 @@ class _DailyClosingPanelState extends ConsumerState<_DailyClosingPanel> {
     final hasLegacyPrivate = entry?.privateAndBonusIncome.isPositive ?? false;
     final closing = widget.finalizedClosing ?? reconciliation.preview.closing;
     final isFinalized = widget.finalizedClosing != null;
-    final canFinalize = !isFinalized &&
+    final canFinalize =
+        !isFinalized &&
         !_saving &&
         initialMeters > 0 &&
         meters > initialMeters &&

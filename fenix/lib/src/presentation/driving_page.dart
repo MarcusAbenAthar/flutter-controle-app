@@ -51,7 +51,8 @@ class _FenixDrivingPageState extends State<FenixDrivingPage> {
         _feedback = switch (error.code) {
           'sem_permissao' => 'Permissão de microfone não concedida.',
           'nao_entendi' => 'Não consegui entender. Tente novamente.',
-          'indisponivel' => 'Reconhecimento de voz indisponível neste aparelho.',
+          'indisponivel' =>
+            'Reconhecimento de voz indisponível neste aparelho.',
           _ => 'Falha no reconhecimento de voz (' + error.code + ').',
         };
       });

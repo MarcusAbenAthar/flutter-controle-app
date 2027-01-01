@@ -13,17 +13,19 @@ class NativeReaderEvent {
     required this.packageName,
     required this.textLines,
     this.captureId,
+    String? appearanceId,
     this.identityOrigin,
     this.offerType,
     this.captureOrigin,
     this.phase,
-  });
+  }) : rawAppearanceId = appearanceId;;
 
   final String id;
   final int occurredAtUtcMs;
   final String packageName;
   final List<String> textLines;
   final String? captureId;
+  final String? rawAppearanceId;
   final String? identityOrigin;
   final String? offerType;
   final String? captureOrigin;
@@ -31,7 +33,8 @@ class NativeReaderEvent {
 
   /// A card-origin capture ID is the identity of that visual appearance.
   /// Intentional-acceptance and no-card identities are not card appearances.
-  String? get appearanceId => identityOrigin == 'card' ? captureId : null;
+  String? get appearanceId =>
+      identityOrigin == 'card' ? rawAppearanceId : null;
 
   factory NativeReaderEvent.fromJson(Object? value) {
     if (value is! Map) {
@@ -72,6 +75,7 @@ class NativeReaderEvent {
       packageName: packageName,
       textLines: List.unmodifiable(rawLines.cast<String>()),
       captureId: optionalString('captureId'),
+      appearanceId: optionalString('appearanceId'),
       identityOrigin: optionalString('origemIdentidade'),
       offerType: optionalString('tipoOferta'),
       captureOrigin: optionalString('origemCaptura'),

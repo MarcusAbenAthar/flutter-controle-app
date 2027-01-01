@@ -1326,7 +1326,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
     private static final Pattern RE_SIMBOLO_SOLTO = Pattern.compile(
             "(?i)^r\\s*(?:\\$|§|s|5)?$");
     private static final Pattern RE_KM =
-            Pattern.compile("(?i)([\\d]+(?:[.,]\\d+)?)\\s*km\\b");
+            Pattern.compile("(?i)([\\d]+(?:[.,]\\d+)?)\\s*km\\b(?!\\s*/\\s*h\\b)");
 
     // v24: dump/fila fora da thread principal.
     private final java.util.concurrent.ExecutorService executor =

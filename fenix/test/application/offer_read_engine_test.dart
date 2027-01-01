@@ -25,6 +25,7 @@ void main() {
     packageName: 'com.ubercab.driver',
     textLines: lines,
     captureId: captureId,
+    appearanceId: 'appearance-$captureId',
     identityOrigin: 'card',
     offerType: offerType,
     captureOrigin: captureOrigin,

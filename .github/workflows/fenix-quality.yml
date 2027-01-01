@@ -1,0 +1,46 @@
+name: Fenix quality
+
+on:
+  push:
+    branches:
+      - "fênix"
+  pull_request:
+    branches:
+      - main
+      - "fênix"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fenix-quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: fenix
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.4"
+          channel: stable
+          cache: true
+      - name: Flutter version
+        run: flutter --version
+      - name: Resolve Flutter dependencies
+        run: flutter pub get
+      - name: Format, analyze and test
+        run: bash tool/verify.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Firebase rules test dependencies
+        run: npm install --no-audit --no-fund
+      - name: Firestore security rules emulator tests
+        run: npx firebase-tools@13.29.2 emulators:exec --only firestore --project demo-controle-fenix "npm test"

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Base para comandos de voz (App Actions / Gemini).
+     Cada atalho abre o app numa ação; a integração completa de voz
+     usa App Actions com capability + fulfillment, fase seguinte. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="lancar_bruto"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/atalho_lancar"
+        android:shortcutLongLabel="@string/atalho_lancar_longo">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="br.com.marcusaben.controle"
+            android:targetClass="br.com.marcusaben.controle.MainActivity">
+            <extra android:name="acao" android:value="lancar" />
+        </intent>
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="resumo_dia"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/atalho_resumo"
+        android:shortcutLongLabel="@string/atalho_resumo_longo">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="br.com.marcusaben.controle"
+            android:targetClass="br.com.marcusaben.controle.MainActivity">
+            <extra android:name="acao" android:value="resumo" />
+        </intent>
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+</shortcuts>

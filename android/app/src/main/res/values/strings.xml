@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="atalho_lancar">Lançar bruto</string>
+    <string name="atalho_lancar_longo">Lançar valor bruto do dia</string>
+    <string name="atalho_resumo">Resumo do dia</string>
+    <string name="atalho_resumo_longo">Ouvir resumo do dia</string>
+    <string name="leitura_servico_nome">Controle Diário — registro de corrida</string>
+    <string name="leitura_servico_descricao">Registra dados de corridas na Uber e na 99. O serviço processa temporariamente o conteúdo acessível da tela para extrair valor, km, tempo, paradas e bairro/cidade/UF; nome do passageiro e endereço completo não entram no registro operacional. O depurador local fica ligado por padrão em instalações novas e, enquanto ligado, pode guardar texto bruto da tela (inclusive dados pessoais exibidos) em arquivo local; a rotação é aplicada ao registrar ou consultar o depurador, com janela de 144 horas e limite de 18 MB. Você pode desligar e apagar esse log na Conta; ele só sai do aparelho se você compartilhar manualmente. O dump e a imagem OCR são excluídos do backup automático e da transferência de dados do Android. Quando o card não expõe valor, captura a tela e faz OCR no aparelho; a imagem fica local por 30 minutos; a remoção por expiração ocorre na próxima abertura ou reconexão do serviço, e o envio do feedback também a apaga. O serviço nunca aceita, recusa ou clica. O filtro do Android limita o serviço aos pacotes da Uber e da 99; conteúdo de outros aplicativos não é coletado.</string>
+</resources>

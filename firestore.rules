@@ -1,0 +1,95 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function ownsUserData(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    // v81: nível de acesso mora no documento raiz usuarios/{uid},
+    // campo `nivel` (1 comum, 2 testador/vitalício, 3 Marcus).
+    // O app nunca escreve esse documento; promoção é só pelo
+    // console/admin. Usuário lê o próprio, mas NÃO cria nem
+    // altera `nivel` (anti-autopromoção).
+    function nivelDoSolicitante() {
+      let doc = get(/databases/$(database)/documents/usuarios/$(request.auth.uid));
+      return doc.exists ? doc.data.get('nivel', 1) : 1;
+    }
+
+    match /usuarios/{uid} {
+      allow get: if ownsUserData(uid);
+      allow list: if false;
+      // Criar só sem nivel ou nivel 1; atualizar só mantendo o
+      // nivel atual; apagar o próprio documento é proibido
+      // (apagaria o nível e recriaria — e dado de conta não some
+      // por toque errado).
+      allow create: if ownsUserData(uid)
+        && request.resource.data.get('nivel', 1) == 1;
+      allow update: if ownsUserData(uid)
+        && request.resource.data.get('nivel', 1)
+           == resource.data.get('nivel', 1);
+      allow delete: if false;
+
+      // Subcoleções explícitas. NUNCA usar {document=**} aqui:
+      // em Rules v2 o curinga recursivo casa zero segmentos,
+      // alcança o documento raiz e anula o anti-autopromoção
+      // acima (auditoria profunda 28/12, achado A-01).
+      match /lancamentos/{docId} {
+        allow read, write: if ownsUserData(uid);
+      }
+      match /corridas/{docId} {
+        allow read, write: if ownsUserData(uid);
+      }
+      match /fechamentos/{docId} {
+        allow read, write: if ownsUserData(uid);
+      }
+      match /config/{docId} {
+        allow read, write: if ownsUserData(uid);
+      }
+    }
+
+    // Documentos globais consumidos pelo app. O app faz get()
+    // autenticado; não há necessidade de listagem nem de escrita.
+    match /configuracao/textos {
+      allow get: if signedIn();
+      allow list, create, update, delete: if false;
+    }
+
+    match /configuracao/atualizacao {
+      allow get: if signedIn();
+      allow list, create, update, delete: if false;
+    }
+
+    // v78/v81: config da caixa central de feedback (URL + chave
+    // pública anon do Supabase). Sem esta regra, aplicar o
+    // arquivo quebraria o envio de feedback.
+    match /configuracao/feedback {
+      allow get: if signedIn();
+      allow list, create, update, delete: if false;
+    }
+
+    // v81: aviso leve de feedback novo (quem/versão/relato/hora,
+    // sem pacote) para a vigia do Piloto acordar. Quem manda
+    // cria o próprio aviso carimbado com o uid; leitura, lista,
+    // alteração e exclusão só nível 3.
+    match /feedback_avisos/{avisoId} {
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(
+             ['uid', 'nome', 'email', 'versaoCodigo', 'relato',
+              'grupoChave', 'criadoEm'])
+        && request.resource.data.relato is string
+        && request.resource.data.relato.size() <= 2000
+        && request.resource.data.email is string
+        && request.resource.data.email.size() <= 200;
+      allow get, list, update, delete: if signedIn()
+        && nivelDoSolicitante() >= 3;
+    }
+
+    // Todo caminho não declarado acima é negado por padrão.
+  }
+}

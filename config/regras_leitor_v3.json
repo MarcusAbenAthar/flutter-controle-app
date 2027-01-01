@@ -1,0 +1,232 @@
+{
+  "versao_contrato": "3.0.0",
+  "motor": "V3",
+  "status_filtro_missao": "provisorio_aguardando_foto_missao",
+  "botoes_aceitar": [
+    "aceitar"
+  ],
+  "botoes_selecionar": [
+    "selecionar",
+    "escolher"
+  ],
+  "tela_ignorada_sem_botao": [
+    "pico de ganhos",
+    "preco dinamico"
+  ],
+  "missao_palavras_chave": [
+    "missao",
+    "parabens",
+    "bonus",
+    "ganho garantido",
+    "ganhos garantidos",
+    "proxima fase",
+    "taxa de finalizacao"
+  ],
+  "missao_regex_viagens": "\\b\\d{1,2}\\s*/\\s*\\d{1,2}\\s*viagens?\\b",
+  "parcelas_sufixo_excluido": [
+    "/km",
+    "por km",
+    "/min",
+    "por min",
+    "/hora",
+    "por hora",
+    "por espera",
+    "de espera",
+    "espera",
+    "de parada",
+    "por parada",
+    "inclusa",
+    "incluso"
+  ],
+  "parcelas_prefixo_excluido": [
+    "dinamica incl",
+    "taxa de parada",
+    "base dinamica",
+    "tarifa base",
+    "deslocamento",
+    "dinamico",
+    "dinamica",
+    "pedagio",
+    "parada",
+    "espera",
+    "base",
+    "taxa"
+  ],
+  "frases_cancelada": [
+    "corrida cancelada",
+    "viagem cancelada",
+    "solicitacao cancelada",
+    "reserva cancelada",
+    "agendamento cancelado",
+    "corrida agendada cancelada",
+    "voce cancelou",
+    "cancelamento confirmado",
+    "passageiro cancelou",
+    "cancelada pelo passageiro"
+  ],
+  "frases_encerrada": [
+    "corrida concluida",
+    "viagem concluida",
+    "corrida finalizada",
+    "viagem finalizada",
+    "corrida encerrada",
+    "viagem encerrada",
+    "voce ganhou",
+    "valor recebido",
+    "pagamento recebido",
+    "resumo da corrida",
+    "resumo da viagem",
+    "ganhos da viagem",
+    "ganhos da corrida",
+    "total da viagem",
+    "tarifa da viagem",
+    "obrigado por dirigir",
+    "avalie o passageiro",
+    "como foi a viagem",
+    "corrida completa",
+    "viagem completa",
+    "ultima viagem",
+    "ultima corrida",
+    "atualizando ganhos",
+    "detalhes da corrida",
+    "detalhes da viagem",
+    "seus ganhos"
+  ],
+  "frases_aceita": [
+    "corrida aceita",
+    "viagem aceita",
+    "a caminho do passageiro",
+    "ir ate o passageiro",
+    "buscar o passageiro",
+    "buscar passageiro",
+    "iniciar corrida",
+    "iniciar viagem",
+    "aguardando passageiro",
+    "passageiro aguardando",
+    "confirmar embarque",
+    "aguardando usuario",
+    "aguardando o passageiro",
+    "a caminho do local de embarque",
+    "chegou ao local",
+    "embarcando passageiro",
+    "chegue antes de",
+    "reserva aceita",
+    "agendamento confirmado",
+    "reserva confirmada",
+    "solicitacoes pausadas",
+    "interromper novas solicitacoes"
+  ],
+  "frases_andamento": [
+    "a caminho do destino",
+    "encerrar corrida",
+    "finalizar corrida",
+    "finalizar viagem",
+    "encerrar viagem",
+    "confirmar chegada",
+    "chegando ao destino",
+    "destino final",
+    "passageiro a bordo",
+    "viagem em andamento",
+    "corrida em andamento",
+    "em corrida"
+  ],
+  "linhas_excluidas_valor": [
+    "desconto",
+    "pedagio",
+    "promocao",
+    "saldo",
+    "meta",
+    "dinheiro recebido",
+    "pago pelo passageiro",
+    "pago por esta corrida",
+    "descontos passageiro",
+    "metodo de pagamento",
+    "taxa99",
+    "tarifa base",
+    "dinamica incl",
+    "semanal",
+    "semana",
+    "bonus",
+    "indicacao",
+    "tendencia",
+    "adicional de",
+    "ganhe",
+    "conclua",
+    "a mais",
+    "pico de ganhos",
+    "garantid",
+    "campanha",
+    "banner",
+    "missao",
+    "parabens",
+    "ganhos do dia",
+    "total do dia",
+    "ganhos de hoje",
+    "total de hoje",
+    "ganhos hoje",
+    "ganho do dia",
+    "recebido hoje"
+  ],
+  "linhas_excluidas_somente_card_oferta": [
+    "ultima viagem",
+    "ultima corrida",
+    "seus ganhos",
+    "atualizando ganhos",
+    "viagens concluidas",
+    "voce ganhou"
+  ],
+  "categorias_por_app": {
+    "Uber": [
+      "comfort",
+      "uberx",
+      "uber x",
+      "black",
+      "entrega"
+    ],
+    "99": [
+      "99plus",
+      "99 plus",
+      "99pop",
+      "99 pop",
+      "tipo de corrida pop",
+      "tipo de corrida plus",
+      "entrega"
+    ]
+  },
+  "limites_cofre_fotos": {
+    "max_fotos": 4,
+    "slots": [
+      "oferta_uber",
+      "oferta_99",
+      "encerrada_suspeita",
+      "descarte_missao"
+    ],
+    "prioridade_pacote": [
+      "descarte_missao",
+      "encerrada_suspeita",
+      "oferta_99",
+      "oferta_uber"
+    ],
+    "max_lado_px": 720,
+    "jpeg_qualidade": 55,
+    "max_bytes_foto": 61440,
+    "max_bytes_total": 245760,
+    "limite_pacote_chars": 195000
+  },
+  "regras_dinheiro": {
+    "valor_min": 3.0,
+    "valor_max": 600.0,
+    "valor_max_card": 600.0,
+    "valor_max_encerrada": 2000.0,
+    "janela_duplicidade_ms": 1800000,
+    "tolerancia_km_identidade": 0.2,
+    "tolerancia_valor_centavos": 0.01
+  },
+  "deriva_layout": {
+    "falhas_consecutivas_alerta": 5
+  },
+  "portao_coleta": {
+    "retry_arvore_vazia_ms": 350,
+    "max_retries_arvore_vazia": 1
+  }
+}

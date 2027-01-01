@@ -1,0 +1,24 @@
+name: Fenix format diagnostic
+
+on:
+  push:
+    branches:
+      - "fênix"
+    paths:
+      - "fenix/lib/src/platform/ride_offer_parser.dart"
+      - ".github/workflows/fenix-format-diagnostic.yml"
+
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.4"
+          channel: stable
+      - name: Format and diff
+        run: |
+          cd fenix
+          dart format lib/src/platform/ride_offer_parser.dart
+          git diff --no-ext-diff --unified=2 -- lib/src/platform/ride_offer_parser.dart

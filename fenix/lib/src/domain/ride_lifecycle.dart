@@ -97,16 +97,15 @@ class RideLifecycle {
       (CycleState.accepted, CycleEventType.started) => CycleState.inProgress,
       (CycleState.inProgress, CycleEventType.completed) => CycleState.completed,
       (CycleState.accepted, CycleEventType.cancelled) ||
-      (CycleState.inProgress, CycleEventType.cancelled) =>
-        CycleState.cancelled,
+      (CycleState.inProgress, CycleEventType.cancelled) => CycleState.cancelled,
       (CycleState.accepted, CycleEventType.needsReview) ||
-      (CycleState.inProgress, CycleEventType.needsReview) =>
-        CycleState.review,
+      (CycleState.inProgress, CycleEventType.needsReview) => CycleState.review,
       _ => null,
     };
 
     if (next == null) {
-      final acceptanceAttempt = current.state == CycleState.candidate &&
+      final acceptanceAttempt =
+          current.state == CycleState.candidate &&
           event.type == CycleEventType.accepted;
       return CycleApplyResult(
         current,

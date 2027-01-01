@@ -9,16 +9,16 @@ void main() {
     int appDistance = 45000,
     bool manual = false,
   }) => DailyEntry(
-        date: date,
-        appGross: Money(25000),
-        privateAndBonusIncome: Money(5000),
-        fuelExpense: Money(8000),
-        foodExpense: Money(2500),
-        otherExpense: Money(1000),
-        odometerDistanceMeters: odometer,
-        appTripDistanceMeters: appDistance,
-        manualDistance: manual,
-      );
+    date: date,
+    appGross: Money(25000),
+    privateAndBonusIncome: Money(5000),
+    fuelExpense: Money(8000),
+    foodExpense: Money(2500),
+    otherExpense: Money(1000),
+    odometerDistanceMeters: odometer,
+    appTripDistanceMeters: appDistance,
+    manualDistance: manual,
+  );
 
   test('keeps app gross separate from private/bonus and expenses', () {
     final day = sample();

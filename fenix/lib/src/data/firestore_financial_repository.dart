@@ -27,9 +27,7 @@ class FirestoreFinancialRepository {
 
   DocumentReference<Map<String, dynamic>> get _root {
     _session.requireCurrent();
-    return _session.firestore
-        .collection('usuarios')
-        .doc(_session.uid);
+    return _session.firestore.collection('usuarios').doc(_session.uid);
   }
 
   CollectionReference<Map<String, dynamic>> get _entries =>
@@ -44,13 +42,17 @@ class FirestoreFinancialRepository {
   Stream<List<SyncedValue<DailyEntry>>> watchEntries() => _entries
       .orderBy('date', descending: true)
       .snapshots(includeMetadataChanges: true)
-      .map((snapshot) => snapshot.docs
-          .map((doc) => SyncedValue(
+      .map(
+        (snapshot) => snapshot.docs
+            .map(
+              (doc) => SyncedValue(
                 value: _decodeEntry(doc.id, doc.data()),
                 isFromCache: snapshot.metadata.isFromCache,
                 hasPendingWrites: doc.metadata.hasPendingWrites,
-              ))
-          .toList(growable: false));
+              ),
+            )
+            .toList(growable: false),
+      );
 
   Future<void> putEntry(DailyEntry entry) async {
     entry.validate();
@@ -65,13 +67,17 @@ class FirestoreFinancialRepository {
   Stream<List<SyncedValue<DayClosing>>> watchClosings() => _closings
       .orderBy('date', descending: true)
       .snapshots(includeMetadataChanges: true)
-      .map((snapshot) => snapshot.docs
-          .map((doc) => SyncedValue(
+      .map(
+        (snapshot) => snapshot.docs
+            .map(
+              (doc) => SyncedValue(
                 value: _decodeClosing(doc.id, doc.data()),
                 isFromCache: snapshot.metadata.isFromCache,
                 hasPendingWrites: doc.metadata.hasPendingWrites,
-              ))
-          .toList(growable: false));
+              ),
+            )
+            .toList(growable: false),
+      );
 
   Future<void> putClosing(DayClosing closing) async {
     closing.validate();
@@ -99,18 +105,18 @@ class FirestoreFinancialRepository {
   }
 
   Map<String, dynamic> _encodeEntry(DailyEntry entry) => {
-        'schemaVersion': 1,
-        'date': entry.date,
-        'appGrossCents': entry.appGross.cents,
-        'privateAndBonusIncomeCents': entry.privateAndBonusIncome.cents,
-        'fuelExpenseCents': entry.fuelExpense.cents,
-        'foodExpenseCents': entry.foodExpense.cents,
-        'otherExpenseCents': entry.otherExpense.cents,
-        'odometerDistanceMeters': entry.odometerDistanceMeters,
-        'appTripDistanceMeters': entry.appTripDistanceMeters,
-        'manualDistance': entry.manualDistance,
-        'importedSource': entry.importedSource,
-      };
+    'schemaVersion': 1,
+    'date': entry.date,
+    'appGrossCents': entry.appGross.cents,
+    'privateAndBonusIncomeCents': entry.privateAndBonusIncome.cents,
+    'fuelExpenseCents': entry.fuelExpense.cents,
+    'foodExpenseCents': entry.foodExpense.cents,
+    'otherExpenseCents': entry.otherExpense.cents,
+    'odometerDistanceMeters': entry.odometerDistanceMeters,
+    'appTripDistanceMeters': entry.appTripDistanceMeters,
+    'manualDistance': entry.manualDistance,
+    'importedSource': entry.importedSource,
+  };
 
   DailyEntry _decodeEntry(String id, Map<String, dynamic> data) {
     if (data['schemaVersion'] != 1 || data['date'] != id) {
@@ -119,9 +125,7 @@ class FirestoreFinancialRepository {
     final entry = DailyEntry(
       date: id,
       appGross: Money(data['appGrossCents'] as int),
-      privateAndBonusIncome: Money(
-        data['privateAndBonusIncomeCents'] as int,
-      ),
+      privateAndBonusIncome: Money(data['privateAndBonusIncomeCents'] as int),
       fuelExpense: Money(data['fuelExpenseCents'] as int),
       foodExpense: Money(data['foodExpenseCents'] as int),
       otherExpense: Money(data['otherExpenseCents'] as int),
@@ -135,12 +139,12 @@ class FirestoreFinancialRepository {
   }
 
   Map<String, dynamic> _encodeClosing(DayClosing closing) => {
-        'schemaVersion': 1,
-        'date': closing.date,
-        'finalOdometerMeters': closing.finalOdometerMeters,
-        'confirmedAppGrossCents': closing.confirmedAppGross.cents,
-        'rideCount': closing.rideCount,
-      };
+    'schemaVersion': 1,
+    'date': closing.date,
+    'finalOdometerMeters': closing.finalOdometerMeters,
+    'confirmedAppGrossCents': closing.confirmedAppGross.cents,
+    'rideCount': closing.rideCount,
+  };
 
   DayClosing _decodeClosing(String id, Map<String, dynamic> data) {
     if (data['schemaVersion'] != 1 || data['date'] != id) {
@@ -157,14 +161,14 @@ class FirestoreFinancialRepository {
   }
 
   Map<String, dynamic> _encodeSettings(DriverSettings settings) => {
-        'schemaVersion': 1,
-        'vehicleCostPerWeekCents': settings.vehicleCostPerWeek.cents,
-        'distanceBudgetPerWeekMeters': settings.distanceBudgetPerWeekMeters,
-        'fuelPricePerLitreCents': settings.fuelPricePerLitre.cents,
-        'consumptionMilliKmPerLitre': settings.consumptionMilliKmPerLitre,
-        'dailyNetTargetCents': settings.dailyNetTarget.cents,
-        'vehiclePaymentWeekday': settings.vehiclePaymentWeekday,
-      };
+    'schemaVersion': 1,
+    'vehicleCostPerWeekCents': settings.vehicleCostPerWeek.cents,
+    'distanceBudgetPerWeekMeters': settings.distanceBudgetPerWeekMeters,
+    'fuelPricePerLitreCents': settings.fuelPricePerLitre.cents,
+    'consumptionMilliKmPerLitre': settings.consumptionMilliKmPerLitre,
+    'dailyNetTargetCents': settings.dailyNetTarget.cents,
+    'vehiclePaymentWeekday': settings.vehiclePaymentWeekday,
+  };
 
   DriverSettings _decodeSettings(Map<String, dynamic> data) {
     if (data['schemaVersion'] != 1) {
@@ -172,11 +176,9 @@ class FirestoreFinancialRepository {
     }
     final settings = DriverSettings(
       vehicleCostPerWeek: Money(data['vehicleCostPerWeekCents'] as int),
-      distanceBudgetPerWeekMeters:
-          data['distanceBudgetPerWeekMeters'] as int,
+      distanceBudgetPerWeekMeters: data['distanceBudgetPerWeekMeters'] as int,
       fuelPricePerLitre: Money(data['fuelPricePerLitreCents'] as int),
-      consumptionMilliKmPerLitre:
-          data['consumptionMilliKmPerLitre'] as int,
+      consumptionMilliKmPerLitre: data['consumptionMilliKmPerLitre'] as int,
       dailyNetTarget: Money(data['dailyNetTargetCents'] as int),
       vehiclePaymentWeekday: data['vehiclePaymentWeekday'] as int,
     );

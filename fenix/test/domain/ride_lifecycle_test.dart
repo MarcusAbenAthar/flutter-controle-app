@@ -20,12 +20,12 @@ void main() {
     int at = 110000,
     AcceptanceEvidence evidence = AcceptanceEvidence.unknown,
   }) => CycleEvent(
-        id: id,
-        platform: platform,
-        type: type,
-        occurredAtUtcMs: at,
-        acceptanceEvidence: evidence,
-      );
+    id: id,
+    platform: platform,
+    type: type,
+    occurredAtUtcMs: at,
+    acceptanceEvidence: evidence,
+  );
 
   test('offer button, toast and disappearance cannot accept a ride', () {
     for (final evidence in [
@@ -36,8 +36,11 @@ void main() {
     ]) {
       final result = reducer.apply(
         initial,
-        event('evt-${evidence.name}', CycleEventType.accepted,
-            evidence: evidence),
+        event(
+          'evt-${evidence.name}',
+          CycleEventType.accepted,
+          evidence: evidence,
+        ),
       );
       expect(result.status, CycleApplyStatus.rejectedAcceptanceEvidence);
       expect(result.cycle.state, CycleState.candidate);
@@ -47,16 +50,22 @@ void main() {
   test('positive evidence accepts only on the same platform', () {
     final wrongPlatform = reducer.apply(
       initial,
-      event('wrong', CycleEventType.accepted,
-          platform: RidePlatform.ninetyNine,
-          evidence: AcceptanceEvidence.acceptedScreen),
+      event(
+        'wrong',
+        CycleEventType.accepted,
+        platform: RidePlatform.ninetyNine,
+        evidence: AcceptanceEvidence.acceptedScreen,
+      ),
     );
     expect(wrongPlatform.status, CycleApplyStatus.rejectedPlatformMismatch);
 
     final accepted = reducer.apply(
       initial,
-      event('accept', CycleEventType.accepted,
-          evidence: AcceptanceEvidence.acceptedScreen),
+      event(
+        'accept',
+        CycleEventType.accepted,
+        evidence: AcceptanceEvidence.acceptedScreen,
+      ),
     );
     expect(accepted.status, CycleApplyStatus.applied);
     expect(accepted.cycle.state, CycleState.accepted);
@@ -65,45 +74,58 @@ void main() {
   test('duplicate event IDs are idempotent', () {
     final accepted = reducer.apply(
       initial,
-      event('accept', CycleEventType.accepted,
-          evidence: AcceptanceEvidence.acceptedScreen),
+      event(
+        'accept',
+        CycleEventType.accepted,
+        evidence: AcceptanceEvidence.acceptedScreen,
+      ),
     );
     final duplicate = reducer.apply(
       accepted.cycle,
-      event('accept', CycleEventType.accepted,
-          evidence: AcceptanceEvidence.acceptedScreen),
+      event(
+        'accept',
+        CycleEventType.accepted,
+        evidence: AcceptanceEvidence.acceptedScreen,
+      ),
     );
     expect(duplicate.status, CycleApplyStatus.duplicate);
     expect(duplicate.cycle.processedEventIds, {'accept'});
   });
 
   test('out-of-order and terminal regressions are rejected', () {
-    final accepted = reducer.apply(
-      initial,
-      event('accept', CycleEventType.accepted,
-          evidence: AcceptanceEvidence.platformConfirmedTransition),
-    ).cycle;
-    final started = reducer.apply(
-      accepted,
-      event('start', CycleEventType.started, at: 120000),
-    ).cycle;
-    final completed = reducer.apply(
-      started,
-      event('finish', CycleEventType.completed, at: 130000),
-    ).cycle;
+    final accepted = reducer
+        .apply(
+          initial,
+          event(
+            'accept',
+            CycleEventType.accepted,
+            evidence: AcceptanceEvidence.platformConfirmedTransition,
+          ),
+        )
+        .cycle;
+    final started = reducer
+        .apply(accepted, event('start', CycleEventType.started, at: 120000))
+        .cycle;
+    final completed = reducer
+        .apply(started, event('finish', CycleEventType.completed, at: 130000))
+        .cycle;
     expect(completed.state, CycleState.completed);
     expect(
-      reducer.apply(
-        completed,
-        event('late-start', CycleEventType.started, at: 140000),
-      ).status,
+      reducer
+          .apply(
+            completed,
+            event('late-start', CycleEventType.started, at: 140000),
+          )
+          .status,
       CycleApplyStatus.rejectedTransition,
     );
     expect(
-      reducer.apply(
-        completed,
-        event('older', CycleEventType.cancelled, at: 125000),
-      ).status,
+      reducer
+          .apply(
+            completed,
+            event('older', CycleEventType.cancelled, at: 125000),
+          )
+          .status,
       CycleApplyStatus.rejectedOutOfOrder,
     );
   });

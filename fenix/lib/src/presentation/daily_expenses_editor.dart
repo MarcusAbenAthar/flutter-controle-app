@@ -42,7 +42,7 @@ class _DailyExpensesEditorState extends State<DailyExpensesEditor> {
   void didUpdateWidget(covariant DailyExpensesEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.date != widget.date ||
-        oldWidget.entry != widget.entry && !_dirty) {
+        (oldWidget.entry != widget.entry && !_dirty)) {
       _populate();
     }
   }
@@ -56,7 +56,8 @@ class _DailyExpensesEditorState extends State<DailyExpensesEditor> {
 
   String _format(Money value) {
     final absolute = value.cents.abs();
-    return '${absolute ~/ 100},${(absolute % 100).toString().padLeft(2, '0')}';
+    return '${absolute ~/ 100},'
+        '${(absolute % 100).toString().padLeft(2, '0')}';
   }
 
   @override
@@ -76,7 +77,10 @@ class _DailyExpensesEditorState extends State<DailyExpensesEditor> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Despesas de hoje', style: Theme.of(context).textTheme.titleMedium),
+            Text(
+              'Despesas de hoje',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
             const SizedBox(height: 8),
             _field('Combustível (R\$)', _fuel),
             _field('Alimentação (R\$)', _food),
@@ -94,8 +98,10 @@ class _DailyExpensesEditorState extends State<DailyExpensesEditor> {
             if (widget.readOnly)
               const Text('Dia finalizado: despesas bloqueadas.'),
             if (existing != null)
-              const Text('Os valores de receita antigos são preservados e '
-                  'serão reconciliados separadamente no fechamento.'),
+              const Text(
+                'Os valores de receita antigos são preservados e serão '
+                'reconciliados separadamente no fechamento.',
+              ),
           ],
         ),
       ),
@@ -113,17 +119,18 @@ class _DailyExpensesEditorState extends State<DailyExpensesEditor> {
     return fuel + food + other;
   }
 
-  Widget _field(String label, TextEditingController controller) =>
-      Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: TextField(
-          controller: controller,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          readOnly: widget.readOnly,
-          decoration: InputDecoration(labelText: label),
-          onChanged: (_) => setState(() => _dirty = true),
-        ),
-      );
+  Widget _field(String label, TextEditingController controller) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: TextField(
+        controller: controller,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        readOnly: widget.readOnly,
+        decoration: InputDecoration(labelText: label),
+        onChanged: (_) => setState(() => _dirty = true),
+      ),
+    );
+  }
 
   Future<void> _save() async {
     final fuel = _parseExpense(_fuel.text);

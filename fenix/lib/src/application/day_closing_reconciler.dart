@@ -22,19 +22,21 @@ class DayClosingReconciler {
   }) {
     final dayRides = rides.values.where((item) {
       final ride = item.ride;
-      final timestamp = ride.finishedAtUtcMs != null &&
-              ride.finishedAtUtcMs! > 0
+      final timestamp =
+          ride.finishedAtUtcMs != null && ride.finishedAtUtcMs! > 0
           ? ride.finishedAtUtcMs!
           : ride.createdAtUtcMs;
       final local = DateTime.fromMillisecondsSinceEpoch(
         timestamp,
         isUtc: true,
       ).toLocal();
-      final key = '${local.year.toString().padLeft(4, '0')}-'
+      final key =
+          '${local.year.toString().padLeft(4, '0')}-'
           '${local.month.toString().padLeft(2, '0')}-'
           '${local.day.toString().padLeft(2, '0')}';
       return key == date;
     }).toList(growable: false);
+
     final matchingEntries = entries.values
         .where((item) => item.value.date == date)
         .toList(growable: false);
@@ -57,6 +59,7 @@ class DayClosingReconciler {
     final pendingRideCount =
         dayRides.where((item) => item.hasPendingWrites).length;
     final pendingEntry = dayEntry?.hasPendingWrites ?? false;
+
     return DayClosingReconciliation(
       preview: preview,
       pendingRideCount: pendingRideCount,

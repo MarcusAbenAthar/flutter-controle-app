@@ -6,6 +6,155 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == uid;
     }
 
+    function validDate(value) {
+      return value is string && value.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function nonNegativeInt(value, maximum) {
+      return value is int && value >= 0 && value <= maximum;
+    }
+
+    function validLocality(value) {
+      return value == null || (
+        value is map
+        && value.keys().hasOnly(['neighborhood', 'municipality', 'stateCode'])
+        && value.keys().hasAll(['neighborhood', 'municipality', 'stateCode'])
+        && value.neighborhood is string
+        && value.neighborhood.size() <= 100
+        && value.municipality is string
+        && value.municipality.size() <= 100
+        && value.stateCode is string
+        && value.stateCode.matches('^[A-Z]{2}$')
+      );
+    }
+
+    function validRide(docId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'schemaVersion', 'id', 'platform', 'status', 'createdAtUtcMs',
+          'updatedAtUtcMs', 'captureId', 'isAutomatic', 'category',
+          'offeredFareCents', 'finalFareCents', 'pickupDistanceMeters',
+          'tripDistanceMeters', 'estimatedDurationSeconds',
+          'actualDurationSeconds', 'startedAtUtcMs', 'finishedAtUtcMs',
+          'pickupLocality', 'destinationLocality', 'valueReadFromScreen',
+          'adjustmentNeedsReview', 'valueConfirmed', 'evidenceCode'
+        ])
+        && d.keys().hasAll([
+          'schemaVersion', 'id', 'platform', 'status', 'createdAtUtcMs',
+          'updatedAtUtcMs', 'captureId', 'isAutomatic', 'offeredFareCents',
+          'finalFareCents', 'pickupDistanceMeters', 'tripDistanceMeters',
+          'estimatedDurationSeconds', 'actualDurationSeconds',
+          'valueReadFromScreen', 'adjustmentNeedsReview', 'valueConfirmed'
+        ])
+        && d.schemaVersion == 1
+        && d.id == docId
+        && d.platform in ['uber', 'ninetyNine', 'private']
+        && d.status in [
+          'scheduled', 'awaitingAcceptance', 'review', 'draft',
+          'completed', 'cancelled', 'discarded'
+        ]
+        && d.createdAtUtcMs is int && d.createdAtUtcMs > 0
+        && d.updatedAtUtcMs is int && d.updatedAtUtcMs >= d.createdAtUtcMs
+        && d.captureId is string && d.captureId.size() <= 128
+        && d.isAutomatic is bool
+        && (!d.isAutomatic || d.captureId.size() > 0)
+        && (!('category' in d) || d.category == null
+            || (d.category is string && d.category.size() <= 60))
+        && nonNegativeInt(d.offeredFareCents, 100000000)
+        && nonNegativeInt(d.finalFareCents, 100000000)
+        && nonNegativeInt(d.pickupDistanceMeters, 2000000)
+        && nonNegativeInt(d.tripDistanceMeters, 2000000)
+        && nonNegativeInt(d.estimatedDurationSeconds, 86400)
+        && nonNegativeInt(d.actualDurationSeconds, 86400)
+        && (!('startedAtUtcMs' in d) || d.startedAtUtcMs == null
+            || (d.startedAtUtcMs is int && d.startedAtUtcMs > 0))
+        && (!('finishedAtUtcMs' in d) || d.finishedAtUtcMs == null
+            || (d.finishedAtUtcMs is int && d.finishedAtUtcMs > 0))
+        && validLocality(d.get('pickupLocality', null))
+        && validLocality(d.get('destinationLocality', null))
+        && d.valueReadFromScreen is bool
+        && d.adjustmentNeedsReview is bool
+        && d.valueConfirmed is bool
+        && (!('evidenceCode' in d) || d.evidenceCode == null
+            || (d.evidenceCode is string && d.evidenceCode.size() <= 80));
+    }
+
+    function validEntry(docId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'schemaVersion', 'date', 'appGrossCents',
+          'privateAndBonusIncomeCents', 'fuelExpenseCents',
+          'foodExpenseCents', 'otherExpenseCents',
+          'odometerDistanceMeters', 'appTripDistanceMeters',
+          'manualDistance', 'importedSource'
+        ])
+        && d.keys().hasAll([
+          'schemaVersion', 'date', 'appGrossCents',
+          'privateAndBonusIncomeCents', 'fuelExpenseCents',
+          'foodExpenseCents', 'otherExpenseCents',
+          'odometerDistanceMeters', 'appTripDistanceMeters',
+          'manualDistance'
+        ])
+        && d.schemaVersion == 1
+        && validDate(d.date) && d.date == docId
+        && nonNegativeInt(d.appGrossCents, 100000000)
+        && nonNegativeInt(d.privateAndBonusIncomeCents, 100000000)
+        && nonNegativeInt(d.fuelExpenseCents, 100000000)
+        && nonNegativeInt(d.foodExpenseCents, 100000000)
+        && nonNegativeInt(d.otherExpenseCents, 100000000)
+        && nonNegativeInt(d.odometerDistanceMeters, 2000000)
+        && nonNegativeInt(d.appTripDistanceMeters, 2000000)
+        && d.manualDistance is bool
+        && (!('importedSource' in d) ||
+            (d.importedSource is string && d.importedSource.size() <= 40));
+    }
+
+    function validClosing(docId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'schemaVersion', 'date', 'finalOdometerMeters',
+          'confirmedAppGrossCents', 'rideCount'
+        ])
+        && d.keys().hasAll([
+          'schemaVersion', 'date', 'finalOdometerMeters',
+          'confirmedAppGrossCents', 'rideCount'
+        ])
+        && d.schemaVersion == 1
+        && validDate(d.date) && d.date == docId
+        && nonNegativeInt(d.finalOdometerMeters, 2000000)
+        && nonNegativeInt(d.confirmedAppGrossCents, 100000000)
+        && nonNegativeInt(d.rideCount, 10000);
+    }
+
+    function validSettings() {
+      let d = request.resource.data;
+      return d.keys().hasOnly([
+          'schemaVersion', 'vehicleCostPerWeekCents',
+          'distanceBudgetPerWeekMeters', 'fuelPricePerLitreCents',
+          'consumptionMilliKmPerLitre', 'dailyNetTargetCents',
+          'vehiclePaymentWeekday'
+        ])
+        && d.keys().hasAll([
+          'schemaVersion', 'vehicleCostPerWeekCents',
+          'distanceBudgetPerWeekMeters', 'fuelPricePerLitreCents',
+          'consumptionMilliKmPerLitre', 'dailyNetTargetCents',
+          'vehiclePaymentWeekday'
+        ])
+        && d.schemaVersion == 1
+        && nonNegativeInt(d.vehicleCostPerWeekCents, 100000000)
+        && d.distanceBudgetPerWeekMeters is int
+        && d.distanceBudgetPerWeekMeters > 0
+        && d.distanceBudgetPerWeekMeters <= 2000000
+        && nonNegativeInt(d.fuelPricePerLitreCents, 1000000)
+        && d.consumptionMilliKmPerLitre is int
+        && d.consumptionMilliKmPerLitre > 0
+        && d.consumptionMilliKmPerLitre <= 100000
+        && nonNegativeInt(d.dailyNetTargetCents, 100000000)
+        && d.vehiclePaymentWeekday is int
+        && d.vehiclePaymentWeekday >= 1
+        && d.vehiclePaymentWeekday <= 7;
+    }
+
     function validUserRoot(uid) {
       return signedInAs(uid)
         && request.resource.data.keys().hasOnly([
@@ -25,16 +174,25 @@ service cloud.firestore {
       allow delete: if false;
 
       match /corridas/{docId} {
-        allow read, write: if signedInAs(uid);
+        allow read: if signedInAs(uid);
+        allow create, update: if signedInAs(uid) && validRide(docId);
+        allow delete: if signedInAs(uid);
       }
       match /lancamentos/{docId} {
-        allow read, write: if signedInAs(uid);
+        allow read: if signedInAs(uid);
+        allow create, update: if signedInAs(uid) && validEntry(docId);
+        allow delete: if signedInAs(uid);
       }
       match /fechamentos/{docId} {
-        allow read, write: if signedInAs(uid);
+        allow read: if signedInAs(uid);
+        allow create, update: if signedInAs(uid) && validClosing(docId);
+        allow delete: if signedInAs(uid);
       }
       match /config/{docId} {
-        allow read, write: if signedInAs(uid);
+        allow read: if signedInAs(uid);
+        allow create, update: if signedInAs(uid)
+          && docId == 'motorista' && validSettings();
+        allow delete: if signedInAs(uid) && docId == 'motorista';
       }
     }
 

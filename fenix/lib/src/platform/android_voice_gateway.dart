@@ -15,12 +15,15 @@ class AndroidVoiceGateway {
 
   Future<String?> listen() => _channel.invokeMethod<String>('ouvir');
 
-  Future<void> stopListening() =>
-      _channel.invokeMethod<void>('pararDeOuvir');
+  Future<void> stopListening() async {
+    await _channel.invokeMethod<void>('pararDeOuvir');
+  }
 
-  Future<void> speak(String text) =>
-      _channel.invokeMethod<void>('falar', {'texto': text});
+  Future<void> speak(String text) async {
+    await _channel.invokeMethod<void>('falar', {'texto': text});
+  }
 
-  Future<void> stopSpeaking() =>
-      _channel.invokeMethod<void>('pararDeFalar');
+  Future<void> stopSpeaking() async {
+    await _channel.invokeMethod<void>('pararDeFalar');
+  }
 }

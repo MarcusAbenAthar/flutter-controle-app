@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../platform/android_voice_gateway.dart';
 import 'account_page.dart';
 import 'driving_page.dart';
 import 'budget_page.dart';

@@ -91,23 +91,49 @@ void main(List<String> args) {
     }
     final tripMeters = offer?.tripDistanceMeters;
     final fareCents = offer?.fare?.cents;
-    final categoryMatches = offer?.category == label['categoria'];
+    final expectedFare = label['valor_centavos'] as int;
+    final expectedTripKm = (label['viagem_km'] as num).toDouble();
+    final expectedCategory = label['categoria'] as String?;
+    final actualCategory = offer?.category;
+
+    // A wrong extracted value/distance or a confidently wrong category is
+    // a regression error. Missing fields remain a safe Conferir outcome.
+    if (fareCents != null && fareCents != expectedFare) {
+      throw StateError(
+        '${fixture.id}: wrong fare $fareCents, expected $expectedFare',
+      );
+    }
+    if (tripMeters != null &&
+        ((tripMeters / 1000) - expectedTripKm).abs() > 0.05) {
+      throw StateError(
+        '${fixture.id}: wrong trip km ${tripMeters / 1000}, '
+        'expected $expectedTripKm',
+      );
+    }
+    if (actualCategory != null && actualCategory != expectedCategory) {
+      throw StateError(
+        '${fixture.id}: wrong category $actualCategory, '
+        'expected $expectedCategory',
+      );
+    }
+
+    final categoryComplete = expectedCategory == null ||
+        actualCategory == expectedCategory;
     final confirmed = fareCents != null &&
         tripMeters != null &&
         offer?.extractionAmbiguous == false &&
-        categoryMatches;
-    // avaliar.py currently accepts a null viagem_km when fare is non-null.
-    // Suppress fare on incomplete/category-mismatched rows so they are
-    // counted as safe Conferir rather than accidental successes.
+        categoryComplete;
+    // avaliar.py accepts a null viagem_km when fare is non-null. Suppress
+    // fare on incomplete rows so they are scored as safe Conferir outcomes.
     final record = <String, Object?>{
       'id': fixture.id,
       'valor_centavos': confirmed ? fareCents : null,
       'viagem_km': tripMeters == null ? null : tripMeters / 1000,
-      'categoria': offer?.category,
+      'categoria': actualCategory,
       'destino': confirmed ? 'confirmado' : 'conferir',
       if (!confirmed)
-        'motivo': !categoryMatches
-            ? 'category_mismatch'
+        'motivo': expectedCategory != null && actualCategory == null
+            ? 'category_missing'
             : result.issues.isNotEmpty
                 ? result.issues.join(',')
                 : tripMeters == null

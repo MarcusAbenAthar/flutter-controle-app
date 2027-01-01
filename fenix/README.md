@@ -7,17 +7,17 @@ O SDK móvel do Firestore fornece cache local e fila de escritas offline. O apli
 
 ## Estado
 - Branch criada diretamente de `main`.
-- Núcleo inicial de domínio e catálogo de regressões adicionados.
+- Núcleo inicial de domínio, sessão Firebase, repositório Firestore de corridas e catálogo de regressões adicionados.
 - Arquitetura alterada para Firebase-first.
-- Repositório Firestore, regras próprias, migração e telas ainda em implementação.
-- CI anterior falhou no gate de formatação; análise e testes não chegaram a executar nessa run.
+- Demais coleções, regras de campo, migração, backup, leitor Android e telas ainda em implementação.
+- CI anterior falhou no gate de formatação; a nova execução deve validar formatação, análise e testes.
 
 ## Executar
 Dentro de `fenix/`:
 ```sh
 flutter pub get
 dart format --output=none --set-exit-if-changed lib test
-flutter analyze --fatal-infos
+flutter analyze --fatal-infos --fatal-warnings
 flutter test --reporter expanded
 ```
-O CI deve executar os mesmos comandos com a versão Flutter fixada no workflow.
+O CI executa os mesmos comandos com Flutter 3.50.4.

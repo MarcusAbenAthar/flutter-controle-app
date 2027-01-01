@@ -45,9 +45,9 @@ jobs:
           GW="$(dirname "$(dirname "$(which flutter)")")/bin/cache/artifacts/gradle_wrapper"
           cp "$GW/gradlew" ./gradlew
           mkdir -p gradle/wrapper
-          cp "$GW/gradle/wrapper/gradle-wrapper.jar" gradle/wrapper/ 2>/dev/null \\
-            || cp "$GW/gradle-wrapper.jar" gradle/wrapper/ 2>/dev/null \\
-            || find "$GW" -name 'gradle-wrapper.jar' -exec cp {} gradle/wrapper/ \\;
+          cp "$GW/gradle/wrapper/gradle-wrapper.jar" gradle/wrapper/ 2>/dev/null \
+            || cp "$GW/gradle-wrapper.jar" gradle/wrapper/ 2>/dev/null \
+            || find "$GW" -name 'gradle-wrapper.jar' -exec cp {} gradle/wrapper/ \;
           chmod +x ./gradlew
           ./gradlew :app:testDiretaDebugUnitTest :app:testLojaDebugUnitTest
       - name: Build Android debug flavors

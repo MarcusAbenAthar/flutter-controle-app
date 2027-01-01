@@ -4799,9 +4799,9 @@ List<Corrida> destravarValidacaoCompativel(List<Corrida> todas) {
         c.valor <= 0 ||
         c.kmDestino <= 0 ||
         c.valorAmbiguo ||
-        (c.valorFinalVisto > 0 &&
-            (c.valorFinalVisto - c.valor).abs() >=
-                MotorV3Regras.toleranciaValorCentavos) ||
+        c.valorFinalVisto <= 0 ||
+        (c.valorFinalVisto - c.valor).abs() >=
+            MotorV3Regras.toleranciaValorCentavos ||
         (!c.reajusteAConfirmar && !c.valorLidoDaTela)) {
       continue;
     }
@@ -4893,7 +4893,11 @@ List<Corrida> expirarRascunhosPresos(List<Corrida> todas, DateTime agora) =>
         // card (antes marcava conferir sempre — atrito do
         // print de 28/12). Só excesso provado mantém
         // reajuste; sem estimado, mantém a marca que havia.
-        reajusteAConfirmar: c.valorAmbiguo || c.kmDestino <= 0
+        reajusteAConfirmar: c.valorAmbiguo ||
+                c.kmDestino <= 0 ||
+                c.valorFinalVisto <= 0 ||
+                (c.valorFinalVisto - c.valor).abs() >=
+                    MotorV3Regras.toleranciaValorCentavos
             ? true
             : c.tempoTotalEstimadoMin > 0 && c.valor > 0
             ? !duracaoCompativelComCard(
@@ -4904,6 +4908,9 @@ List<Corrida> expirarRascunhosPresos(List<Corrida> todas, DateTime agora) =>
         valorLidoDaTela:
             c.valor > 0 &&
                 c.kmDestino > 0 &&
+                c.valorFinalVisto > 0 &&
+                (c.valorFinalVisto - c.valor).abs() <
+                    MotorV3Regras.toleranciaValorCentavos &&
                 duracaoCompativelComCard(
                   estimadoMin: c.tempoTotalEstimadoMin,
                   realMin: realMin,

@@ -74,7 +74,10 @@ class _FenixAccountPageState extends ConsumerState<FenixAccountPage> {
   }
 
   String _formatScaled(int value, {required int scale}) {
-    final factor = 10 * scale;
+    var factor = 1;
+    for (var index = 0; index < scale; index++) {
+      factor *= 10;
+    }
     final whole = value ~/ factor;
     final fraction = (value % factor).toString().padLeft(scale, '0');
     return '$whole,$fraction';
@@ -144,8 +147,12 @@ class _FenixAccountPageState extends ConsumerState<FenixAccountPage> {
     }
   }
 
-  String? _validateMoney(String? value) =>
-      _moneyParser.parse(value ?? '') == null ? 'Informe um valor válido.' : null;
+  String? _validateMoney(String? value) {
+    final parsed = _moneyParser.parse(value ?? '');
+    return parsed == null || parsed.isNegative
+        ? 'Informe um valor válido e não negativo.'
+        : null;
+  }
 
   String? _validateQuantity(
     String? value, {

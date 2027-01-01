@@ -96,7 +96,7 @@ void main() {
         lines: const [
           'UberX',
           'Comfort',
-          'R\\$ 18,50',
+          'R\$ 18,50',
           '4 min (1,2 km)',
           '12 min (6,0 km)',
           'Exclusivo',

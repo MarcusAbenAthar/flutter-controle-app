@@ -128,8 +128,7 @@ jobs:
             local label="$2"
             test -s "$apk" || { echo "::error::$label APK ausente"; exit 1; }
             local dex_entries
-            dex_entries="$(unzip -Z1 "$apk" | grep -E '^classes([0-9]+)?\\.dex
- || true)"
+            dex_entries="$(unzip -Z1 "$apk" | grep -E '^classes([0-9]+)?[.]dex$' || true)"
             test -n "$dex_entries" || { echo "::error::$label APK sem DEX"; exit 1; }
             local dump
             dump="$(mktemp)"

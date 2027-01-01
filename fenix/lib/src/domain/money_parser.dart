@@ -45,7 +45,8 @@ class BrazilianMoneyParser {
       fractionPart = '';
       if (value.contains('.')) {
         final groups = value.split('.');
-        final looksLikeThousands = groups.length > 1 &&
+        final looksLikeThousands =
+            groups.length > 1 &&
             groups.first.isNotEmpty &&
             groups.first.length <= 3 &&
             RegExp(r'^\d{1,3}$').hasMatch(groups.first) &&

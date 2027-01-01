@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../application/financial_repository.dart';
 import '../domain/brazilian_quantity_parser.dart';
 import '../domain/finance.dart';
 import '../domain/money.dart';
@@ -159,7 +160,8 @@ class _FenixBudgetPageState extends ConsumerState<FenixBudgetPage> {
             child: Text('Não foi possível carregar os custos do motorista.'),
           );
         }
-        if (!snapshot.hasData && snapshot.connectionState == ConnectionState.waiting) {
+        if (!snapshot.hasData &&
+            snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
         }
         final synced = snapshot.data;
@@ -270,13 +272,13 @@ class _FenixBudgetPageState extends ConsumerState<FenixBudgetPage> {
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                       const SizedBox(height: 10),
-                      _quoteLine('Custo do veículo e combustível', quote.distanceCost),
+                      _quoteLine(
+                        'Custo do veículo e combustível',
+                        quote.distanceCost,
+                      ),
                       _quoteLine('Custo do tempo', quote.timeCost),
                       _quoteLine('Pedágios de ida', quote.outboundTolls),
-                      _quoteLine(
-                        'Pedágios de volta',
-                        quote.appliedReturnTolls,
-                      ),
+                      _quoteLine('Pedágios de volta', quote.appliedReturnTolls),
                       _quoteLine('Adicional', quote.additional),
                       const Divider(height: 24),
                       _quoteLine('Preço calculado', quote.price),

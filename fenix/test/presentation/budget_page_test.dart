@@ -16,7 +16,8 @@ class _FakeFinancialRepository implements FinancialRepository {
   final DriverSettings? settings;
 
   @override
-  Stream<List<SyncedValue<DailyEntry>>> watchEntries() => Stream.value(const []);
+  Stream<List<SyncedValue<DailyEntry>>> watchEntries() =>
+      Stream.value(const []);
 
   @override
   Future<void> putEntry(DailyEntry entry) async {}
@@ -25,7 +26,8 @@ class _FakeFinancialRepository implements FinancialRepository {
   Future<void> deleteEntry(String date) async {}
 
   @override
-  Stream<List<SyncedValue<DayClosing>>> watchClosings() => Stream.value(const []);
+  Stream<List<SyncedValue<DayClosing>>> watchClosings() =>
+      Stream.value(const []);
 
   @override
   Future<void> putClosing(DayClosing closing) async {}

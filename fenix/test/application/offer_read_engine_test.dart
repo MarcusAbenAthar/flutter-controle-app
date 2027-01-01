@@ -108,14 +108,7 @@ void main() {
   test('ambiguous supplemental read cannot silently preserve a clean fare', () {
     final engine = OfferReadEngine();
     final first = engine.read(
-      event(
-        lines: const [
-          'UberX',
-          'R\$ 18,50',
-          '4 min (1,2 km)',
-          'Exclusivo',
-        ],
-      ),
+      event(lines: const ['UberX', 'R\$ 18,50', '4 min (1,2 km)', 'Exclusivo']),
     );
     expect(first.status, OfferReadStatus.incomplete);
 
@@ -182,16 +175,15 @@ void main() {
     final engine = OfferReadEngine();
     final first = engine.read(event());
     final second = engine.read(
-      event(
-        captureId: 'capture-2',
-        occurredAtUtcMs: 1798837300000,
-      ),
+      event(captureId: 'capture-2', occurredAtUtcMs: 1798837300000),
     );
 
     expect(first.status, OfferReadStatus.ready);
     expect(second.status, OfferReadStatus.ready);
-    expect(first.offer!.structuralFingerprint,
-        second.offer!.structuralFingerprint);
+    expect(
+      first.offer!.structuralFingerprint,
+      second.offer!.structuralFingerprint,
+    );
     expect(first.offer!.appearanceId, isNot(second.offer!.appearanceId));
   });
 

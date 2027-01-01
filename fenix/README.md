@@ -10,6 +10,7 @@ O SDK móvel do Firestore fornece cache local e fila de escritas offline. O apli
 - Implementados núcleo inicial de domínio, autenticação Firebase, repositório de corridas e repositórios de lançamentos, fechamentos e configuração.
 - Valores financeiros do novo esquema são armazenados em centavos inteiros; distância em metros.
 - Regras Firestore com allowlists, limites e isolamento por UID.
+- Máquina de estados de corrida monotônica com deduplicação por evento, isolamento por plataforma e evidência positiva de aceite.
 - Testes automatizados de regras Firestore no Emulator Suite adicionados ao CI.
 - Hook local `pre-push` e script comum de formatação, análise e testes.
 - Ainda faltam migração de dados legados, backup/restore, exclusão completa, leitor Android, telas funcionais, integração Android e validação em aparelho.

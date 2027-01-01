@@ -59,14 +59,16 @@ jobs:
           # string distintivo de cada arquivo, que sobrevive ao R8:
           #   ganhos garantidos                 = RegrasV3 (array vivo;
           #     constante morta de paridade o R8 remove, provado run 53122885438)
-          #   99-dinamico-sem-card              = OlhosV3
+          #   OlhosV3: sem literal distintivo vivo no release (motivo nunca
+          #     lido em producao, R8 remove; provado run 53123549198).
+          #     Prova do OlhosV3 = gate DEX debug do flutter-quality.
           #   furo-sinal-forte                  = PortaoColetaV3
           #   encerrada_suspeita                = PoliticaCofreFotosV3
           dump="$(mktemp)"
           for entry in $(unzip -Z1 "$APK" | grep -E '^classes([0-9]+)?[.]dex$'); do
             unzip -p "$APK" "$entry" >> "$dump"
           done
-          symbols=(MainActivity CorridaAccessibilityService "ganhos garantidos" 99-dinamico-sem-card furo-sinal-forte encerrada_suspeita)
+          symbols=(MainActivity CorridaAccessibilityService "ganhos garantidos" furo-sinal-forte encerrada_suspeita)
           faltando=0
           for symbol in "${symbols[@]}"; do
             if ! strings "$dump" | grep -Fq "$symbol"; then

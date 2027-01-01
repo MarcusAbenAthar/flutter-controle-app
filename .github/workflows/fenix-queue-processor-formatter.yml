@@ -1,0 +1,26 @@
+name: Fenix queue processor formatter
+
+on:
+  push:
+    branches:
+      - "fênix"
+    paths:
+      - "fenix/lib/src/application/native_offer_queue_processor.dart"
+      - ".github/workflows/fenix-queue-processor-formatter.yml"
+
+jobs:
+  print:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.4"
+          channel: stable
+      - name: Print formatted processor
+        run: |
+          cd fenix
+          flutter pub get
+          echo "__BEGIN__"
+          dart format --output=show lib/src/application/native_offer_queue_processor.dart
+          echo "__END__"

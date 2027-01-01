@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'composition/fenix_scope.dart';
 import 'data/firebase_session.dart';

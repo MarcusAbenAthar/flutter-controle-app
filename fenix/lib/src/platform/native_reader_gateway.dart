@@ -1,3 +1,5 @@
+Warning: Package resolution error when reading "analysis_options.yaml" file for "lib/src/platform/native_reader_gateway.dart":
+Failed to resolve package URI "package:flutter_lints/flutter.yaml" in include at "/home/runner/work/flutter-controle-app/flutter-controle-app/fenix/analysis_options.yaml".
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -33,8 +35,7 @@ class NativeReaderEvent {
 
   /// A card appearance is independent from the capture operation ID.
   /// Intentional-acceptance and no-card identities are not card appearances.
-  String? get appearanceId =>
-      identityOrigin == 'card' ? rawAppearanceId : null;
+  String? get appearanceId => identityOrigin == 'card' ? rawAppearanceId : null;
 
   factory NativeReaderEvent.fromJson(Object? value) {
     if (value is! Map) {
@@ -128,3 +129,4 @@ class NativeReaderGateway implements NativeReaderQueuePort {
     });
   }
 }
+Formatted 1 file (1 changed) in 0.00 seconds.

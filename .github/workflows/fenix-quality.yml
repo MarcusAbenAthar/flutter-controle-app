@@ -35,6 +35,8 @@ jobs:
         run: flutter --version
       - name: Resolve dependencies
         run: flutter pub get
+      - name: Preview trip formatter output
+        run: dart format --output=show lib/src/domain/trip.dart
       - name: Check formatting
         run: dart format --output=none --set-exit-if-changed lib test
       - name: Static analysis

@@ -17,8 +17,14 @@ jobs:
         with:
           flutter-version: "3.50.4"
           channel: stable
-      - name: Format and diff
+      - name: Resolve dependencies and reproduce check
         run: |
           cd fenix
+          flutter pub get
+          set +e
+          dart format --output=none --set-exit-if-changed lib test
+          status=$?
+          echo "FORMAT_CHECK_EXIT=$status"
+          set -e
           dart format lib/src/platform/ride_offer_parser.dart
           git diff --no-ext-diff --unified=2 -- lib/src/platform/ride_offer_parser.dart

@@ -74,9 +74,12 @@ class PlatformRideOfferParser {
         caseSensitive: false,
       ).allMatches(line);
       for (final match in matches) {
-        // R$/km and R$/min are rates, not the offered trip fare.
-        // The Dart parser defends this contract independently of native filters.
-        if (_isRateSuffix(line.substring(match.end))) continue;
+        // Rates and separately itemized supplements are not the card fare.
+        // Keep this defense in Dart even when native OCR filters already ran.
+        if (_isRateSuffix(line.substring(match.end)) ||
+            _isNonFareAmountLine(line)) {
+          continue;
+        }
         fareTokens.add(match.group(0)!);
       }
     }
@@ -173,6 +176,20 @@ class PlatformRideOfferParser {
     final normalized = suffix.trimLeft().toLowerCase();
     return RegExp(
       r'^(?:/\s*(?:km|min)\b|por\s+(?:km|min)\b)',
+    ).hasMatch(normalized);
+  }
+
+  bool _isNonFareAmountLine(String line) {
+    final normalized = line
+        .toLowerCase()
+        .replaceAll(RegExp(r'[áàâã]'), 'a')
+        .replaceAll(RegExp(r'[éê]'), 'e')
+        .replaceAll(RegExp(r'[í]'), 'i')
+        .replaceAll(RegExp(r'[óôõ]'), 'o')
+        .replaceAll(RegExp(r'[ú]'), 'u')
+        .replaceAll('ç', 'c');
+    return RegExp(
+      r'\b(?:espera|tarifa\s+base|taxa\s+de\s+parada)\b',
     ).hasMatch(normalized);
   }
 
@@ -284,6 +301,10 @@ class PlatformRideOfferParser {
 
   String? _extractCategory(List<String> lines, RidePlatform platform) {
     final normalized = lines.map((line) => line.toLowerCase()).join(' ');
+    if (RegExp(r'\bcomfort\b').hasMatch(normalized) &&
+        RegExp(r'\bexclusivo\b').hasMatch(normalized)) {
+      return 'Comfort Exclusivo';
+    }
     final categories = platform == RidePlatform.uber
         ? const [
             ('uberx', 'UberX'),

@@ -1,5 +1,8 @@
 package br.com.marcusaben.controle;
 
+import br.com.marcusaben.controle.capture.state.Captura;
+import br.com.marcusaben.controle.capture.state.CaptureStatePort;
+import br.com.marcusaben.controle.capture.state.DefaultCaptureStateStore;
 import br.com.marcusaben.controle.reader.domain.ClassificadorFase;
 import br.com.marcusaben.controle.reader.domain.ContadoresVersaoV3;
 import br.com.marcusaben.controle.reader.domain.DepuradorTecnico;
@@ -3927,24 +3930,21 @@ public class CorridaAccessibilityService extends AccessibilityService {
     private final java.util.Map<String, String>
             ultimaAssinaturaCapturaComValorPorPacote =
             new java.util.concurrent.ConcurrentHashMap<>();
-    private final java.util.Map<String, Boolean>
-            faseForteDesdeCapturaPorPacote =
-            new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.Map<String, String>
             ultimaAssinaturaVistaPorPacote =
             new java.util.HashMap<>();
     private final java.util.Map<String, String>
             ultimoTipoOfertaPorPacote = new java.util.HashMap<>();
 
+    // Dono unico do ciclo de vida das capturas (:core:capture-state / porta V4).
+    private final CaptureStatePort captureState = new DefaultCaptureStateStore();
+
     private boolean faseForteDesdeCaptura(String pacote) {
-        return Boolean.TRUE.equals(
-                faseForteDesdeCapturaPorPacote.get(pacote));
+        return captureState.hasStrongPhaseSinceCapture(pacote);
     }
 
     private void marcarFaseForteDesdeCaptura(String pacote) {
-        if (pacote != null) {
-            faseForteDesdeCapturaPorPacote.put(pacote, true);
-        }
+        captureState.markStrongPhaseSinceCapture(pacote);
     }
     private String ultimaAssinaturaContada = "";
     private String ultimoTipoContado = "";
@@ -3968,61 +3968,12 @@ public class CorridaAccessibilityService extends AccessibilityService {
     // captura substituida, ciclo encerrado, expirada ou
     // consumida descarta o resultado (nunca casa por
     // proximidade temporal com outro ciclo).
-    static final long VALIDADE_CAPTURA_MS = 30000;
-    static final long GRACA_OCR_POS_ACEITE_MS = 15000;
-
-    private static final class Captura {
-        final String id;
-        final String appearanceId;
-        final String pacote;
-        final String assinatura;
-        final long quandoMs;
-        final String tipoOferta;
-        final boolean alternativa;
-        volatile boolean aberta = true;
-        volatile String motivoFechamento = "";
-        volatile long aceiteMs = 0;
-        // Imediatos 2-5: estado de ciclo da identidade.
-        // consumidaOcr nao fecha nem remove a ativa: o
-        // aceite seguinte ainda e desta captura.
-        volatile boolean consumidaOcr = false;
-        volatile long encerradaMs = 0;
-        volatile long canceladaMs = 0;
-        volatile String origemIdentidade = "card";
-        volatile String chaveAlternativa = "";
-        // Motor novo 31/12 (B1): contadores por captureId -
-        // disparo x foto x OCR x pouso distinguiveis no
-        // pacote de diagnostico, sem nome/endereco. Sem isso
-        // "ocr=0 repetido" era invisivel (feedback 13).
-        volatile int disparos = 0;
-        volatile int fotos = 0;
-        volatile int ocrs = 0;
-        volatile String pouso = "";
-
-        Captura(String id, String appearanceId, String pacote,
-                String assinatura, long quandoMs,
-                String tipoOferta, boolean alternativa) {
-            this.id = id;
-            this.appearanceId = appearanceId;
-            this.pacote = pacote;
-            this.assinatura = assinatura;
-            this.quandoMs = quandoMs;
-            this.tipoOferta = tipoOferta;
-            this.alternativa = alternativa;
-        }
-    }
+    static final long VALIDADE_CAPTURA_MS =
+            DefaultCaptureStateStore.VALIDADE_CAPTURA_MS;
+    static final long GRACA_OCR_POS_ACEITE_MS =
+            DefaultCaptureStateStore.GRACA_OCR_POS_ACEITE_MS;
 
     private final Object travaCapturas = new Object();
-    private final java.util.Map<String, Captura> capturas =
-            new java.util.HashMap<>();
-    private final java.util.Map<String, String>
-            capturaAtivaPorPacote = new java.util.HashMap<>();
-    // Ultima identidade de ciclo por pacote: sobrevive ao
-    // fechamento (consumida-ocr/ciclo-encerrado) para o
-    // desfecho seguinte resolver com prova de estado/idade,
-    // sem fallback cego no executor.
-    private final java.util.Map<String, String>
-            ultimaIdentidadePorPacote = new java.util.HashMap<>();
     private final java.util.Map<String, Long>
             ultimaFotoEncerradaSuspeitaMs =
             new java.util.HashMap<>();
@@ -4038,87 +3989,21 @@ public class CorridaAccessibilityService extends AccessibilityService {
             alternativaSemCardAteMs = new java.util.HashMap<>();
 
     private static String novoCaptureId() {
-        byte[] bytes = new byte[16];
-        new java.security.SecureRandom().nextBytes(bytes);
-        StringBuilder b = new StringBuilder(32);
-        for (byte v : bytes) {
-            b.append(String.format(Locale.ROOT, "%02x", v));
-        }
-        return b.toString();
+        return DefaultCaptureStateStore.generateSecureId();
     }
 
-    /** Identidade separada da sessão de captura, uma por aparição visual. */
-    private static String novoAppearanceId(String captureId) {
-        String appearanceId;
-        do {
-            appearanceId = novoCaptureId();
-        } while (appearanceId.equals(captureId));
-        return appearanceId;
-    }
-
-    /** Abre (ou reusa, mesma aparicao) a captura do card.
-     *  Motor novo 31/12 (A4): captura e por APARICAO/janela
-     *  (assinatura inclui bounds), nao por pacote - a
-     *  segunda janela NAO mata a primeira; cada uma pousa
-     *  ou descarta com o proprio captureId e motivo. A
-     *  "ativa" do pacote e so a mais recente (aceite/
-     *  snapshot); as outras expiram pela validade ou pelo
-     *  fechamento do ciclo, nunca por substituicao. */
     private Captura abrirCaptura(String pacote,
             String assinatura, long quando, String tipoOferta,
             boolean alternativa) {
-        synchronized (travaCapturas) {
-            for (Captura c : capturas.values()) {
-                if (LeitorDecisoes.capturaPodeSerReutilizada(
-                        c.aberta, c.pacote.equals(pacote),
-                        c.assinatura.equals(assinatura),
-                        quando - c.quandoMs,
-                        SILENCIO_NOVA_APARICAO_MS,
-                        c.aceiteMs, c.encerradaMs, c.canceladaMs)) {
-                    capturaAtivaPorPacote.put(pacote, c.id);
-                    ultimaIdentidadePorPacote.put(pacote, c.id);
-                    return c;
-                }
-            }
-            String captureId = novoCaptureId();
-            Captura nova = new Captura(
-                    captureId, novoAppearanceId(captureId), pacote,
-                    assinatura, quando,
-                    tipoOferta == null ? "desconhecida"
-                            : tipoOferta, alternativa);
-            capturas.put(nova.id, nova);
-            capturaAtivaPorPacote.put(pacote, nova.id);
-            ultimaIdentidadePorPacote.put(pacote, nova.id);
-            // Poda: fechadas velhas nao acumulam no servico.
-            capturas.values().removeIf(c -> !c.aberta
-                    && quando - c.quandoMs
-                            > VALIDADE_CAPTURA_MS * 4);
-            return nova;
-        }
+        return captureState.open(pacote, assinatura, quando,
+                tipoOferta, alternativa, SILENCIO_NOVA_APARICAO_MS);
     }
 
-    /** Resumo por captureId no log mascarado + prefs (ultimas
-     *  20 linhas): disparo x foto x OCR x pouso, so app/hora/
-     *  contadores/motivo - sem nome, endereco ou texto. E o
-     *  que o pacote de diagnostico carrega para reconstruir
-     *  a captura (feedback 13 nao permitia). Chamado FORA de
-     *  travaCapturas (log usa TRAVA_FILA). */
     private void registrarResumoCaptura(Captura c) {
         if (c == null) return;
         synchronized (TRAVA_FILA) {
         try {
-            String linha = "captura capture="
-                    + c.id.substring(0, 8)
-                    + " pkg=" + appCurto(c.pacote)
-                    + " quando=" + c.quandoMs
-                    + " tipo=" + c.tipoOferta
-                    + " disparos=" + c.disparos
-                    + " fotos=" + c.fotos
-                    + " ocr=" + c.ocrs
-                    + " pouso=" + (c.pouso.isEmpty()
-                            ? (c.aberta ? "aberta"
-                                    : c.motivoFechamento)
-                            : c.pouso);
+            String linha = captureState.formatSummaryLine(c, appCurto(c.pacote));
             registrarLogMascarado(linha);
             SharedPreferences prefs = getSharedPreferences(
                     PREFS, Context.MODE_PRIVATE);
@@ -4141,247 +4026,33 @@ public class CorridaAccessibilityService extends AccessibilityService {
         }
     }
 
-    private void fecharCapturaInterno(Captura c, String motivo) {
-        if (c == null || !c.aberta) return;
-        c.aberta = false;
-        c.motivoFechamento = motivo;
-        if (c.id.equals(capturaAtivaPorPacote.get(c.pacote))) {
-            capturaAtivaPorPacote.remove(c.pacote);
-        }
-        // Identidade nao some com o fechamento: desfecho
-        // seguinte resolve por estado/idade, nao por heranca
-        // cega. Quem limpa e um card/aceite novo do pacote.
-        ultimaIdentidadePorPacote.put(c.pacote, c.id);
-    }
-
-    /**
-     * Resolve captureId de fase de ciclo NO EVENTO
-     * (Imediatos 2-5). Regras:
-     * - aceita/embarque: liga na captura ativa/ultima se
-     *   tipo nao e radar/lista (selecionar/escolher nunca
-     *   e aceite) e idade do card <= 10 min (agendada
-     *   aceita pode ser compromisso: tipo agendada liga
-     *   sem teto de idade curto, ate 24 h). Sem card:
-     *   cunha intencao-aceite (identidade declarada, Dart
-     *   cria pendente; valor nunca inventado).
-     * - andamento: so liga em captura ja aceita (ou
-     *   intencao); sem aceite provado, null (amostra).
-     * - encerrada: liga em aceita/intencao, ou em card
-     *   recente com valor de secao provado; sem card,
-     *   cunha encerrada-sem-card. Encerrada repetida da
-     *   mesma identidade ja encerrada ha > 2 min e
-     *   consulta: null (nao ressuscita desfecho).
-     * - cancelada: liga em aceita/agendada/card recente;
-     *   sem identidade, null (cancelada orfa nao cria
-     *   dinheiro nem registro).
-     * - espera: liga em aceita (fecha ciclo); senao null.
-     */
     private String resolverIdentidadeCiclo(String pacote,
             String fase, long quando, List<String> linhas) {
-        if (fase == null || "sem-fase".equals(fase)
-                || "ignorada".equals(fase)
-                || "andamento-fraco".equals(fase)
-                || "oferta".equals(fase)) {
-            return null;
-        }
-        synchronized (travaCapturas) {
-            String id = capturaAtivaPorPacote.get(pacote);
-            Captura c = id == null ? null : capturas.get(id);
-            if (c == null) {
-                id = ultimaIdentidadePorPacote.get(pacote);
-                c = id == null ? null : capturas.get(id);
-            }
-            boolean mesmaJanelaDesfecho = c != null
-                    && ((c.encerradaMs > 0
-                            && quando - c.encerradaMs <= 120000)
-                            || (c.canceladaMs > 0
-                                    && quando - c.canceladaMs
-                                            <= 120000));
-            if (c != null && !c.pacote.equals(pacote)) c = null;
-            if ("aceita".equals(fase)
-                    || "embarque".equals(fase)) {
-                if (c != null && c.encerradaMs == 0
-                        && c.canceladaMs == 0
-                        && !"radar".equals(c.tipoOferta)
-                        && !"lista".equals(c.tipoOferta)
-                        && (c.aceiteMs > 0
-                                || quando - c.quandoMs
-                                        <= ("agendada".equals(
-                                                c.tipoOferta)
-                                                ? 24L * 3600000
-                                                : 600000))) {
-                    return c.id;
-                }
-                Captura intencao = new Captura(novoCaptureId(), "",
-                        pacote, "intencao-aceite", quando,
-                        "desconhecida", false);
-                intencao.origemIdentidade = "intencao-aceite";
-                intencao.aceiteMs = quando;
-                capturas.put(intencao.id, intencao);
-                capturaAtivaPorPacote.put(pacote, intencao.id);
-                ultimaIdentidadePorPacote.put(pacote,
-                        intencao.id);
-                return intencao.id;
-            }
-            if ("andamento".equals(fase)) {
-                return c != null && c.aceiteMs > 0
-                        && c.encerradaMs == 0
-                        && c.canceladaMs == 0 ? c.id : null;
-            }
-            if ("espera".equals(fase)) {
-                return c != null && c.aceiteMs > 0
-                        && c.encerradaMs == 0 ? c.id : null;
-            }
-            if ("cancelada".equals(fase)) {
-                if (c == null) return null;
-                if (c.canceladaMs > 0) {
-                    return mesmaJanelaDesfecho ? c.id : null;
-                }
-                if (c.encerradaMs > 0) return null;
-                boolean ligavel = c.aceiteMs > 0
-                        || "agendada".equals(c.tipoOferta)
-                        || quando - c.quandoMs <= 600000;
-                return ligavel ? c.id : null;
-            }
-            if ("encerrada".equals(fase)) {
-                if (c != null && c.canceladaMs > 0) return null;
-                if (c != null && c.encerradaMs > 0) {
-                    return mesmaJanelaDesfecho ? c.id : null;
-                }
-                // Parcial 4: card recente sem aceite so liga
-                // com valor de secao provado (e nunca radar/
-                // lista); sem prova, cunha encerrada-sem-card
-                // declarada abaixo em vez de herdar o card.
-                if (c != null && RegrasV3
-                        .encerradaLigaCardRecente(c.aceiteMs,
-                                quando - c.quandoMs,
-                                valorSecaoUltimaViagem(linhas),
-                                c.tipoOferta)) {
-                    return c.id;
-                }
-                Captura semCard = new Captura(novoCaptureId(), "",
-                        pacote, "encerrada-sem-card", quando,
-                        "desconhecida", false);
-                semCard.origemIdentidade = "encerrada-sem-card";
-                capturas.put(semCard.id, semCard);
-                capturaAtivaPorPacote.put(pacote, semCard.id);
-                ultimaIdentidadePorPacote.put(pacote, semCard.id);
-                return semCard.id;
-            }
-            return null;
-        }
+        double valorSecao = "encerrada".equals(fase)
+                ? valorSecaoUltimaViagem(linhas) : 0.0;
+        return captureState.resolveCycleIdentity(pacote, fase, quando, valorSecao);
     }
 
     private void fecharCaptura(String captureId, String motivo) {
-        if (captureId == null) return;
-        synchronized (travaCapturas) {
-            fecharCapturaInterno(capturas.get(captureId), motivo);
-        }
+        captureState.close(captureId, motivo);
     }
 
-    /** Fase forte marca/fecha SOMENTE a captura resolvida
-     *  no evento (Imediatos 2-5): encerrada/cancelada/
-     *  espera encerram essa identidade; aceita/embarque
-     *  abrem a graca do OCR atrasado vinculado. Card
-     *  encadeado aberto de outra janela nao e fechado pelo
-     *  desfecho da corrida anterior. */
     private void aoVerFaseForte(String pacote, String fase,
             long quando, String captureIdResolvido) {
-        java.util.List<Captura> fechadas = new ArrayList<>();
-        synchronized (travaCapturas) {
-            Captura c = captureIdResolvido == null ? null
-                    : capturas.get(captureIdResolvido);
-            if (c == null || !c.pacote.equals(pacote)) return;
-            if ("aceita".equals(fase)
-                    || "embarque".equals(fase)) {
-                if (c.aceiteMs == 0 && quando >= c.quandoMs) {
-                    c.aceiteMs = quando;
-                }
-                capturaAtivaPorPacote.put(pacote, c.id);
-                ultimaIdentidadePorPacote.put(pacote, c.id);
-            } else if ("encerrada".equals(fase)
-                    || "cancelada".equals(fase)
-                    || "espera".equals(fase)) {
-                if ("encerrada".equals(fase)
-                        && c.encerradaMs == 0) {
-                    c.encerradaMs = quando;
-                }
-                if ("cancelada".equals(fase)
-                        && c.canceladaMs == 0) {
-                    c.canceladaMs = quando;
-                }
-                if (c.aberta) {
-                    fecharCapturaInterno(c,
-                            "cancelada".equals(fase)
-                                    ? "ciclo-cancelado"
-                                    : "ciclo-encerrado");
-                    if (c.pouso.isEmpty()) {
-                        c.pouso = "descartado:"
-                                + c.motivoFechamento;
-                    }
-                    fechadas.add(c);
-                }
-            }
-        }
+        java.util.List<Captura> fechadas = captureState.onStrongPhase(
+                pacote, fase, quando, captureIdResolvido);
         for (Captura c : fechadas) registrarResumoCaptura(c);
     }
 
     private void fecharTodasCapturas(String motivo) {
-        synchronized (travaCapturas) {
-            for (Captura c : capturas.values()) {
-                fecharCapturaInterno(c, motivo);
-            }
-        }
+        captureState.closeAll(motivo);
     }
 
-    /** Captura ainda pode pousar? Null = pode; senao o
-     *  motivo fechado do descarte. */
     private String motivoDescarteCaptura(String captureId,
             String pacote) {
-        if (captureId == null || captureId.isEmpty()) {
-            return "ocr-sem-capture-id";
-        }
-        synchronized (travaCapturas) {
-            Captura c = capturas.get(captureId);
-            if (c == null) return "ocr-captura-desconhecida";
-            if (!c.pacote.equals(pacote)) {
-                return "ocr-captura-outro-pacote";
-            }
-            if (c.consumidaOcr) {
-                return "ocr-ja-consumido";
-            }
-            if (c.encerradaMs > 0 || c.canceladaMs > 0) {
-                return "ocr-captura-encerrada";
-            }
-            long agora = System.currentTimeMillis();
-            if (!c.aberta) {
-                return "captura-substituida"
-                        .equals(c.motivoFechamento)
-                        ? "ocr-captura-substituida"
-                        : "ocr-captura-encerrada";
-            }
-            // Validade nao trunca a graca pos-aceite (B3):
-            // aceite aos 25 s ainda tem os 15 s de graca.
-            if (agora - c.quandoMs > VALIDADE_CAPTURA_MS
-                    && (c.aceiteMs == 0 || agora - c.aceiteMs
-                            > GRACA_OCR_POS_ACEITE_MS)) {
-                fecharCapturaInterno(c, "captura-expirada");
-                return "ocr-captura-expirada";
-            }
-            if (c.aceiteMs > 0 && agora - c.aceiteMs
-                    > GRACA_OCR_POS_ACEITE_MS
-                    && agora - c.quandoMs
-                            > VALIDADE_CAPTURA_MS) {
-                fecharCapturaInterno(c, "graca-pos-aceite");
-                return "ocr-captura-encerrada";
-            }
-            return null;
-        }
+        return captureState.discardReason(captureId, pacote);
     }
 
-    /** Descarta OCR/foto de captura encerrada, com motivo
-     *  fechado na taxonomia e log mascarado (so app/motivo/
-     *  prefixo do captureId, nunca texto da tela). */
     private boolean descartarSeCapturaEncerrada(
             String captureId, String pacote, String etapa) {
         String motivo = motivoDescarteCaptura(captureId, pacote);
@@ -4401,9 +4072,6 @@ public class CorridaAccessibilityService extends AccessibilityService {
         return true;
     }
 
-    /** Falha final de foto/OCR: fecha a captura e libera a
-     *  assinatura (marcada antes do sucesso ela bloqueava a
-     *  recaptura), com cooldown curto anti-flood. */
     private void falharCaptura(String captureId, String motivo) {
         Captura c = capturaPorId(captureId);
         if (c != null) {
@@ -4424,34 +4092,13 @@ public class CorridaAccessibilityService extends AccessibilityService {
     }
 
     private Captura capturaPorId(String captureId) {
-        if (captureId == null) return null;
-        synchronized (travaCapturas) {
-            return capturas.get(captureId);
-        }
+        return captureState.byId(captureId);
     }
 
-    /** Snapshot so e projecao aprovada se a captura dele
-     *  existe NESTE processo, e do mesmo pacote, nao foi
-     *  substituida nem encerrada com o ciclo e o aceite esta
-     *  dentro da janela da projecao. Captura fora da memoria
-     *  (processo reiniciado, snapshot persistido orfao) NAO
-     *  aprova: sem identidade viva nao ha projecao
-     *  (reauditoria GPT 30/12 — antes c==null aprovava).
-     *  A decisao pura mora em LeitorDecisoes.projecaoAprovada;
-     *  quem projeta (avisarSeCorrida) nao redecide tempo nem
-     *  categoria por conta propria. */
     private boolean snapshotAprovado(String captureId,
             String pacote, long quandoMs) {
-        if (captureId == null || captureId.isEmpty()) {
-            return false;
-        }
-        Captura c = capturaPorId(captureId);
-        if (c == null) return false;
-        return LeitorDecisoes.projecaoAprovada(
-                true, c.pacote.equals(pacote), c.aberta,
-                c.motivoFechamento, c.quandoMs, quandoMs,
-                JANELA_CARD_AVISO_MS, c.aceiteMs,
-                "exclusiva".equals(c.tipoOferta));
+        return captureState.isSnapshotApproved(
+                captureId, pacote, quandoMs, JANELA_CARD_AVISO_MS);
     }
 
     private String appCurto(String pacote) {
@@ -4716,7 +4363,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
             ultimaCapturaMsPorPacote.put(pacote, agora);
             ultimaAssinaturaCapturaPorPacote.put(pacote,
                     assinatura);
-            faseForteDesdeCapturaPorPacote.put(pacote, false);
+            captureState.clearStrongPhaseSinceCapture(pacote);
             captura.disparos++;
             carregarContadores();
             contOfertaOcr++;
@@ -5819,12 +5466,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
         // ainda resolvem para este captureId. Fechar aqui
         // removia a ativa e o aceite caia sem identidade.
         if (captura != null) {
-            synchronized (travaCapturas) {
-                captura.consumidaOcr = true;
-                capturaAtivaPorPacote.put(pacote, captura.id);
-                ultimaIdentidadePorPacote.put(pacote,
-                        captura.id);
-            }
+            captureState.markOcrConsumed(pacote, captura);
         }
         registrarResumoCaptura(captura);
     }

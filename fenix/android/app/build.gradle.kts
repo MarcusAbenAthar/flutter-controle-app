@@ -122,6 +122,7 @@ dependencies {
     // referenciam kotlin.jvm.internal.Intrinsics em runtime;
     // nao depender so da transitividade do modulo JVM.
     implementation("org.jetbrains.kotlin:kotlin-stdlib:2.2.21")
+    implementation(project(":core:capture-state"))
     // Teste nativo JVM das decisoes puras do leitor
     // (android/app/src/test) — nao entra no APK.
     testImplementation("junit:junit:4.13.2")

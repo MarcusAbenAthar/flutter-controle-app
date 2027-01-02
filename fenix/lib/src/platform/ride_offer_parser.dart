@@ -354,35 +354,6 @@ class PlatformRideOfferParser {
       return (category: null, ambiguous: true);
     }
     if (found.length > 1) return (category: null, ambiguous: true);
-    return (
-      category: found.isEmpty ? null : found.single,
-      ambiguous: false,
-    );
-  }
-}
- + ')',
-      );
-      if (lines.any((line) => pattern.hasMatch(line.toLowerCase()))) {
-        found.add(label);
-      }
-    }
-    if (exactComfortExclusive) found.add('Comfort Exclusivo');
-
-    final separateExclusive = lines.any(
-      (line) => RegExp(
-        r'(^|[^a-z0-9])exclusivo([^a-z0-9]|$)',
-        caseSensitive: false,
-      ).hasMatch(line.trim()),
-    );
-    if (found.contains('Comfort') &&
-        separateExclusive &&
-        !exactComfortExclusive) {
-      return (category: null, ambiguous: true);
-    }
-    if (found.length > 1) return (category: null, ambiguous: true);
-    return (
-      category: found.isEmpty ? null : found.single,
-      ambiguous: false,
-    );
+    return (category: found.isEmpty ? null : found.single, ambiguous: false);
   }
 }

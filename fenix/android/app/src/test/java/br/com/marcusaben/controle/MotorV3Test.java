@@ -1,5 +1,12 @@
 package br.com.marcusaben.controle;
 
+import br.com.marcusaben.controle.reader.domain.ContadoresVersaoV3;
+import br.com.marcusaben.controle.reader.domain.DetectorDerivaLayoutV3;
+import br.com.marcusaben.controle.reader.domain.OlhosV3;
+import br.com.marcusaben.controle.reader.domain.PoliticaCofreFotosV3;
+import br.com.marcusaben.controle.reader.domain.PortaoColetaV3;
+import br.com.marcusaben.controle.reader.domain.RegrasV3;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -62,6 +69,21 @@ public class MotorV3Test {
                         "3 min (0,7 km)",
                         "6 min (2,4 km)",
                         "Aceitar")));
+    }
+
+    @Test
+    public void maiorValorPrincipalPulaElementoNuloSemNpe() {
+        // Regressao da migracao Java->Kotlin: o Java pulava
+        // elemento null; a primeira versao Kotlin chamava
+        // isEmpty() direto e estourava NPE com lista do Java.
+        assertEquals(13.90, RegrasV3.maiorValorPrincipal(Arrays.asList(
+                null,
+                "Exclusivo",
+                "R$ 13,90",
+                "13 min (6,6 km)",
+                "Aceitar")), 0.001);
+        assertFalse(RegrasV3.ehCard99SemBotao(Arrays.asList(
+                null, "R$19,10", "R$1,80 por km")));
     }
 
     @Test

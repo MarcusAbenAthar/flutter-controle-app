@@ -1,0 +1,20 @@
+name: Temporary Dart formatter diagnostic
+on:
+  push:
+    branches:
+      - debug/ocr-dart-format
+permissions:
+  contents: read
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.4'
+          channel: stable
+          cache: true
+      - name: Print canonical Dart formatting
+        working-directory: fenix
+        run: dart format --output=show test/ocr_mlkit_parser_regression_test.dart

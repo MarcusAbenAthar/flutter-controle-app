@@ -51,6 +51,7 @@ class OfferSnapshot {
     this.category,
     this.pickupLocality,
     this.destinationLocality,
+    this.stopsCount = 0,
     this.extractionAmbiguous = false,
     this.exclusiveProof = false,
   });
@@ -73,6 +74,7 @@ class OfferSnapshot {
   final String? category;
   final Locality? pickupLocality;
   final Locality? destinationLocality;
+  final int stopsCount;
   final bool extractionAmbiguous;
 
   /// True only when the source supplies positive structural proof of exclusivity.

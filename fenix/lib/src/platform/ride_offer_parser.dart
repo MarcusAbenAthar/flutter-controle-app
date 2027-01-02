@@ -69,7 +69,7 @@ class PlatformRideOfferParser {
     final lines = event.textLines;
     final calculatorOverlay =
         event.offerType == 'radar' && _hasCalculatorOverlay(lines);
-    final componentFareAmbiguous = _hasComponentFareQualifier(lines);
+    final isNegocia = _hasNegociaMarker(lines);
     final fareTokens = <String>[];
     for (final line in lines) {
       final matches = RegExp(
@@ -77,8 +77,8 @@ class PlatformRideOfferParser {
         caseSensitive: false,
       ).allMatches(line);
       for (final match in matches) {
-        // Rates and separately itemized supplements are not the card fare.
-        // Keep this defense in Dart even when native OCR filters already ran.
+        // Rates and separately itemized/included/additional supplements are
+        // skipped instead of poisoning the card's primary fare.
         if (_isRateSuffix(line.substring(match.end)) ||
             _isNonFareAmountLine(line)) {
           continue;
@@ -95,11 +95,7 @@ class PlatformRideOfferParser {
         parsedFares.length == 1 &&
         parsedFares.single.cents >= 300 &&
         parsedFares.single.cents <= 60000;
-    final fare =
-        !calculatorOverlay &&
-            !componentFareAmbiguous &&
-            fareTokens.length == 1 &&
-            fareIsInRange
+    final fare = !calculatorOverlay && fareTokens.length == 1 && fareIsInRange
         ? parsedFares.single
         : null;
 
@@ -134,17 +130,16 @@ class PlatformRideOfferParser {
     final categoryResult = _extractCategory(lines, platform);
     final category = categoryResult.category;
     final localities = _extractLocalities(lines);
+    final stopsCount = _extractStopsCount(lines);
     final issues = <String>[];
     if (categoryResult.ambiguous) issues.add('category_ambiguous');
     if (calculatorOverlay) issues.add('calculator_overlay_ambiguous');
-    if (componentFareAmbiguous) issues.add('fare_ambiguous');
-    if (calculatorOverlay || componentFareAmbiguous) {
-      // Fail closed: never let a component breakdown or calculator overlay
-      // become the card's primary fare.
+    if (calculatorOverlay) {
+      // Fail closed: calculator overlay cannot contaminate the primary fare.
     } else if (fareTokens.isEmpty) {
       issues.add('fare_missing');
     } else if (fareTokens.length > 1) {
-      issues.add('fare_ambiguous');
+      issues.add(isNegocia ? 'negocia_fare_ambiguous' : 'fare_ambiguous');
     } else if (parsedFares.isEmpty) {
       issues.add('fare_invalid');
     } else if (!fareIsInRange) {
@@ -206,6 +201,7 @@ class PlatformRideOfferParser {
       category: category,
       pickupLocality: localities.isNotEmpty ? localities.first : null,
       destinationLocality: localities.length > 1 ? localities[1] : null,
+      stopsCount: stopsCount,
       extractionAmbiguous:
           issues.any((issue) => issue != 'offer_kind_unproven') ||
           kind == OfferKind.unknown,
@@ -250,15 +246,22 @@ class PlatformRideOfferParser {
     return legKm <= impliedTotalKm * 1.15 && gapKm >= -0.5 && gapKm <= 4.0;
   }
 
-  bool _hasComponentFareQualifier(List<String> lines) {
-    final qualifier = RegExp(
-      r'\bcomponente\s+(?:inclus[oa]s?|adicional(?:is)?)\b'
-      r'|\badicional\s+inclus[oa]s?\b'
-      r'|\b(?:valor|tarifa|taxa)\s+(?:inclus[oa]s?|adicional(?:is)?)\b'
-      r'|^(?:inclus[oa]s?|adicional(?:is)?)$',
+  bool _hasNegociaMarker(List<String> lines) => lines.any(
+    (line) => RegExp(r'\bnegocia\b', caseSensitive: false).hasMatch(line),
+  );
+
+  int _extractStopsCount(List<String> lines) {
+    final pattern = RegExp(
+      r'(?:com\s+)?([1-9])\s*parada(?:\(s\)|s)?\b',
       caseSensitive: false,
     );
-    return lines.any((line) => qualifier.hasMatch(line.trim()));
+    for (final line in lines) {
+      final match = pattern.firstMatch(line);
+      if (match != null) {
+        return int.tryParse(match.group(1)!) ?? 0;
+      }
+    }
+    return 0;
   }
 
   bool _hasCalculatorOverlay(List<String> lines) {
@@ -271,6 +274,13 @@ class PlatformRideOfferParser {
     )) {
       return true;
     }
+    final hasExplicitCalcKey = normalized.any(
+      (line) => RegExp(
+        r'^(?:[×÷=]|AC|CE|DEL|⌫)$',
+        caseSensitive: false,
+      ).hasMatch(line),
+    );
+    if (!hasExplicitCalcKey) return false;
     final controls = normalized
         .where(
           (line) => RegExp(
@@ -302,7 +312,8 @@ class PlatformRideOfferParser {
         .replaceAll(RegExp(r'[ú]'), 'u')
         .replaceAll('ç', 'c');
     return RegExp(
-      r'\b(?:espera|tarifa\s+base|taxa\s+de\s+parada)\b',
+      r'\b(?:espera|tarifa\s+base|taxa\s+de\s+parada|componente\s+(?:inclus[oa]s?|adicional(?:is)?)|adicional\s+inclus[oa]s?)\b'
+      r'|\binclus[oa]s?\b|\badicional(?:is)?\b',
     ).hasMatch(normalized);
   }
 

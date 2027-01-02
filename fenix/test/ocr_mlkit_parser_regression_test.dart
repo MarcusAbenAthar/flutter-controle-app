@@ -54,7 +54,7 @@ void main() {
         id: 'ocr-regression-$id',
         occurredAtUtcMs: 1,
         packageName: packageName,
-        textLines: raw.split(RegExp(r'\\r?\\n')),
+        textLines: raw.split(RegExp(r'\r?\n')),
         captureId: 'capture-$id',
         appearanceId: 'appearance-$id',
         identityOrigin: 'card',
@@ -106,7 +106,7 @@ void main() {
       // ignore: avoid_print
       print('OCR_REGRESSION_BEGIN $id');
       // ignore: avoid_print
-      print('OCR_RAW_BEGIN\\n$raw\\nOCR_RAW_END');
+      print('OCR_RAW_BEGIN\n$raw\nOCR_RAW_END');
       // ignore: avoid_print
       print(
         'PARSER_RESULT status=${parsed.status.name} cents=$actualCents '

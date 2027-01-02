@@ -13,37 +13,49 @@ void main() {
     'production Dart parser matches labels from real ML Kit OCR',
     () {
       final resultsFile = File(resultPath!);
-      expect(
-        resultsFile.existsSync(),
-        isTrue,
-        reason: 'Missing real ML Kit output: $resultPath',
-      );
-
       final labels = File('test/fixtures/ocr-regression-labels.jsonl')
           .readAsLinesSync()
           .where((line) => line.trim().isNotEmpty)
           .map((line) => jsonDecode(line) as Map<String, dynamic>)
           .toList();
-      final results = resultsFile
-          .readAsLinesSync()
-          .where((line) => line.trim().isNotEmpty)
-          .map((line) => jsonDecode(line) as Map<String, dynamic>)
-          .toList();
-      expect(results.map((r) => r['id']).toSet(), {
-        'fb13-uber-1390',
-        'fb15-uber-comfort-863',
-        'fb16-99-1910',
-      });
 
-      final byId = {
-        for (final result in results) result['id'] as String: result,
-      };
+      final resultsById = <String, Map<String, dynamic>>{};
+      final malformedLines = <String>[];
+      if (resultsFile.existsSync()) {
+        for (final line in resultsFile
+            .readAsLinesSync()
+            .where((line) => line.trim().isNotEmpty)) {
+          try {
+            final result = jsonDecode(line) as Map<String, dynamic>;
+            final id = result['id'] as String;
+            if (resultsById.containsKey(id)) {
+              malformedLines.add('duplicate OCR result id: $id');
+            } else {
+              resultsById[id] = result;
+            }
+          } catch (error) {
+            malformedLines.add('invalid OCR JSONL row: $error');
+          }
+        }
+      }
+
       const parser = PlatformRideOfferParser();
+      final failures = <String>[...malformedLines];
       for (final label in labels) {
         final id = label['id'] as String;
-        final result = byId[id];
-        expect(result, isNotNull, reason: '$id missing real OCR output');
-        final raw = result!['ocr_raw'] as String;
+        final result = resultsById[id];
+        // ignore: avoid_print
+        print('OCR_REGRESSION_BEGIN $id');
+        if (result == null) {
+          // ignore: avoid_print
+          print('OCR_RAW_NOT_AVAILABLE');
+          // ignore: avoid_print
+          print('VERDICT=SEM_SAIDA_OCR');
+          failures.add('$id: real OCR output missing');
+          continue;
+        }
+
+        final raw = result['ocr_raw'] as String;
         final packageName = label['app'] == 'uber'
             ? 'com.ubercab.driver'
             : 'com.app99.driver';
@@ -75,7 +87,7 @@ void main() {
 
         final divergences = <String>[];
         if (parsed.status != OfferParseStatus.parsed) {
-          divergences.add('status=${parsed.status.name}');
+          divergences.add('status=' + parsed.status.name);
         }
         if (actualCents == null) {
           divergences.add('valor principal não extraído');
@@ -101,13 +113,12 @@ void main() {
         }
 
         // ignore: avoid_print
-        print('OCR_REGRESSION_BEGIN $id');
-        // ignore: avoid_print
         print('OCR_RAW_BEGIN\n$raw\nOCR_RAW_END');
         // ignore: avoid_print
         print(
-          'PARSER_RESULT status=${parsed.status.name} cents=$actualCents '
-          'km=$actualKm category=$actualCategory issues=${parsed.issues}',
+          'PARSER_RESULT status=' + parsed.status.name + ' cents=$actualCents '
+          'km=$actualKm category=$actualCategory issues=' +
+              parsed.issues.toString(),
         );
         // ignore: avoid_print
         print(
@@ -117,9 +128,19 @@ void main() {
         // ignore: avoid_print
         print('DIVERGENCES=$divergences');
         // ignore: avoid_print
-        print('VERDICT=${divergences.isEmpty ? 'APROVADO' : 'REPROVADO'}');
-        expect(divergences, isEmpty, reason: '$id: $divergences');
+        print(
+          'VERDICT=' + (divergences.isEmpty ? 'APROVADO' : 'REPROVADO'),
+        );
+        if (divergences.isNotEmpty) failures.add('$id: $divergences');
       }
+
+      final unexpectedIds = resultsById.keys
+          .where((id) => !labels.any((label) => label['id'] == id))
+          .toList();
+      if (unexpectedIds.isNotEmpty) {
+        failures.add('unexpected OCR result ids: $unexpectedIds');
+      }
+      expect(failures, isEmpty, reason: failures.join('\n'));
     },
     skip: resultPath == null
         ? 'Requires real ML Kit output from the Android instrumentation job.'

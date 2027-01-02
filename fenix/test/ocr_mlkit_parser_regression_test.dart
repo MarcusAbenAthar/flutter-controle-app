@@ -70,7 +70,7 @@ void main() {
 
       final divergences = <String>[];
       if (parsed.status != OfferParseStatus.parsed) {
-        divergences.add('status=\${parsed.status.name}');
+        divergences.add('status=${parsed.status.name}');
       }
       if (actualCents == null) {
         divergences.add('valor principal não extraído');
@@ -94,13 +94,13 @@ void main() {
       // ignore: avoid_print
       print('OCR_RAW_BEGIN\n$raw\nOCR_RAW_END');
       // ignore: avoid_print
-      print('PARSER_RESULT status=\${parsed.status.name} cents=$actualCents km=$actualKm category=$actualCategory issues=\${parsed.issues}');
+      print('PARSER_RESULT status=${parsed.status.name} cents=$actualCents km=$actualKm category=$actualCategory issues=${parsed.issues}');
       // ignore: avoid_print
       print('LABEL_EXPECTED cents=$expectedCents km=$expectedKm category=$expectedCategory nao_e_valor=$forbidden');
       // ignore: avoid_print
       print('DIVERGENCES=$divergences');
       // ignore: avoid_print
-      print('VERDICT=\${divergences.isEmpty ? 'APROVADO' : 'REPROVADO'}');
+      print('VERDICT=${divergences.isEmpty ? 'APROVADO' : 'REPROVADO'}');
       expect(divergences, isEmpty, reason: '$id: $divergences');
     }
   });

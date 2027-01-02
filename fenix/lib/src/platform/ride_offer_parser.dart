@@ -205,17 +205,15 @@ class PlatformRideOfferParser {
     )) {
       return true;
     }
-    final controls = normalized
-        .where(
-          (line) => RegExp(
-            r'^(?:[+\-−×÷*/=]|AC|CE|DEL|C|⌫)$',
-            caseSensitive: false,
-          ).hasMatch(line),
-        )
-        .length;
-    final numericButtons = normalized
-        .where((line) => RegExp(r'^\d+(?:[.,]\d+)?$').hasMatch(line))
-        .length;
+    final controls = normalized.where(
+      (line) => RegExp(
+        r'^(?:[+\-−×÷*/=]|AC|CE|DEL|C|⌫)$',
+        caseSensitive: false,
+      ).hasMatch(line),
+    ).length;
+    final numericButtons = normalized.where(
+      (line) => RegExp(r'^\d+(?:[.,]\d+)?$').hasMatch(line),
+    ).length;
     return controls >= 2 && numericButtons >= 2;
   }
 

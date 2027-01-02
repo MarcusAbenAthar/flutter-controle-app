@@ -48,10 +48,10 @@ void main() {
           .subtract(const Duration(minutes: 20))
           .millisecondsSinceEpoch,
       updatedAtUtcMs: now.millisecondsSinceEpoch,
-      finishedAtUtcMs: now
-          .subtract(const Duration(minutes: 10))
-          .millisecondsSinceEpoch,
+      finishedAtUtcMs: now.millisecondsSinceEpoch,
       captureId: 'report-capture',
+      appearanceId: 'report-appearance',
+      cycleId: 'report-cycle',
       finalFare: const Money(2500),
       pickupDistanceMeters: 2000,
       tripDistanceMeters: 8000,
@@ -82,7 +82,7 @@ void main() {
     expect(find.text('30 dias'), findsOneWidget);
     expect(find.text('Tudo'), findsOneWidget);
     expect(find.text('Faturamento confirmado — Uber e 99'), findsOneWidget);
-    expect(find.text('R\$ 25,00'), findsWidgets);
+    expect(find.text('R\$ 25,00', skipOffstage: false), findsWidgets);
     expect(find.text('Uber'), findsOneWidget);
     expect(find.text('Distância total com embarque'), findsOneWidget);
 

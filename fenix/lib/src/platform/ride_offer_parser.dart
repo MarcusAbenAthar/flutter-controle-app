@@ -354,9 +354,6 @@ class PlatformRideOfferParser {
       return (category: null, ambiguous: true);
     }
     if (found.length > 1) return (category: null, ambiguous: true);
-    return (
-      category: found.isEmpty ? null : found.single,
-      ambiguous: false,
-    );
+    return (category: found.isEmpty ? null : found.single, ambiguous: false);
   }
 }

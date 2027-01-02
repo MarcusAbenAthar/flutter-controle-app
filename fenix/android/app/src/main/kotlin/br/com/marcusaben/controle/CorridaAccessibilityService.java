@@ -1,6 +1,8 @@
 package br.com.marcusaben.controle;
 
+import br.com.marcusaben.controle.reader.domain.ClassificadorFase;
 import br.com.marcusaben.controle.reader.domain.ContadoresVersaoV3;
+import br.com.marcusaben.controle.reader.domain.DepuradorTecnico;
 import br.com.marcusaben.controle.reader.domain.DetectorDerivaLayoutV3;
 import br.com.marcusaben.controle.reader.domain.DetectorOferta;
 import br.com.marcusaben.controle.reader.domain.LeitorDecisoes;
@@ -1203,7 +1205,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
     // proveniencia, sem dado pessoal. Contrato com o Dart:
     // candidato fora do bruto ate prova de aceite/casamento.
     static final String MARCADOR_OCR_CONFERIR =
-            "OCR sem discriminador - conferir";
+            ClassificadorFase.MARCADOR_OCR_CONFERIR;
     static final String KEY_CAPTURAS_RESUMO =
             "leitura_capturas_resumo_v1";
     private long contDiagRepetidas = 0;
@@ -1265,62 +1267,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
             // na fila transitoria; fora do log/registro.
             + "verificado|★)");
 
-    // Fases (espelho simplificado do parser Dart, so para o aviso
-    // visual imediato; o registro final e sempre do parser Dart).
-    // Fonte unica RegrasV3 (paridade Java/Dart/JSON).
-    private static final String[] FASE_ENCERRADA =
-            RegrasV3.FRASES_ENCERRADA;
-    // v20: so frases fortes. "finalizar"/"encerrar"/"iniciar" como
-    // substring e "embarque"/"coleta" soltos disparavam fase em
-    // menu/notificacao sem corrida; botao exato e tratado a parte.
-    private static final String[] FASE_ANDAMENTO = {
-            "a caminho do destino", "encerrar corrida",
-            "finalizar corrida", "finalizar viagem",
-            "encerrar viagem", "confirmar chegada",
-            "chegando ao destino", "destino final",
-            "passageiro a bordo", "viagem em andamento",
-            "corrida em andamento", "em corrida"};
-    private static final String[] FASE_ACEITA = {
-            // v27: texto real da 99 ao aceitar.
-            "corrida aceita", "viagem aceita",
-            "a caminho do passageiro", "ir ate o passageiro",
-            "buscar o passageiro", "buscar passageiro",
-            "iniciar corrida", "iniciar viagem",
-            "aguardando passageiro",
-            "passageiro aguardando", "confirmar embarque",
-            "aguardando usuario", "aguardando o passageiro",
-            "a caminho do local de embarque", "chegou ao local",
-            "embarcando passageiro", "chegue antes de",
-            // v61: "Encontro com [nome]" (Uber, nome mascarado
-            // na coleta) e embarque/aceita.
-            "encontro com [nome]",
-            // v61: aceite de agendada grava agendamento
-            // (parser Dart), nao corrida feita. Cancelamento
-            // de agendada NAO e aceite (Imediato 5): mora em
-            // FASE_CANCELADA.
-            "reserva aceita", "agendamento confirmado",
-            "reserva confirmada",
-            "solicitacoes pausadas",
-            "interromper novas solicitacoes"};
-    // Imediato 5: cancelada e fase propria de desfecho.
-    // Espelho de RegrasV3.FRASES_CANCELADA (paridade).
-    private static final String[] FASE_CANCELADA =
-            RegrasV3.FRASES_CANCELADA;
-    // Telas que nunca sao corrida (cortina de notificacoes,
-    // tendencias, compartilhamento): nem fila, so log.
-    private static final String[] TELA_IGNORADA = {
-            "leitor de corridas ativo",
-            "monitoramento desligado",
-            "esperando a proxima corrida", "corrida anotada",
-            "tendencias de ganhos",
-            "status da viagem compartilhado", "compartilhado com",
-            "compartilhar status", "compartilhar viagem",
-            // v27: espera/online da 99 e demanda da Uber.
-            // v42: "opcoes de corridas" saiu daqui (lista 99).
-            // Motor V3 (id 13): "pico de ganhos" e "preco dinamico"
-            // sairam daqui — card dinamico Uber/99 com botao nunca
-            // morre sem OCR; filtro sem botao mora em RegrasV3.
-            "definir meu destino"};
+    // Fases e telas ignoradas moram em ClassificadorFase (:core:reader-domain).
 
     // v59 (rua 26/12): OCR le o "R$" grande do card como RS, R5
     // ou R§, e o decimal com ponto. O Dart ja normalizava, mas
@@ -2793,164 +2740,12 @@ public class CorridaAccessibilityService extends AccessibilityService {
         return b.toString();
     }
 
-    private static final String[] VOCABULARIO_DEPURADOR = {
-            "aceitar", "recusar", "selecionar", "escolher",
-            "radar de viagens", "opcoes de corridas",
-            "toque para selecionar", "nova solicitacao",
-            "solicitacao de corrida", "viagem encontrada",
-            "corrida encontrada", "corrida aceita",
-            "viagem aceita", "embarcando passageiro",
-            "chegue antes de", "cheguei", "iniciar",
-            "finalizar", "encerrar", "a caminho do passageiro",
-            "a caminho do destino", "aguardando passageiro",
-            "aguardando o passageiro", "aguardando usuario",
-            "aguardando o usuario", "passageiro a bordo",
-            "solicitacoes pausadas",
-            "interromper novas solicitacoes",
-            "corrida concluida", "viagem concluida",
-            "corrida finalizada", "viagem finalizada",
-            "corrida encerrada", "viagem encerrada",
-            "voce ganhou", "ultima viagem", "ultima corrida",
-            "ganhos da viagem", "ganhos da corrida",
-            "total da viagem", "seus ganhos",
-            "atualizando ganhos", "como foi a viagem",
-            "detalhes da corrida", "detalhes da viagem",
-            "solicitacao de agendamento",
-            "solicitacao de reserva", "corridas agendadas",
-            "corrida agendada", "reserva aceita",
-            "agendamento confirmado", "fique online ate",
-            "uber reserve", "exclusivo",
-            "comfort", "uberx", "uber x", "99pop", "99 pop",
-            "99plus", "99 plus", "black", "entrega",
-            "lista de corridas sem texto exposto",
-            "card uber sem texto exposto",
-            "card desenhado sem texto exposto",
-            "valor lido da tela", "km/h"};
-
-    // Fragmento de endereco sem rua: numero na frente com
-    // separador, unidade habitacional, s/n. Sobre texto norm.
-    private static final Pattern RE_FRAGMENTO_ENDERECO =
-            Pattern.compile("^\\d{1,6}\\s*[-,/]"
-                    + "|\\b(apto|apartamento|bloco|casa|lote|quadra"
-                    + "|sala|andar|numero)\\s*\\w+"
-                    + "|\\bs/n\\b");
-    // Telefone (com/sem DDD, com/sem separador) e CEP.
-    private static final Pattern RE_TELEFONE_CEP =
-            Pattern.compile("\\d{5}-\\d{3}"
-                    + "|(?:\\+?55\\s*)?(?:\\(?\\d{2}\\)?\\s*)?"
-                    + "9\\d{4}[-\\s]\\d{4}"
-                    + "|\\d{8,}");
-
-    /** Token(s) numerico(s) tecnico(s) fechado(s): valor com
-     *  formato monetario plausivel, R$/km ou R$/min, numero
-     *  com unidade (km/min/h/s/%) de magnitude plausivel,
-     *  "N min (M km)" e relogio/contagem. Digito solto,
-     *  telefone e fragmento nao casam. Sobre texto norm. */
     static boolean restoTecnicoDepurador(String resto) {
-        String valor = "[+\\-]?r\\$\\s*"
-                + "(?:\\d{1,3}(?:\\.\\d{3})+,\\d{2}"
-                + "|\\d{1,4},\\d{2}|\\d{1,4}\\.\\d{2}"
-                + "|\\d{1,4})"
-                + "(?:\\s*(?:/km|por km|/min|por min))?";
-        String unidade = "\\d{1,4}(?:[.,]\\d{1,3})?"
-                + "\\s*(?:km|min|h|s|%)";
-        String minKm = "\\d{1,3}\\s*min\\s*"
-                + "\\(\\d{1,4}(?:[.,]\\d{1,3})?\\s*km\\)";
-        String relogio = "\\d{1,2}:\\d{2}";
-        String token = "(?:" + valor + "|" + minKm + "|"
-                + unidade + "|" + relogio + ")";
-        return resto.matches(token + "(?:\\s+" + token + ")*");
+        return DepuradorTecnico.restoTecnicoDepurador(resto);
     }
 
-    /** Allowlist tecnica do depurador: vocabulario fechado de
-     *  fase/botao/categoria, numeros de valor/km/tempo e
-     *  marcadores. Nota (estrela/decimal de avaliacao),
-     *  nome e endereco ficam fora; o resto vira forma. */
     static String textoTecnicoDepurador(String bruto) {
-        if (bruto == null) return "";
-        String t = bruto.trim().replaceAll("\\s+", " ");
-        if (t.isEmpty()) return "";
-        String n = norm(t);
-        // Nome apos rotulo: so o rotulo tecnico persiste.
-        if (n.startsWith("encontro com ")) {
-            return "Encontro com [nome]";
-        }
-        if (n.startsWith("destino de ")) {
-            return "Destino de [nome]";
-        }
-        // Nota/selos de avaliacao: nunca persiste.
-        if (t.contains("★") || n.contains("avaliacao")
-                || n.matches(".*\\b\\d[.,]\\d{1,2}\\s*\\(.*viagens.*")) {
-            return "[nota omitida]";
-        }
-        // Endereco: rua/numero nunca persiste. Bairro/cidade
-        // tambem fica fora do depurador (allowlist estrita).
-        // Fragmento tambem nao: numero isolado e numero de
-        // casa, "191 - Centro" e endereco sem rua, apto/bloco/
-        // sala localizam, CEP e telefone sao dado pessoal —
-        // nenhum passa, nem como resto de vocabulario tecnico
-        // (reauditoria GPT 30/12: a v1 deixava os tres passar).
-        if (RE_RUA.matcher(t).find()
-                || RE_NUMERO_ENDERECO.matcher(t).find()
-                || RE_FRAGMENTO_ENDERECO.matcher(n).find()
-                || RE_TELEFONE_CEP.matcher(t).find()) {
-            return "[endereco omitido len=" + t.length() + "]";
-        }
-        for (String v : VOCABULARIO_DEPURADOR) {
-            if (n.equals(v) || n.startsWith(v + " ")
-                    || n.startsWith(v + " •")
-                    || n.startsWith(v + " -")) {
-                // Linha composta com vocabulario + resto livre
-                // so persiste se o resto for numero/tecnico.
-                String resto = n.substring(v.length()).trim()
-                        .replaceAll("^[•\\-|:]+\\s*", "");
-                // Resto so persiste se for token tecnico fechado
-                // (valor, R$/km, numero COM unidade, relogio).
-                // Digito solto/telefone/fragmento no resto derruba
-                // a linha inteira pro vocabulario seco.
-                if (resto.isEmpty() || restoTecnicoDepurador(resto)) {
-                    return t.length() <= 80 ? t
-                            : t.substring(0, 80);
-                }
-                return v;
-            }
-        }
-        // Numeros tecnicos puros: valor, km, tempo, R$/km,
-        // contagem regressiva, percentual — sempre COM
-        // contexto (R$, unidade ou relogio) e magnitude
-        // plausivel. Numero isolado NUNCA passa: e numero de
-        // casa/telefone/fragmento ate prova em contrario.
-        if (t.length() <= 40 && restoTecnicoDepurador(n)) {
-            return t;
-        }
-        if (RE_VALOR.matcher(t).find() && temMinKm(
-                java.util.Collections.singletonList(t))
-                && t.length() <= 60
-                && !RE_NOME.matcher(t).matches()) {
-            // Linha tecnica composta valor+tempo/km sem rua:
-            // extrai so os numeros, descarta palavras livres.
-            StringBuilder numeros = new StringBuilder();
-            Matcher mv = RE_VALOR.matcher(t);
-            while (mv.find()) {
-                numeros.append("R$ ").append(mv.group(1))
-                        .append(' ');
-            }
-            Matcher mk = RE_KM.matcher(t);
-            while (mk.find()) {
-                numeros.append(mk.group(1)).append(" km ");
-            }
-            Matcher mm = RE_MIN.matcher(t);
-            while (mm.find()) {
-                numeros.append(mm.group()).append(' ');
-            }
-            return numeros.toString().trim();
-        }
-        int digitos = 0;
-        for (int i = 0; i < t.length(); i++) {
-            if (Character.isDigit(t.charAt(i))) digitos++;
-        }
-        return "[texto omitido len=" + t.length()
-                + " digitos=" + digitos + "]";
+        return DepuradorTecnico.textoTecnicoDepurador(bruto);
     }
 
     /** Expurga blocos legados sem marcador seguro (podem ter
@@ -3690,180 +3485,31 @@ public class CorridaAccessibilityService extends AccessibilityService {
             + "|\\d+(?:[.,]\\d+)?\\s*km\\b(?!\\s*/\\s*h\\b).*\\d+\\s*min\\b)");
 
     static boolean temAceitar(List<String> linhas) {
-        // Fonte unica do vocabulario (DetectorOferta, A3):
-        // "Aceitar Comfort"/"Aceitar - R$" e botao de oferta
-        // aqui, na fase e no farejo; "Aceitar dinheiro"
-        // (preferencias) nao e em nenhum dos tres.
-        return DetectorOferta.temBotaoAceitar(linhas);
+        return ClassificadorFase.temAceitar(linhas);
     }
 
-    /** v56: sinal de card alem do botao — valor, "N min (M km)",
-     *  R$/km ou categoria. Espelho do Dart (ehCard). */
     static boolean sinalDeCard(List<String> linhas) {
-        if (maiorValor(linhas) > 0) return true;
-        boolean temMin = false, temKm = false;
-        for (String l : linhas) {
-            String n = norm(l);
-            if ((n.contains("/km") || n.contains("por km"))
-                    && n.contains("r$")) return true;
-            if (RE_MIN_KM.matcher(l).find()) return true;
-            if (RE_MIN.matcher(l).find()) temMin = true;
-            if (RE_KM.matcher(l).find()) temKm = true;
-        }
-        if (temMin && temKm) return true;
-        return !categoriaDaTela(linhas).isEmpty();
+        return ClassificadorFase.sinalDeCard(linhas);
     }
 
-    /** v62 mapa de cards (oficial 99): exclusiva 99 NAO tem
-     *  botao Aceitar — tocar no cartao aceita, recusar e o X.
-     *  Sinal sem botao: valor + "por km" + tempo/km colado
-     *  ("5Min (2,5km)"). Aceite confirma na fase seguinte. */
     static boolean temMinKm(List<String> linhas) {
-        boolean min = false, km = false;
-        for (String l : linhas) {
-            if (RE_MIN_KM.matcher(l).find()) return true;
-            if (RE_MIN.matcher(l).find()) min = true;
-            if (RE_KM.matcher(l).find()) km = true;
-        }
-        return min && km;
+        return ClassificadorFase.temMinKm(linhas);
     }
 
     static boolean card99SemBotao(List<String> linhas) {
-        return RegrasV3.ehCard99SemBotao(linhas);
+        return ClassificadorFase.card99SemBotao(linhas);
     }
 
-    /** v66: discriminador de card sem botao — selo
-     *  Exclusivo/Radar, R$/km, padrao colado "N min (M km)",
-     *  agendada/lista. Espelho do Dart. */
     static boolean discriminadorCard(List<String> linhas) {
-        for (String l : linhas) {
-            String n = norm(l);
-            if ((n.contains("/km") || n.contains("por km"))
-                    && n.contains("r$")) return true;
-            if (RE_MIN_KM.matcher(l).find()) return true;
-            if (n.contains("exclusivo")
-                    || n.contains("radar de viagens")
-                    || n.contains("opcoes de corridas")
-                    || n.contains("toque para selecionar")
-                    || n.contains("lista de corridas sem texto")
-                    || n.contains("valor lido da tela")
-                    || n.contains("nova solicitacao")
-                    || n.contains("solicitacao de corrida")
-                    || n.contains("viagem encontrada")
-                    || n.contains("corrida encontrada")
-                    || n.contains("solicitacao de agendamento")
-                    || n.contains("solicitacao de reserva")
-                    || n.contains("corridas agendadas")
-                    || n.contains("fique online ate")
-                    || n.contains("uber reserve")) {
-                return true;
-            }
-        }
-        return false;
+        return ClassificadorFase.discriminadorCard(linhas);
     }
 
-    /** v66: valor da secao ultima viagem/voce ganhou — o
-     *  primeiro R$ DEPOIS do rotulo, nunca o total do dia que
-     *  vem antes dele na tela (R$ 82,23 total x R$ 28,95
-     *  ultima viagem, feedback 13:58). Espelho do Dart. */
     static double valorSecaoUltimaViagem(List<String> linhas) {
-        // Motor V3 (ids 16/17/18): tela de missao/bonus nunca
-        // fornece valor de corrida, mesmo contendo "voce ganhou".
-        if (RegrasV3.ehTelaMissaoOuPromocao(linhas)) return 0;
-        boolean secao = false;
-        for (String l : linhas) {
-            String n = norm(l);
-            if (n.contains("ultima viagem")
-                    || n.contains("ultima corrida")
-                    || n.contains("voce ganhou")
-                    || n.contains("ganhos da viagem")
-                    || n.contains("ganhos da corrida")
-                    || n.contains("total da viagem")) {
-                secao = true;
-            } else if (n.contains("ganhos do dia")
-                    || n.contains("total do dia")
-                    || n.contains("ganhos de hoje")
-                    || n.contains("total de hoje")
-                    || n.contains("atualizando ganhos")
-                    || n.contains("viagens concluidas")) {
-                secao = false;
-            }
-            if (!secao) continue;
-            java.util.regex.Matcher m = RE_VALOR.matcher(l);
-            while (m.find()) {
-                String depois = l.substring(m.end())
-                        .trim().toLowerCase();
-                if (LeitorDecisoes.ehSufixoTaxa(depois)) continue;
-                if (RegrasV3.tokenValorExcluido(l, m.start(),
-                        m.end())) continue;
-                double v = parseValor(m.group(1));
-                if (v > 0 && v <= RegrasV3.VALOR_MAX_ENCERRADA) {
-                    return v;
-                }
-            }
-        }
-        return 0;
+        return ClassificadorFase.valorSecaoUltimaViagem(linhas);
     }
 
-    /** Tipo da oferta SO com prova positiva (v90 +
-     *  reauditoria GPT 30/12): exclusiva exige o selo
-     *  "Exclusivo" explicito com valor e tempo/km do card.
-     *  Botao Aceitar NAO prova exclusiva (tambem aparece em
-     *  outros fluxos/telas) e card99SemBotao NAO prova
-     *  exclusiva (valor+por-km+tempo/km prova card, nao que
-     *  ele e unico — lista cujo OCR perdeu o Escolher tem a
-     *  mesma forma). Os dois sao "desconhecida": nao dispensam
-     *  margem no casamento nem alimentam snapshot/notificacao
-     *  de exclusiva. */
     static String tipoOferta(List<String> linhas) {
-        List<String> n = new ArrayList<>();
-        for (String l : linhas) n.add(norm(l));
-        // v61: agendada e tipo proprio, separado de
-        // exclusiva/radar/lista.
-        for (String l : n) {
-            if (l.contains("solicitacao de agendamento")
-                    || l.contains("nova solicitacao de agendamento")
-                    || l.contains("solicitacao de reserva")
-                    || l.contains("corridas agendadas")
-                    || l.contains("corrida agendada")
-                    || l.contains("fique online ate")
-                    || l.contains("uber reserve")
-                    || l.matches("^aceitar\\s*[•|\\-]\\s*r\\$.*")) {
-                return "agendada";
-            }
-        }
-        for (String l : n) {
-            if (l.contains("card uber sem texto exposto")
-                    || l.contains(
-                            "card desenhado sem texto exposto")) {
-                return "estrutural";
-            }
-        }
-        for (String l : n) {
-            if (l.equals("selecionar")
-                    || l.contains("radar de viagens")) {
-                return "radar";
-            }
-        }
-        for (String l : n) {
-            if (l.equals("escolher") || l.startsWith("escolher ")
-                    || l.contains("opcoes de corridas")
-                    || l.contains("toque para selecionar")
-                    || l.contains("lista de corridas sem texto")) {
-                return "lista";
-            }
-        }
-        for (String l : n) {
-            // Selo explicito da 99; "exclusivo" solto sem
-            // valor/min-km nao prova card (banner/menu).
-            if ((l.equals("exclusivo")
-                    || l.startsWith("exclusivo "))
-                    && maiorValor(linhas) > 0
-                    && temMinKm(linhas)) {
-                return "exclusiva";
-            }
-        }
-        return "desconhecida";
+        return ClassificadorFase.tipoOferta(linhas);
     }
 
     /** v56 assinatura estavel da aparicao: contagem regressiva
@@ -3917,242 +3563,19 @@ public class CorridaAccessibilityService extends AccessibilityService {
      */
     static String classificarFaseComOlho(String pacote,
             List<String> linhas) {
-        String fase = faseDaTela(linhas);
-        OlhosV3.LeituraOlho olho = OlhosV3.avaliar(pacote,
-                linhas, temMinKm(linhas),
-                !categoriaDaTela(linhas).isEmpty(),
-                maiorValor(linhas), linhas.isEmpty());
-        if ("ignorada".equals(olho.fase)
-                && ("oferta".equals(fase)
-                        || "encerrada".equals(fase))) {
-            return "ignorada";
-        }
-        if (("cancelada".equals(olho.fase)
-                || "encerrada".equals(olho.fase)
-                || "aceita".equals(olho.fase)
-                || "andamento".equals(olho.fase))
-                && !"espera".equals(fase)
-                && !"embarque".equals(fase)) {
-            return olho.fase;
-        }
-        if ("oferta".equals(olho.fase) && olho.sinalCard
-                && ("sem-fase".equals(fase)
-                        || "andamento-fraco".equals(fase))) {
-            return "oferta";
-        }
-        return fase;
+        return ClassificadorFase.classificarFaseComOlho(pacote, linhas);
     }
 
-    /** "oferta"|"aceita"|"andamento"|"encerrada"|"cancelada"|"sem-fase"|"ignorada". */
     static String faseDaTela(List<String> linhas) {
-        List<String> n = new ArrayList<>();
-        for (String l : linhas) n.add(norm(l));
-        boolean aceitar = false, recusar = false, selecionar = false;
-        for (String l : n) {
-            // Fonte unica (DetectorOferta, A3): o mesmo
-            // vocabulario do farejo e de temAceitar.
-            if (DetectorOferta.ehBotaoAceitar(l)) aceitar = true;
-            if (l.equals("recusar") || l.startsWith("recusar ")) recusar = true;
-            // Radar de Viagens ("Selecionar") e lista 99
-            // ("Escolher"): primeiro card, nao aceite.
-            if (DetectorOferta.ehBotaoSelecionar(l)) {
-                selecionar = true;
-            }
-        }
-        // Motor novo 31/12: OCR com valor plausivel + km/tempo
-        // sem discriminador pousa como candidato conferir
-        // (marcador tecnico nosso, pos-OCR); fase oferta para
-        // nao cair na amostra sem-fase da fila nem sumir.
-        if (linhas.contains(MARCADOR_OCR_CONFERIR)) {
-            return "oferta";
-        }
-        // v28: retorno a espera (menu 99 real) fecha corrida aberta
-        // no parser Dart; aqui so entra na fila, sem aviso visual.
-        if (contem(n, new String[]{"preferencias de solicitacoes"})
-                && contem(n, new String[]{"definir meu destino"})
-                && contem(n, new String[]{"status da solicitacao"})) {
-            return "espera";
-        }
-        // Motor V3 (ids 16/17/18): missao/bonus/parabens/X de Y
-        // viagens NUNCA e encerrada de corrida, mesmo com
-        // "voce ganhou". Card de oferta com botao+min/km nao cai.
-        if (RegrasV3.ehTelaMissaoOuPromocao(linhas)) {
-            return "ignorada";
-        }
-        // Imediato 5: cancelada e desfecho proprio, antes
-        // de oferta/aceita. Taxa de cancelamento com valor
-        // e encerrada com taxa (ganho), nao cancelada seca.
-        // Historico/ultima viagem com linha cancelada antiga
-        // nao e desfecho da corrida aberta.
-        if (contem(n, FASE_CANCELADA)
-                && !contem(n, new String[]{
-                        "taxa de cancelamento"})
-                && !contem(n, new String[]{
-                        "historico", "viagens anteriores",
-                        "corridas anteriores"})) {
-            return "cancelada";
-        }
-        if (contem(n, new String[]{"taxa de cancelamento"})
-                && contem(n, FASE_CANCELADA)) {
-            return "encerrada";
-        }
-        // v55 (rua 25/12 20:00): "Ultima viagem R$ X" na tela
-        // inicial vem junto do carrossel "Tendencias de ganhos"
-        // — encerramento forte vence a tela ignorada, senao o
-        // valor real da ultima corrida nunca entra na fila.
-        if (contem(n, new String[]{"ultima viagem", "ultima corrida",
-                "voce ganhou", "como foi a viagem"})) {
-            return "encerrada";
-        }
-        // v68 (feedback 16:39, campanha 99): tela "Ganho
-        // Garantido" traz "Detalhes da corrida" + valores das
-        // fases e virava encerrada. Campanha nao e fase.
-        if (contem(n, new String[]{"ganho garantido",
-                "proxima fase", "taxa de finalizacao"})) {
-            return "ignorada";
-        }
-        if (contem(n, TELA_IGNORADA)) return "ignorada";
-        if (RegrasV3.ehTelaIgnoradaSemBotao(n,
-                aceitar || selecionar)) {
-            return "ignorada";
-        }
-        // v62 tela inteira bruta: preferencias/filtros com
-        // interruptor "Aceitar dinheiro" nao e oferta.
-        if (contem(n, new String[]{"filtros de viagem"})
-                || (contem(n, new String[]{"preferencias"})
-                        && contem(n, new String[]{
-                                "aceitar dinheiro"}))) {
-            return "sem-fase";
-        }
-        // v66 (feedback 26/12 13:58): embarque/andamento Uber
-        // mostra TOTAL DO DIA no topo + min/km de navegacao —
-        // "Encontro com <nome>", "Aguardando o usuario",
-        // "Destino de <nome>", "Solicitacoes pausadas" viravam
-        // oferta exclusiva com o total como valor. Sem botao
-        // Aceitar, essas telas sao aceite/andamento, nunca
-        // oferta. ("encontro com [nome]" literal nao casava o
-        // nome real; prefixo casa.)
-        if (!aceitar && !selecionar) {
-            for (String l : n) {
-                if (l.startsWith("encontro com ")
-                        || l.contains("aguardando o usuario")
-                        || l.contains("aguardando usuario")
-                        || l.contains("solicitacoes pausadas")
-                        || l.contains(
-                                "interromper novas solicitacoes")) {
-                    return "aceita";
-                }
-                if (l.startsWith("destino de ")) {
-                    return "andamento";
-                }
-            }
-        }
-        // v56: card azul Uber / card individual 99 so tem
-        // "Aceitar" (recusa e o X). Aceitar + sinal de card ja
-        // e oferta; card sozinho nunca vira corrida (parser
-        // Dart so confirma no aceite).
-        if ((aceitar && recusar)
-                || (aceitar && sinalDeCard(linhas))
-                // v62 arquitetura (Marcus 09:29): escrever
-                // tudo que a arvore expoe, sem portao de
-                // fase — candidato guardado; aceite extrai o
-                // util. v66: sem botao exige discriminador de
-                // card (selo/R$/km/padrao colado/agendada);
-                // valor+min+km soltos sao total do dia +
-                // navegacao.
-                || (maiorValor(linhas) > 0 && sinalDeCard(linhas)
-                        && temMinKm(linhas)
-                        && discriminadorCard(linhas)
-                        && !contem(n, FASE_ACEITA)
-                        && !contem(n, FASE_ANDAMENTO)
-                        && !contem(n, FASE_ENCERRADA))
-                // v62: 99 exclusiva sem botao (toque no cartao).
-                || card99SemBotao(linhas)
-                || selecionar
-                || contem(n, new String[]{"nova solicitacao",
-                        "solicitacao de corrida",
-                        "viagem encontrada", "corrida encontrada",
-                        "radar de viagens",
-                        // v42: lista real da 99.
-                        "opcoes de corridas",
-                        "toque para selecionar",
-                        // v43: container Flutter sem texto.
-                        "lista de corridas sem texto",
-                        "card uber sem texto exposto",
-                        "card desenhado sem texto exposto",
-                        // v44: card lido por captura + OCR.
-                        "valor lido da tela",
-                        // v61/v62: card agendado (reserva/aba
-                        // 99/notificacao real 08:31).
-                        "solicitacao de agendamento",
-                        "nova solicitacao de agendamento",
-                        "solicitacao de reserva",
-                        "corridas agendadas",
-                        "fique online ate",
-                        "uber reserve"})) {
-            return "oferta";
-        }
-        if (contem(n, FASE_ENCERRADA)) return "encerrada";
-        if (contem(n, FASE_ANDAMENTO)) return "andamento";
-        for (String l : n) {
-            if (l.startsWith("destino de ")) return "andamento";
-        }
-        for (String l : n) {
-            if (l.equals("finalizar") || l.equals("encerrar")) {
-                return "andamento";
-            }
-        }
-        if (contem(n, FASE_ACEITA)) return "aceita";
-        // v27: sinal fraco de corrida ativa (km/h, aviso de
-        // gravacao). Entra na fila e o parser Dart decide: so
-        // atualiza registro aberto, nunca cria sozinho. Sem
-        // aviso visual proprio.
-        if (contem(n, new String[]{"km/h", "a gravacao inicia",
-                "pode gravar por seguranca",
-                "gravacao por seguranca"})) {
-            return "andamento-fraco";
-        }
-        // v43: "Cheguei" e embarque da corrida ja aceita, nao
-        // aceite novo — fase propria no log/fila.
-        for (String l : n) {
-            if (l.equals("cheguei") || l.startsWith("cheguei ")
-                    || l.contains("embarcando passageiro")
-                    || l.startsWith("encontro com ")
-                    || l.contains("chegue antes de")) {
-                return "embarque";
-            }
-        }
-        for (String l : n) {
-            if (l.equals("iniciar")
-                    || l.startsWith("iniciar uber")
-                    || l.startsWith("iniciar comfort")
-                    || l.startsWith("iniciar 99")) {
-                return "aceita";
-            }
-        }
-        return "sem-fase";
+        return ClassificadorFase.faseDaTela(linhas);
     }
 
     private static double maiorValor(List<String> linhas) {
-        // Motor V3: fonte unica (RegrasV3) com filtro de
-        // missao e exclusoes de parcela por token (tarifa base,
-        // parada, espera, R$/km, +R$) sem matar card dinamico.
-        return RegrasV3.maiorValorPrincipal(linhas);
+        return ClassificadorFase.maiorValor(linhas);
     }
 
-
-    /** v59: "1.234,56" | "18,50" | "18.50" (ponto decimal do
-     *  OCR) | "18" -> double; 0 se nao parsear. */
     static double parseValor(String bruto) {
-        try {
-            String t = bruto.trim();
-            if (t.contains(",")) {
-                t = t.replace(".", "").replace(",", ".");
-            }
-            return Double.parseDouble(t);
-        } catch (Exception e) {
-            return 0;
-        }
+        return ClassificadorFase.parseValor(bruto);
     }
 
     private static double maiorKm(List<String> linhas) {
@@ -4174,30 +3597,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
     }
 
     private static String categoriaDaTela(List<String> linhas) {
-        // Vocabulario da fonte unica RegrasV3 (paridade);
-        // ordem = prioridade de exibicao.
-        String[][] mapa = {
-                {"99plus", "99Plus"}, {"99 plus", "99Plus"},
-                {"tipo de corrida plus", "99Plus"},
-                {"99pop", "99Pop"}, {"99 pop", "99Pop"},
-                {"tipo de corrida pop", "99Pop"},
-                {"comfort", "Comfort"},
-                {"uberx", "UberX"}, {"uber x", "UberX"},
-                {"black", "Black"}, {"entrega", "Entrega"}
-        };
-        for (String l : linhas) {
-            String n = norm(l);
-            for (String[] par : mapa) {
-                boolean conhecida = RegrasV3.contemQualquer(n,
-                        RegrasV3.CATEGORIAS_UBER)
-                        || RegrasV3.contemQualquer(n,
-                                RegrasV3.CATEGORIAS_99);
-                if (conhecida && n.contains(par[0])) {
-                    return par[1];
-                }
-            }
-        }
-        return "";
+        return ClassificadorFase.categoriaDaTela(linhas);
     }
 
     private static String brl(double v) {

@@ -121,6 +121,7 @@ dependencies {
     implementation(project(":core:capture-state"))
     implementation(project(":core:telemetry"))
     implementation(project(":core:diagnostics-store"))
+    implementation(project(":core:photo-vault"))
     // Teste nativo JVM das decisoes puras do leitor
     // (android/app/src/test) — nao entra no APK.
     testImplementation("junit:junit:4.13.2")

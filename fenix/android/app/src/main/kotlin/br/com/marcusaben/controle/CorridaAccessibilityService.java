@@ -6,6 +6,8 @@ import br.com.marcusaben.controle.capture.state.DefaultCaptureStateStore;
 import br.com.marcusaben.controle.diagnostics.store.DiagnosticsStorePort;
 import br.com.marcusaben.controle.diagnostics.store.FileDiagnosticsStore;
 import br.com.marcusaben.controle.diagnostics.store.PruneResult;
+import br.com.marcusaben.controle.photo.vault.DefaultPhotoVault;
+import br.com.marcusaben.controle.photo.vault.PhotoVaultPort;
 import br.com.marcusaben.controle.reader.domain.ClassificadorFase;
 import br.com.marcusaben.controle.reader.domain.ContadoresVersaoV3;
 import br.com.marcusaben.controle.reader.domain.DepuradorTecnico;
@@ -642,55 +644,25 @@ public class CorridaAccessibilityService extends AccessibilityService {
         }
         // Compatibilidade so com instalacoes cujo metadata
         // ainda nao identifica slot (legado sem slot).
-        for (String slot : PoliticaCofreFotosV3.PRIORIDADE_PACOTE) {
-            java.io.File f = arquivoSlotFoto(ctx, slot);
-            if (f.exists()) return f;
-        }
-        return new java.io.File(ctx.getFilesDir(),
-                ARQUIVO_IMAGEM_FEEDBACK);
+        return photoVault.primaryFeedbackFile(
+                ctx.getFilesDir(), ARQUIVO_IMAGEM_FEEDBACK);
     }
 
+    private static final PhotoVaultPort photoVault = new DefaultPhotoVault();
+
     static java.io.File arquivoSlotFoto(Context ctx, String slot) {
-        String safe = PoliticaCofreFotosV3.slotValido(slot)
-                ? slot : PoliticaCofreFotosV3.SLOT_OFERTA_UBER;
-        return new java.io.File(ctx.getFilesDir(),
-                "feedback/slot_" + safe + ".jpg.enc");
+        return photoVault.slotFile(ctx.getFilesDir(), slot);
     }
 
     static String resumoSlotsCofreFotos(Context ctx) {
-        StringBuilder b = new StringBuilder();
-        long total = 0;
-        int qtd = 0;
-        for (String slot : PoliticaCofreFotosV3.SLOTS) {
-            java.io.File f = arquivoSlotFoto(ctx, slot);
-            if (f.exists()) {
-                qtd++;
-                total += f.length();
-                if (b.length() > 0) b.append(", ");
-                b.append(slot).append('(').append(f.length())
-                        .append("B)");
-            }
-        }
-        if (qtd == 0) return "cofre V3 vazio (0/4 slots)";
-        return "cofre V3 " + qtd + "/"
-                + PoliticaCofreFotosV3.MAX_FOTOS
-                + " slots, " + total + "/"
-                + PoliticaCofreFotosV3.MAX_BYTES_TOTAL
-                + "B: " + b;
+        return photoVault.slotSummary(ctx.getFilesDir());
     }
 
     static void apagarImagemFeedback(Context ctx) {
         try {
-            for (String slot : PoliticaCofreFotosV3.SLOTS) {
-                java.nio.file.Files.deleteIfExists(
-                        arquivoSlotFoto(ctx, slot).toPath());
-            }
-            java.nio.file.Files.deleteIfExists(new java.io.File(
-                    ctx.getFilesDir(), ARQUIVO_IMAGEM_FEEDBACK)
-                    .toPath());
-            java.nio.file.Files.deleteIfExists(new java.io.File(
-                    ctx.getFilesDir(), ARQUIVO_IMAGEM_LEGADO)
-                    .toPath());
+            photoVault.deleteAllSlotsAndLegacy(
+                    ctx.getFilesDir(), ARQUIVO_IMAGEM_FEEDBACK,
+                    ARQUIVO_IMAGEM_LEGADO);
             SharedPreferences.Editor ed = ctx
                     .getSharedPreferences(PREFS,
                             Context.MODE_PRIVATE).edit()
@@ -701,31 +673,13 @@ public class CorridaAccessibilityService extends AccessibilityService {
                     .remove(KEY_IMAGEM_CYCLE_PENDENTE)
                     .remove(KEY_IMAGEM_PACOTE)
                     .remove(KEY_IMAGEM_TIPO_OFERTA);
-            for (String slot : PoliticaCofreFotosV3.SLOTS) {
-                ed.remove(PoliticaCofreFotosV3.chaveMetadado(
-                        KEY_IMAGEM_VERSAO, slot))
-                        .remove(PoliticaCofreFotosV3
-                                .chaveMetadado(KEY_IMAGEM_MS,
-                                        slot))
-                        .remove(PoliticaCofreFotosV3
-                                .chaveMetadado(
-                                        KEY_IMAGEM_CAPTURE_ID,
-                                        slot))
-                        .remove(PoliticaCofreFotosV3
-                                .chaveMetadado(
-                                        KEY_IMAGEM_CYCLE_ID,
-                                        slot))
-                        .remove(PoliticaCofreFotosV3
-                                .chaveMetadado(
-                                        KEY_IMAGEM_CYCLE_PENDENTE,
-                                        slot))
-                        .remove(PoliticaCofreFotosV3
-                                .chaveMetadado(KEY_IMAGEM_PACOTE,
-                                        slot))
-                        .remove(PoliticaCofreFotosV3
-                                .chaveMetadado(
-                                        KEY_IMAGEM_TIPO_OFERTA,
-                                        slot));
+            java.util.List<String> baseKeys = java.util.Arrays.asList(
+                    KEY_IMAGEM_VERSAO, KEY_IMAGEM_MS,
+                    KEY_IMAGEM_CAPTURE_ID, KEY_IMAGEM_CYCLE_ID,
+                    KEY_IMAGEM_CYCLE_PENDENTE, KEY_IMAGEM_PACOTE,
+                    KEY_IMAGEM_TIPO_OFERTA);
+            for (String k : photoVault.allMetadataKeys(baseKeys)) {
+                ed.remove(k);
             }
             ed.apply();
         } catch (Throwable ignored) {
@@ -734,15 +688,8 @@ public class CorridaAccessibilityService extends AccessibilityService {
 
     static void apagarImagemFeedbackExpirada(Context ctx) {
         try {
-            // Legado JPEG bruto sem cifra: apaga sempre.
-            java.io.File legado = new java.io.File(
+            photoVault.purgeLegacyUnencrypted(
                     ctx.getFilesDir(), ARQUIVO_IMAGEM_LEGADO);
-            if (legado.exists()) {
-                java.nio.file.Files.deleteIfExists(
-                        legado.toPath());
-            }
-            // Motor V3: cofre de 4 slots nao expira por 30 min;
-            // limpeza ocorre na rotina de 10 s pos-envio.
         } catch (Throwable ignored) {
         }
     }

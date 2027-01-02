@@ -315,6 +315,75 @@ void main() {
     expect(result.issues, isNot(contains('distance_ambiguous')));
   });
 
+  test('component included or additional keeps fare ambiguous', () {
+    for (final componentLine in const [
+      'Componente incluso',
+      'Componente adicional',
+    ]) {
+      final result = parser.parse(
+        event(
+          lines: [
+            'UberX',
+            'R\$ 19,10',
+            componentLine,
+            '8 min (3,2 km)',
+            '12 min (6,4 km)',
+          ],
+        ),
+      );
+
+      expect(result.offer!.fare, isNull);
+      expect(result.issues, contains('fare_ambiguous'));
+      expect(result.offer!.extractionAmbiguous, isTrue);
+    }
+  });
+
+  test('calculator overlay cannot contaminate a Radar offer', () {
+    final result = parser.parse(
+      event(
+        offerType: 'radar',
+        lines: const [
+          'UberX',
+          'R\$ 19,10',
+          '8 min (3,2 km)',
+          '12 min (6,4 km)',
+          '12',
+          '×',
+          '3',
+          '=',
+          '36',
+        ],
+      ),
+    );
+
+    expect(result.offer!.kind, OfferKind.radar);
+    expect(result.offer!.fare, isNull);
+    expect(result.offer!.pickupDurationSeconds, isNull);
+    expect(result.offer!.pickupDistanceMeters, isNull);
+    expect(result.issues, contains('calculator_overlay_ambiguous'));
+    expect(result.offer!.extractionAmbiguous, isTrue);
+  });
+
+  test('Negocia never selects the highest of multiple displayed amounts', () {
+    final result = parser.parse(
+      event(
+        offerType: 'radar',
+        lines: const [
+          'Negocia',
+          'UberX',
+          'R\$ 19,10',
+          'R\$ 22,00',
+          '8 min (3,2 km)',
+          '12 min (6,4 km)',
+        ],
+      ),
+    );
+
+    expect(result.offer!.fare, isNull);
+    expect(result.issues, contains('fare_ambiguous'));
+    expect(result.offer!.extractionAmbiguous, isTrue);
+  });
+
   test('OCR source is recorded without retaining image content', () {
     final result = parser.parse(event(captureOrigin: 'ocr'));
     expect(result.offer!.source, CaptureSource.onDeviceOcr);

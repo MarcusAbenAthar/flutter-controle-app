@@ -1,5 +1,8 @@
 import java.io.FileInputStream
 import java.util.Properties
+import org.gradle.api.tasks.testing.TestDescriptor
+import org.gradle.api.tasks.testing.TestOutputEvent
+import org.gradle.api.tasks.testing.TestResult
 
 plugins {
     id("com.android.application")
@@ -125,6 +128,29 @@ dependencies {
     implementation("androidx.credentials:credentials:1.5.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+}
+
+// Diagnostico CI: falha de teste nativo vira annotation visivel.
+tasks.withType<Test>().configureEach {
+    testLogging { events("failed") }
+    afterSuite(
+        KotlinClosure2<TestDescriptor, TestResult, Unit>({ desc, result ->
+            if (desc.parent == null && result.failedTestCount > 0) {
+                println(
+                    "::error::Native tests failed: " +
+                        "${result.failedTestCount}/${result.testCount}"
+                )
+            }
+        })
+    )
+    onOutput(
+        KotlinClosure2<TestDescriptor, TestOutputEvent, Unit>({ _, event ->
+            val msg = event.message.trim()
+            if (msg.isNotEmpty()) {
+                println("::error::" + msg.replace("\n", " | ").take(500))
+            }
+        })
+    )
 }
 
 // Impede gerar artefatos Release sem uma chave de distribuicao valida.

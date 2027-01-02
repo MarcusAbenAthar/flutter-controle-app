@@ -41,12 +41,6 @@ jobs:
         timeout-minutes: 5
         run: flutter pub get
 
-      - name: Diagnose Dart formatter output for OCR parser
-        working-directory: fenix
-        run: |
-          dart format --output=show lib/src/platform/ride_offer_parser.dart > /tmp/ride_offer_parser.formatted.dart
-          diff -u lib/src/platform/ride_offer_parser.dart /tmp/ride_offer_parser.formatted.dart || true
-
       - name: Prepare Gradle wrapper
         working-directory: fenix/android
         timeout-minutes: 2

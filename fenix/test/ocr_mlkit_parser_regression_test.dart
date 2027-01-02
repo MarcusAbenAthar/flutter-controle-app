@@ -10,11 +10,17 @@ void main() {
 
   test('production Dart parser matches labels from real ML Kit OCR', () {
     final resultPath = Platform.environment['FENIX_OCR_RESULTS'];
-    expect(resultPath, isNotNull,
-        reason: 'CI must pull ocr-mlkit-results.jsonl from the emulator');
+    expect(
+      resultPath,
+      isNotNull,
+      reason: 'CI must pull ocr-mlkit-results.jsonl from the emulator',
+    );
     final resultsFile = File(resultPath!);
-    expect(resultsFile.existsSync(), isTrue,
-        reason: 'Missing real ML Kit output: $resultPath');
+    expect(
+      resultsFile.existsSync(),
+      isTrue,
+      reason: 'Missing real ML Kit output: $resultPath',
+    );
 
     final labels = File('test/fixtures/ocr-regression-labels.jsonl')
         .readAsLinesSync()
@@ -32,7 +38,9 @@ void main() {
       'fb16-99-1910',
     });
 
-    final byId = {for (final result in results) result['id'] as String: result};
+    final byId = {
+      for (final result in results) result['id'] as String: result,
+    };
     const parser = PlatformRideOfferParser();
     for (final label in labels) {
       final id = label['id'] as String;
@@ -46,7 +54,7 @@ void main() {
         id: 'ocr-regression-$id',
         occurredAtUtcMs: 1,
         packageName: packageName,
-        textLines: raw.split(RegExp(r'\r?\n')),
+        textLines: raw.split(RegExp(r'\\r?\\n')),
         captureId: 'capture-$id',
         appearanceId: 'appearance-$id',
         identityOrigin: 'card',
@@ -75,7 +83,9 @@ void main() {
       if (actualCents == null) {
         divergences.add('valor principal não extraído');
       } else if (actualCents != expectedCents) {
-        divergences.add('valor: esperado $expectedCents centavos; obtido $actualCents');
+        divergences.add(
+          'valor: esperado $expectedCents centavos; obtido $actualCents',
+        );
       }
       if (actualCents != null && forbidden.contains(actualCents)) {
         divergences.add('valor extraído pertence a nao_e_valor_centavos');
@@ -83,24 +93,36 @@ void main() {
       if (actualKm == null) {
         divergences.add('viagem_km não extraído');
       } else if ((actualKm - expectedKm).abs() > 0.05) {
-        divergences.add('viagem_km: esperado $expectedKm; obtido $actualKm; tolerância 0,05');
+        divergences.add(
+          'viagem_km: esperado $expectedKm; obtido $actualKm; tolerância 0,05',
+        );
       }
       if (actualCategory != expectedCategory) {
-        divergences.add('categoria: esperado $expectedCategory; obtido $actualCategory');
+        divergences.add(
+          'categoria: esperado $expectedCategory; obtido $actualCategory',
+        );
       }
 
       // ignore: avoid_print
       print('OCR_REGRESSION_BEGIN $id');
       // ignore: avoid_print
-      print('OCR_RAW_BEGIN\n$raw\nOCR_RAW_END');
+      print('OCR_RAW_BEGIN\\n$raw\\nOCR_RAW_END');
       // ignore: avoid_print
-      print('PARSER_RESULT status=${parsed.status.name} cents=$actualCents km=$actualKm category=$actualCategory issues=${parsed.issues}');
+      print(
+        'PARSER_RESULT status=${parsed.status.name} cents=$actualCents '
+        'km=$actualKm category=$actualCategory issues=${parsed.issues}',
+      );
       // ignore: avoid_print
-      print('LABEL_EXPECTED cents=$expectedCents km=$expectedKm category=$expectedCategory nao_e_valor=$forbidden');
+      print(
+        'LABEL_EXPECTED cents=$expectedCents km=$expectedKm '
+        'category=$expectedCategory nao_e_valor=$forbidden',
+      );
       // ignore: avoid_print
       print('DIVERGENCES=$divergences');
       // ignore: avoid_print
-      print('VERDICT=${divergences.isEmpty ? 'APROVADO' : 'REPROVADO'}');
+      print(
+        'VERDICT=${divergences.isEmpty ? 'APROVADO' : 'REPROVADO'}',
+      );
       expect(divergences, isEmpty, reason: '$id: $divergences');
     }
   });

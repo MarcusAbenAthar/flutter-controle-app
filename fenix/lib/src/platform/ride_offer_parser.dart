@@ -67,6 +67,9 @@ class PlatformRideOfferParser {
     }
 
     final lines = event.textLines;
+    final calculatorOverlay =
+        event.offerType == 'radar' && _hasCalculatorOverlay(lines);
+    final isNegocia = _hasNegociaMarker(lines);
     final fareTokens = <String>[];
     for (final line in lines) {
       final matches = RegExp(
@@ -74,8 +77,8 @@ class PlatformRideOfferParser {
         caseSensitive: false,
       ).allMatches(line);
       for (final match in matches) {
-        // Rates and separately itemized supplements are not the card fare.
-        // Keep this defense in Dart even when native OCR filters already ran.
+        // Rates and separately itemized/included/additional supplements are
+        // skipped instead of poisoning the card's primary fare.
         if (_isRateSuffix(line.substring(match.end)) ||
             _isNonFareAmountLine(line)) {
           continue;
@@ -92,13 +95,13 @@ class PlatformRideOfferParser {
         parsedFares.length == 1 &&
         parsedFares.single.cents >= 300 &&
         parsedFares.single.cents <= 60000;
-    final fare = fareTokens.length == 1 && fareIsInRange
+    final fare = !calculatorOverlay && fareTokens.length == 1 && fareIsInRange
         ? parsedFares.single
         : null;
 
     final durations = <int>[];
     final distances = <int>[];
-    for (final line in lines) {
+    for (final line in calculatorOverlay ? const <String>[] : lines) {
       for (final match in RegExp(
         r'([0-9]+(?:[.,][0-9]+)?)\s*(?:min|minuto|minutos)\b',
         caseSensitive: false,
@@ -127,12 +130,16 @@ class PlatformRideOfferParser {
     final categoryResult = _extractCategory(lines, platform);
     final category = categoryResult.category;
     final localities = _extractLocalities(lines);
+    final stopsCount = _extractStopsCount(lines);
     final issues = <String>[];
     if (categoryResult.ambiguous) issues.add('category_ambiguous');
-    if (fareTokens.isEmpty) {
+    if (calculatorOverlay) issues.add('calculator_overlay_ambiguous');
+    if (calculatorOverlay) {
+      // Fail closed: calculator overlay cannot contaminate the primary fare.
+    } else if (fareTokens.isEmpty) {
       issues.add('fare_missing');
     } else if (fareTokens.length > 1) {
-      issues.add('fare_ambiguous');
+      issues.add(isNegocia ? 'negocia_fare_ambiguous' : 'fare_ambiguous');
     } else if (parsedFares.isEmpty) {
       issues.add('fare_invalid');
     } else if (!fareIsInRange) {
@@ -146,6 +153,39 @@ class PlatformRideOfferParser {
         ? CaptureSource.onDeviceOcr
         : CaptureSource.accessibilityTree;
 
+    final ratePerKmCents = _extractRatePerKmCents(lines);
+    final singleLegIsTripByRateProof =
+        !calculatorOverlay &&
+        distances.length == 1 &&
+        fare != null &&
+        ratePerKmCents != null &&
+        _isSingleLegConsistentWithTripFare(
+          legMeters: distances.single,
+          fareCents: fare.cents,
+          ratePerKmCents: ratePerKmCents,
+        );
+
+    final pickupDistanceMeters = distances.isEmpty
+        ? null
+        : singleLegIsTripByRateProof
+        ? null
+        : distances.first;
+    final tripDistanceMeters = distances.length > 1
+        ? distances[1]
+        : singleLegIsTripByRateProof
+        ? distances.single
+        : null;
+    final pickupDurationSeconds = durations.isEmpty
+        ? null
+        : singleLegIsTripByRateProof && durations.length == 1
+        ? null
+        : durations.first;
+    final tripDurationSeconds = durations.length > 1
+        ? durations[1]
+        : singleLegIsTripByRateProof && durations.length == 1
+        ? durations.single
+        : null;
+
     final offer = OfferSnapshot(
       captureId: captureId,
       appearanceId: appearanceId,
@@ -154,13 +194,14 @@ class PlatformRideOfferParser {
       capturedAtUtcMs: event.occurredAtUtcMs,
       source: source,
       fare: fare,
-      pickupDistanceMeters: distances.isNotEmpty ? distances.first : null,
-      tripDistanceMeters: distances.length > 1 ? distances[1] : null,
-      pickupDurationSeconds: durations.isNotEmpty ? durations.first : null,
-      tripDurationSeconds: durations.length > 1 ? durations[1] : null,
+      pickupDistanceMeters: pickupDistanceMeters,
+      tripDistanceMeters: tripDistanceMeters,
+      pickupDurationSeconds: pickupDurationSeconds,
+      tripDurationSeconds: tripDurationSeconds,
       category: category,
       pickupLocality: localities.isNotEmpty ? localities.first : null,
       destinationLocality: localities.length > 1 ? localities[1] : null,
+      stopsCount: stopsCount,
       extractionAmbiguous:
           issues.any((issue) => issue != 'offer_kind_unproven') ||
           kind == OfferKind.unknown,
@@ -172,6 +213,86 @@ class PlatformRideOfferParser {
       offer: offer,
       issues: List.unmodifiable(issues),
     );
+  }
+
+  int? _extractRatePerKmCents(List<String> lines) {
+    final pattern = RegExp(
+      r'R\s*\$\s*([0-9][0-9.,]*)\s*(?:/\s*km\b|por\s+km\b)',
+      caseSensitive: false,
+    );
+    for (final line in lines) {
+      final match = pattern.firstMatch(line);
+      if (match != null) {
+        final money = _moneyParser.parse('R\$ ${match.group(1)!}');
+        if (money != null && money.cents > 0) return money.cents;
+      }
+    }
+    return null;
+  }
+
+  /// Promotes a lone distance leg to trip distance only when the card's own
+  /// fare and displayed R$/km mathematically prove a missing short pickup leg:
+  /// impliedTotalKm = fare / ratePerKm must cover the leg within 15% and leave
+  /// at most 4.0 km for an omitted pickup leg.
+  bool _isSingleLegConsistentWithTripFare({
+    required int legMeters,
+    required int fareCents,
+    required int ratePerKmCents,
+  }) {
+    if (legMeters <= 0 || fareCents <= 0 || ratePerKmCents <= 0) return false;
+    final legKm = legMeters / 1000.0;
+    final impliedTotalKm = fareCents / ratePerKmCents;
+    final gapKm = impliedTotalKm - legKm;
+    return legKm <= impliedTotalKm * 1.15 && gapKm >= -0.5 && gapKm <= 4.0;
+  }
+
+  bool _hasNegociaMarker(List<String> lines) => lines.any(
+    (line) => RegExp(r'\bnegocia\b', caseSensitive: false).hasMatch(line),
+  );
+
+  int _extractStopsCount(List<String> lines) {
+    final pattern = RegExp(
+      r'(?:com\s+)?([1-9])\s*parada(?:\(s\)|s)?\b',
+      caseSensitive: false,
+    );
+    for (final line in lines) {
+      final match = pattern.firstMatch(line);
+      if (match != null) {
+        return int.tryParse(match.group(1)!) ?? 0;
+      }
+    }
+    return 0;
+  }
+
+  bool _hasCalculatorOverlay(List<String> lines) {
+    final normalized = lines.map((line) => line.trim()).toList();
+    if (normalized.any(
+      (line) => RegExp(
+        r'^(?:calculadora|calculator)$',
+        caseSensitive: false,
+      ).hasMatch(line),
+    )) {
+      return true;
+    }
+    final hasExplicitCalcKey = normalized.any(
+      (line) => RegExp(
+        r'^(?:[×÷=]|AC|CE|DEL|⌫)$',
+        caseSensitive: false,
+      ).hasMatch(line),
+    );
+    if (!hasExplicitCalcKey) return false;
+    final controls = normalized
+        .where(
+          (line) => RegExp(
+            r'^(?:[+\-−×÷*/=]|AC|CE|DEL|C|⌫)$',
+            caseSensitive: false,
+          ).hasMatch(line),
+        )
+        .length;
+    final numericButtons = normalized
+        .where((line) => RegExp(r'^\d+(?:[.,]\d+)?$').hasMatch(line))
+        .length;
+    return controls >= 2 && numericButtons >= 2;
   }
 
   bool _isRateSuffix(String suffix) {
@@ -191,7 +312,8 @@ class PlatformRideOfferParser {
         .replaceAll(RegExp(r'[ú]'), 'u')
         .replaceAll('ç', 'c');
     return RegExp(
-      r'\b(?:espera|tarifa\s+base|taxa\s+de\s+parada)\b',
+      r'\b(?:espera|tarifa\s+base|taxa\s+de\s+parada|componente\s+(?:inclus[oa]s?|adicional(?:is)?)|adicional\s+inclus[oa]s?)\b'
+      r'|\binclus[oa]s?\b|\badicional(?:is)?\b',
     ).hasMatch(normalized);
   }
 

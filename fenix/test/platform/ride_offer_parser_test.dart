@@ -315,6 +315,136 @@ void main() {
     expect(result.issues, isNot(contains('distance_ambiguous')));
   });
 
+  test('included or additional line does not drop a clean primary fare', () {
+    for (final componentLine in const [
+      'Componente incluso',
+      'Componente adicional',
+      'Adicional incluso R\$ 2,50',
+      'Incluso',
+      'Adicional R\$ 1,20',
+    ]) {
+      final result = parser.parse(
+        event(
+          lines: [
+            'UberX',
+            'R\$ 19,10',
+            componentLine,
+            '8 min (3,2 km)',
+            '12 min (6,4 km)',
+          ],
+        ),
+      );
+
+      expect(result.offer!.fare?.cents, 1910);
+      expect(result.issues, isNot(contains('fare_ambiguous')));
+      expect(result.offer!.extractionAmbiguous, isFalse);
+    }
+  });
+
+  test('calculator overlay cannot contaminate a Radar offer', () {
+    final result = parser.parse(
+      event(
+        offerType: 'radar',
+        lines: const [
+          'UberX',
+          'R\$ 19,10',
+          '8 min (3,2 km)',
+          '12 min (6,4 km)',
+          '12',
+          '×',
+          '3',
+          '=',
+          '36',
+        ],
+      ),
+    );
+
+    expect(result.offer!.kind, OfferKind.radar);
+    expect(result.offer!.fare, isNull);
+    expect(result.offer!.pickupDurationSeconds, isNull);
+    expect(result.offer!.pickupDistanceMeters, isNull);
+    expect(result.issues, contains('calculator_overlay_ambiguous'));
+    expect(result.offer!.extractionAmbiguous, isTrue);
+  });
+
+  test('calculator overlay does not drop a clean Radar card', () {
+    final result = parser.parse(
+      event(
+        offerType: 'radar',
+        lines: const [
+          'Radar de viagens',
+          'UberX',
+          'R\$ 19,10',
+          '+',
+          '-',
+          '2',
+          '8',
+          '8 min (3,2 km)',
+          '12 min (6,4 km)',
+        ],
+      ),
+    );
+
+    expect(result.offer!.kind, OfferKind.radar);
+    expect(result.offer!.fare?.cents, 1910);
+    expect(result.offer!.tripDistanceMeters, 6400);
+    expect(result.issues, isNot(contains('calculator_overlay_ambiguous')));
+    expect(result.offer!.extractionAmbiguous, isFalse);
+  });
+
+  test('stops count is extracted from card lines', () {
+    final oneStop = parser.parse(
+      event(
+        package: 'com.app99.driver',
+        offerType: 'lista',
+        lines: const [
+          '99Pop',
+          'R\$ 19,10',
+          '9 min (2,7 km)',
+          '1 parada(s)',
+          '19 min (7,9 km)',
+        ],
+      ),
+    );
+    expect(oneStop.offer!.stopsCount, 1);
+
+    final twoStops = parser.parse(
+      event(
+        lines: const [
+          'UberX',
+          'R\$ 25,00',
+          'com 2 paradas',
+          '4 min (1,2 km)',
+          '15 min (8,0 km)',
+        ],
+      ),
+    );
+    expect(twoStops.offer!.stopsCount, 2);
+
+    final noStops = parser.parse(event());
+    expect(noStops.offer!.stopsCount, 0);
+  });
+
+  test('Negocia never selects the highest of multiple displayed amounts', () {
+    final result = parser.parse(
+      event(
+        offerType: 'radar',
+        lines: const [
+          'Negocia',
+          'UberX',
+          'R\$ 19,10',
+          'R\$ 22,00',
+          '8 min (3,2 km)',
+          '12 min (6,4 km)',
+        ],
+      ),
+    );
+
+    expect(result.offer!.fare, isNull);
+    expect(result.issues, contains('negocia_fare_ambiguous'));
+    expect(result.offer!.extractionAmbiguous, isTrue);
+  });
+
   test('OCR source is recorded without retaining image content', () {
     final result = parser.parse(event(captureOrigin: 'ocr'));
     expect(result.offer!.source, CaptureSource.onDeviceOcr);
@@ -343,6 +473,41 @@ void main() {
       parser.parse(event(appearanceId: 'appearance with spaces')).status,
       OfferParseStatus.missingAppearanceIdentity,
     );
+  });
+
+  test('single distance leg promotes to trip only when R\$/km proves it', () {
+    // Matches real fb13-uber-1390 OCR where pickup "2 min (648 m)" was omitted:
+    // 13.90 / 1.91 = 7.28 km; gap over 6.6 km is 0.68 km (plausible short pickup).
+    final proven = parser.parse(
+      event(
+        lines: const [
+          'Pgto. no app',
+          'R\$13,90 1,7x',
+          'R\$1,91/km',
+          '13 min (6.6 km)',
+        ],
+      ),
+    );
+    expect(proven.offer!.pickupDistanceMeters, isNull);
+    expect(proven.offer!.tripDistanceMeters, 6600);
+    expect(proven.offer!.pickupDurationSeconds, isNull);
+    expect(proven.offer!.tripDurationSeconds, 780);
+
+    // Pickup-only leg: 18.50 / 2.00 = 9.25 km; gap over 1.2 km is 8.05 km (> 4 km).
+    final pickupOnly = parser.parse(
+      event(
+        lines: const ['UberX', 'R\$ 18,50', 'R\$ 2,00/km', '4 min (1,2 km)'],
+      ),
+    );
+    expect(pickupOnly.offer!.pickupDistanceMeters, 1200);
+    expect(pickupOnly.offer!.tripDistanceMeters, isNull);
+
+    // Without R\$/km rate proof, never promote a lone leg.
+    final noRate = parser.parse(
+      event(lines: const ['UberX', 'R\$ 13,90', '13 min (6.6 km)']),
+    );
+    expect(noRate.offer!.pickupDistanceMeters, 6600);
+    expect(noRate.offer!.tripDistanceMeters, isNull);
   });
 
   test('non-card identity cannot become an appearance', () {

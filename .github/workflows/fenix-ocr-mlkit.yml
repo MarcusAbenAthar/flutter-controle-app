@@ -62,17 +62,15 @@ jobs:
       - name: Run real ML Kit OCR on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         timeout-minutes: 18
-        env:
-          ANDROID_I_WANT_MY_TCG: 'yes'
         with:
-          api-level: 30
+          api-level: 35
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          cores: 2
-          emulator-boot-timeout: 360
+          cores: 4
+          emulator-boot-timeout: 240
           disable-animations: true
-          emulator-options: -no-window -gpu off -no-snapshot -noaudio -no-boot-anim -no-metrics -memory 2048
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -memory 2048
           working-directory: fenix/android
           script: |
             bash -c 'set -uo pipefail; mkdir -p ../build; adb wait-for-device; api=""; for i in $(seq 1 60); do api=$(adb shell getprop ro.build.version.sdk 2>/dev/null | tr -d "\\r" || true); if [ -n "$api" ]; then break; fi; adb reconnect offline >/dev/null 2>&1 || true; sleep 2; done; if [ -z "$api" ]; then echo "Emulator ADB health check failed: API level unavailable"; exit 1; fi; echo "Emulator API level: $api"; set +e; timeout 12m ./gradlew :app:connectedDiretaDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=br.com.marcusaben.controle.OcrMlKitRegressionTest --no-daemon --console=plain --stacktrace 2>&1 | tee ../build/gradle-instrumentation.log; test_status=${PIPESTATUS[0]}; adb pull /sdcard/Android/data/br.com.marcusaben.controle/files/ocr-mlkit-results.jsonl ../build/ocr-mlkit-results.jsonl 2>&1 | tee ../build/adb-pull.log; pull_status=${PIPESTATUS[0]}; if [ "$test_status" -ne 0 ]; then exit "$test_status"; fi; exit "$pull_status"'
@@ -86,8 +84,8 @@ jobs:
             fenix/build/ocr-mlkit-results.jsonl
             fenix/build/gradle-instrumentation.log
             fenix/build/adb-pull.log
-            fenix/android/app/build/reports/androidTests/connected/debug/flavors/direta/
-            fenix/android/app/build/outputs/androidTest-results/connected/direta/
+            fenix/android/app/build/reports/androidTests/connected/debug/flavors/direta/index.html
+            fenix/android/app/build/outputs/androidTest-results/connected/direta/*.xml
           if-no-files-found: warn
           retention-days: 14
 

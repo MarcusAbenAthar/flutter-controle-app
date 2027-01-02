@@ -95,7 +95,8 @@ class PlatformRideOfferParser {
         parsedFares.length == 1 &&
         parsedFares.single.cents >= 300 &&
         parsedFares.single.cents <= 60000;
-    final fare = !calculatorOverlay &&
+    final fare =
+        !calculatorOverlay &&
             !componentFareAmbiguous &&
             fareTokens.length == 1 &&
             fareIsInRange

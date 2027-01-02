@@ -20,16 +20,17 @@ jobs:
   mlkit-instrumentation:
     name: ML Kit real OCR / 3 sanitized photos
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 30
     steps:
       - name: Checkout exact tested SHA
         uses: actions/checkout@v4
 
-      - name: Set up Java 17
+      - name: Set up Java 17 with Gradle cache
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -40,10 +41,12 @@ jobs:
 
       - name: Resolve Flutter dependencies
         working-directory: fenix
+        timeout-minutes: 5
         run: flutter pub get
 
       - name: Prepare Gradle wrapper
         working-directory: fenix/android
+        timeout-minutes: 2
         shell: bash
         run: |
           set -euo pipefail
@@ -56,44 +59,96 @@ jobs:
             find "$GW" -name 'gradle-wrapper.jar' -exec cp {} gradle/wrapper/ \;
           test -s gradle/wrapper/gradle-wrapper.jar
           chmod +x ./gradlew
+          mkdir -p ../build
+          printf 'sha=%s\n' "$GITHUB_SHA" > ../build/instrumentation-metadata.txt
 
       - name: Run real ML Kit OCR on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 25
+        env:
+          ANDROID_I_WANT_MY_TCG: 'yes'
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
           profile: pixel_2
+          cores: 4
+          emulator-boot-timeout: 240
           disable-animations: true
+          disable-linux-hw-accel: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics
           working-directory: fenix/android
           script: |
-            set -euo pipefail
-            set +e
-            ./gradlew :app:connectedDiretaDebugAndroidTest \
-              -Pandroid.testInstrumentationRunnerArguments.class=br.com.marcusaben.controle.OcrMlKitRegressionTest \
-              --stacktrace
-            test_status=$?
+            set -uo pipefail
             mkdir -p ../build
-            adb pull /sdcard/Android/data/br.com.marcusaben.controle/files/ocr-mlkit-results.jsonl ../build/ocr-mlkit-results.jsonl
-            pull_status=$?
+            set +e
+            timeout 12m ./gradlew :app:connectedDiretaDebugAndroidTest \
+              -Pandroid.testInstrumentationRunnerArguments.class=br.com.marcusaben.controle.OcrMlKitRegressionTest \
+              --no-daemon --console=plain --stacktrace 2>&1 | tee ../build/gradle-instrumentation.log
+            test_status=${PIPESTATUS[0]}
+            adb pull /sdcard/Android/data/br.com.marcusaben.controle/files/ocr-mlkit-results.jsonl ../build/ocr-mlkit-results.jsonl 2>&1 | tee ../build/adb-pull.log
+            pull_status=${PIPESTATUS[0]}
             if [ "$test_status" -ne 0 ]; then exit "$test_status"; fi
             exit "$pull_status"
+
+      - name: Upload raw OCR and instrumentation diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fenix-ocr-instrumentation-${{ github.sha }}
+          path: |
+            fenix/build/
+            fenix/android/app/build/reports/androidTests/
+            fenix/android/app/build/outputs/androidTest-results/
+          if-no-files-found: warn
+          retention-days: 14
+
+  parser-comparison:
+    name: Production parser vs labels
+    runs-on: ubuntu-latest
+    needs: mlkit-instrumentation
+    if: always()
+    timeout-minutes: 12
+    steps:
+      - name: Checkout exact tested SHA
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.4'
+          channel: stable
+          cache: true
+
+      - name: Resolve Flutter dependencies
+        working-directory: fenix
+        timeout-minutes: 5
+        run: flutter pub get
+
+      - name: Download instrumentation output even after failure
+        if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: fenix-ocr-instrumentation-${{ github.sha }}
+          path: fenix/build
+          merge-multiple: true
 
       - name: Compare real OCR output with production Dart parser
         if: always()
         working-directory: fenix
+        timeout-minutes: 5
         env:
           FENIX_OCR_RESULTS: build/ocr-mlkit-results.jsonl
-        run: flutter test --reporter expanded test/ocr_mlkit_parser_regression_test.dart
+        run: |
+          set -o pipefail
+          flutter test --reporter expanded test/ocr_mlkit_parser_regression_test.dart 2>&1 | tee build/parser-comparison.log
 
-      - name: Upload OCR instrumentation reports
+      - name: Upload parser comparison report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: fenix-ocr-mlkit-${{ github.sha }}
-          path: |
-            fenix/android/app/build/reports/androidTests/
-            fenix/android/app/build/outputs/androidTest-results/
-            fenix/build/ocr-mlkit-results.jsonl
+          name: fenix-ocr-parser-comparison-${{ github.sha }}
+          path: fenix/build/parser-comparison.log
           if-no-files-found: warn
           retention-days: 14

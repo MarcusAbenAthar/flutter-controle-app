@@ -8,6 +8,8 @@ import br.com.marcusaben.controle.diagnostics.store.FileDiagnosticsStore;
 import br.com.marcusaben.controle.diagnostics.store.PruneResult;
 import br.com.marcusaben.controle.photo.vault.DefaultPhotoVault;
 import br.com.marcusaben.controle.photo.vault.PhotoVaultPort;
+import br.com.marcusaben.controle.queue.DefaultQueuePolicy;
+import br.com.marcusaben.controle.queue.QueuePort;
 import br.com.marcusaben.controle.reader.domain.ClassificadorFase;
 import br.com.marcusaben.controle.reader.domain.ContadoresVersaoV3;
 import br.com.marcusaben.controle.reader.domain.DepuradorTecnico;
@@ -3015,6 +3017,8 @@ public class CorridaAccessibilityService extends AccessibilityService {
         }
     }
 
+    private static final QueuePort queuePolicy = new DefaultQueuePolicy();
+
     private int prioridadeEventoFila(JSONObject evento) {
         JSONArray textos = evento.optJSONArray("textos");
         List<String> linhas = new ArrayList<>();
@@ -3024,16 +3028,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
                 if (!texto.isEmpty()) linhas.add(texto);
             }
         }
-        // Mesma fase com olho do enfileirarInterno (parcial
-        // 4): prioridade nao diverge da classificacao viva.
-        String fase = classificarFaseComOlho(
-                evento.optString("pacote", ""), linhas);
-        if ("andamento".equals(fase)) return 1;
-        if ("oferta".equals(fase) || "aceita".equals(fase)
-                || "embarque".equals(fase) || "encerrada".equals(fase)
-                || "cancelada".equals(fase)
-                || "espera".equals(fase)) return 2;
-        return 0;
+        return queuePolicy.eventPriority(evento.optString("pacote", ""), linhas);
     }
 
     private void enfileirarInterno(String pacote, List<String> linhas,
@@ -3558,29 +3553,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
 
     private static String textoAviso(String app, String categoria,
             double valor, double km) {
-        StringBuilder texto = new StringBuilder(app);
-        if (categoria != null && !categoria.isEmpty()) {
-            texto.append(" ").append(categoria);
-        }
-        if (valor > 0) {
-            texto.append(" \u2022 ").append(brl(valor));
-        } else {
-            // Honesto: o valor nasce no card; sem card capturado
-            // nao ha promessa de valor no fim.
-            texto.append(" \u2022 valor do card n\u00e3o capturado"
-                    + " \u2014 conferir");
-        }
-        if (km > 0) {
-            texto.append(" \u2022 ").append(String.format(
-                    Locale.forLanguageTag("pt-BR"), "%.1f km", km)
-                    .replace(".", ","));
-            if (valor > 0) {
-                texto.append(" \u2022 ").append(brl(valor / km))
-                        .append("/km");
-            }
-        }
-        texto.append(" \u2022 em andamento");
-        return texto.toString();
+        return queuePolicy.noticeText(app, categoria, valor, km);
     }
 
     private String ultimoAvisoNaoProjetado = "";

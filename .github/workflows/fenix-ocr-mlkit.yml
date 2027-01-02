@@ -19,8 +19,8 @@ concurrency:
 jobs:
   mlkit-instrumentation:
     name: ML Kit real OCR / 3 sanitized photos
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    runs-on: macos-14
+    timeout-minutes: 25
     steps:
       - name: Checkout exact tested SHA
         uses: actions/checkout@v4
@@ -64,18 +64,15 @@ jobs:
 
       - name: Run real ML Kit OCR on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
-        timeout-minutes: 25
-        env:
-          ANDROID_I_WANT_MY_TCG: 'yes'
+        timeout-minutes: 18
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
           profile: pixel_2
           cores: 4
-          emulator-boot-timeout: 240
+          emulator-boot-timeout: 180
           disable-animations: true
-          disable-linux-hw-accel: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics
           working-directory: fenix/android
           script: |

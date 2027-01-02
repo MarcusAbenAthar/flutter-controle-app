@@ -38,9 +38,7 @@ void main() {
       'fb16-99-1910',
     });
 
-    final byId = {
-      for (final result in results) result['id'] as String: result,
-    };
+    final byId = {for (final result in results) result['id'] as String: result};
     const parser = PlatformRideOfferParser();
     for (final label in labels) {
       final id = label['id'] as String;
@@ -120,9 +118,7 @@ void main() {
       // ignore: avoid_print
       print('DIVERGENCES=$divergences');
       // ignore: avoid_print
-      print(
-        'VERDICT=${divergences.isEmpty ? 'APROVADO' : 'REPROVADO'}',
-      );
+      print('VERDICT=${divergences.isEmpty ? 'APROVADO' : 'REPROVADO'}');
       expect(divergences, isEmpty, reason: '$id: $divergences');
     }
   });

@@ -1,5 +1,8 @@
 package br.com.marcusaben.controle;
 
+import br.com.marcusaben.controle.reader.domain.DetectorOferta;
+import br.com.marcusaben.controle.reader.domain.LeitorDecisoes;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;

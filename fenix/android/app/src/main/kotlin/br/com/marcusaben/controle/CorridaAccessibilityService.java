@@ -1,5 +1,14 @@
 package br.com.marcusaben.controle;
 
+import br.com.marcusaben.controle.reader.domain.ContadoresVersaoV3;
+import br.com.marcusaben.controle.reader.domain.DetectorDerivaLayoutV3;
+import br.com.marcusaben.controle.reader.domain.DetectorOferta;
+import br.com.marcusaben.controle.reader.domain.LeitorDecisoes;
+import br.com.marcusaben.controle.reader.domain.OlhosV3;
+import br.com.marcusaben.controle.reader.domain.PoliticaCofreFotosV3;
+import br.com.marcusaben.controle.reader.domain.PortaoColetaV3;
+import br.com.marcusaben.controle.reader.domain.RegrasV3;
+
 import android.Manifest;
 import android.accessibilityservice.AccessibilityService;
 import android.content.BroadcastReceiver;

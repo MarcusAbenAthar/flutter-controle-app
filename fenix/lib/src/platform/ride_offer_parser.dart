@@ -221,9 +221,8 @@ class PlatformRideOfferParser {
 
   bool _isRateSuffix(String suffix) {
     final normalized = suffix.trimLeft().toLowerCase();
-    return RegExp(
-      r'^(?:/\s*(?:km|min)\b|por\s+(?:km|min)\b)',
-    ).hasMatch(normalized);
+    return RegExp(r'^(?:/\s*(?:km|min)\b|por\s+(?:km|min)\b)')
+        .hasMatch(normalized);
   }
 
   bool _isNonFareAmountLine(String line) {
@@ -235,9 +234,8 @@ class PlatformRideOfferParser {
         .replaceAll(RegExp(r'[óôõ]'), 'o')
         .replaceAll(RegExp(r'[ú]'), 'u')
         .replaceAll('ç', 'c');
-    return RegExp(
-      r'\b(?:espera|tarifa\s+base|taxa\s+de\s+parada)\b',
-    ).hasMatch(normalized);
+    return RegExp(r'\b(?:espera|tarifa\s+base|taxa\s+de\s+parada)\b')
+        .hasMatch(normalized);
   }
 
   List<Locality> _extractLocalities(List<String> lines) {
@@ -281,9 +279,8 @@ class PlatformRideOfferParser {
         ),
         '',
       );
-      final match = RegExp(
-        r'^(.{2,45}?),\s*(.{2,45}?)\s*[-/]\s*([A-Za-z]{2})$',
-      ).firstMatch(line);
+      final match = RegExp(r'^(.{2,45}?),\s*(.{2,45}?)\s*[-/]\s*([A-Za-z]{2})$')
+          .firstMatch(line);
       if (match == null) continue;
       final neighborhood = match.group(1)!.trim();
       final municipality = match.group(2)!.trim();

@@ -72,6 +72,21 @@ public class MotorV3Test {
     }
 
     @Test
+    public void maiorValorPrincipalPulaElementoNuloSemNpe() {
+        // Regressao da migracao Java->Kotlin: o Java pulava
+        // elemento null; a primeira versao Kotlin chamava
+        // isEmpty() direto e estourava NPE com lista do Java.
+        assertEquals(13.90, RegrasV3.maiorValorPrincipal(Arrays.asList(
+                null,
+                "Exclusivo",
+                "R$ 13,90",
+                "13 min (6,6 km)",
+                "Aceitar")), 0.001);
+        assertFalse(RegrasV3.ehCard99SemBotao(Arrays.asList(
+                null, "R$19,10", "R$1,80 por km")));
+    }
+
+    @Test
     public void olhoUberE99ReconhecemOsDoisSemContaminacao() {
         OlhosV3.LeituraOlho uberExclusiva = OlhosV3.avaliar(
                 "com.ubercab.driver",

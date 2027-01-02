@@ -358,7 +358,9 @@ object RegrasV3 {
         if (ehTelaMissaoOuPromocao(linhas)) return 0.0
         var maior = 0.0
         for (l in linhas) {
-            if (l.isEmpty() || linhaExcluidaCardOferta(l)) continue
+            // Paridade com o Java: elemento null e pulado, nunca NPE
+            // (lista vinda da arvore/OCR pode trazer null do Java).
+            if (l.isNullOrEmpty() || linhaExcluidaCardOferta(l)) continue
             val m = RE_VALOR.matcher(l)
             while (m.find()) {
                 if (tokenValorExcluido(l, m.start(), m.end())) continue
@@ -390,6 +392,7 @@ object RegrasV3 {
         var porKm = false
         var padroes = 0
         for (l in linhas) {
+            if (l.isNullOrEmpty()) continue
             val n = norm(l)
             if (n.contains("por km") && n.contains("r$")) porKm = true
             val m = RE_MIN_KM.matcher(l)

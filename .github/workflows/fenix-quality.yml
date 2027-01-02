@@ -52,10 +52,6 @@ jobs:
           cd fenix
           dart run tool/evaluate_reader_photos.dart "$BASE/labels.jsonl" > /tmp/leitor-extracoes.jsonl
           python3 "$BASE/ferramentas/avaliar.py" /tmp/leitor-extracoes.jsonl
-      - name: Diagnose OCR regression test formatter output
-        run: |
-          dart format --output=show test/ocr_mlkit_parser_regression_test.dart > /tmp/ocr-regression-test.formatted.dart
-          diff -u test/ocr_mlkit_parser_regression_test.dart /tmp/ocr-regression-test.formatted.dart || true
       - name: Format, analyze and test
         run: bash tool/verify.sh
       - name: Native Android unit tests

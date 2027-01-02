@@ -16,7 +16,7 @@ concurrency:
 jobs:
   mlkit-instrumentation:
     name: ML Kit real OCR / 3 sanitized photos
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 25
     steps:
       - name: Checkout exact tested SHA

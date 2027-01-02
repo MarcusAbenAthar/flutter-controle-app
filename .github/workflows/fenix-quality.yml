@@ -51,6 +51,10 @@ jobs:
           cd fenix
           dart run tool/evaluate_reader_photos.dart "$BASE/labels.jsonl" > /tmp/leitor-extracoes.jsonl
           python3 "$BASE/ferramentas/avaliar.py" /tmp/leitor-extracoes.jsonl
+      - name: Diagnose Dart formatter output for OCR parser
+        run: |
+          dart format --output=show lib/src/platform/ride_offer_parser.dart > /tmp/ride_offer_parser.formatted.dart
+          diff -u lib/src/platform/ride_offer_parser.dart /tmp/ride_offer_parser.formatted.dart || true
       - name: Format, analyze and test
         run: bash tool/verify.sh
       - name: Native Android unit tests

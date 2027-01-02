@@ -143,11 +143,15 @@ tasks.withType<Test>().configureEach {
             }
         })
     )
-    onOutput(
-        KotlinClosure2<TestDescriptor, TestOutputEvent, Unit>({ _, event ->
-            val msg = event.message.trim()
-            if (msg.isNotEmpty()) {
-                println("::error::" + msg.replace("\n", " | ").take(500))
+    afterTest(
+        KotlinClosure2<TestDescriptor, TestResult, Unit>({ desc, result ->
+            if (result.failedTestCount > 0) {
+                val ex = result.exceptions.firstOrNull()
+                println(
+                    "::error::FAILED ${desc.className}.${desc.name}: " +
+                        (ex?.message ?: ex?.toString() ?: "sem excecao")
+                            .replace("\n", " | ").take(500)
+                )
             }
         })
     )

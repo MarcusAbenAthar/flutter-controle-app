@@ -1,6 +1,9 @@
 name: Fenix OCR ML Kit regression
 
 on:
+  push:
+    branches:
+      - test/ocr-mlkit-regressao-3fotos
   pull_request:
     branches:
       - 'fênix'

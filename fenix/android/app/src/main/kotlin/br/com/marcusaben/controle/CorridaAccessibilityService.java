@@ -29,6 +29,8 @@ import br.com.marcusaben.controle.telemetry.DefaultTelemetryEngine;
 import br.com.marcusaben.controle.telemetry.OfferSeenResult;
 import br.com.marcusaben.controle.telemetry.TaxonomyEvent;
 import br.com.marcusaben.controle.telemetry.TelemetryPort;
+import br.com.marcusaben.controle.window.reader.DefaultWindowReaderPolicy;
+import br.com.marcusaben.controle.window.reader.WindowReaderPort;
 
 import android.Manifest;
 import android.accessibilityservice.AccessibilityService;
@@ -1354,17 +1356,10 @@ public class CorridaAccessibilityService extends AccessibilityService {
         }
     }
 
+    private static final WindowReaderPort windowReader = new DefaultWindowReaderPolicy();
+
     private static String nomeEvento(int tipo) {
-        switch (tipo) {
-            case AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED:
-                return "window-state";
-            case AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED:
-                return "window-content";
-            case AccessibilityEvent.TYPE_WINDOWS_CHANGED:
-                return "windows-changed";
-            default:
-                return "evento-" + tipo;
-        }
+        return windowReader.eventName(tipo);
     }
 
     /** v39: identidade da janela para o dump provar onde a
@@ -4034,26 +4029,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
      *  0,545-0,568): fracao da altura fisica por tipo. */
     private double fracaoTopoBusca(String pacote,
             List<String> linhas) {
-        StringBuilder sb = new StringBuilder();
-        for (String l : linhas) sb.append(' ').append(norm(l));
-        String t = sb.toString();
-        boolean uber = pacote.contains("uber");
-        if (uber) {
-            if (t.contains("radar") || t.contains("selecionar")) {
-                return 0.30;
-            }
-            if (t.contains("reserva") || t.contains("agendad")) {
-                return 0.35;
-            }
-            return 0.38;
-        }
-        if (t.contains("opcoes de corridas")
-                || t.contains("lista de corridas")
-                || t.contains("escolher")
-                || t.contains("agendad")) {
-            return 0.10;
-        }
-        return 0.32;
+        return windowReader.searchTopFraction(pacote, linhas);
     }
 
     /** Fase atual das janelas do pacote, relida no instante

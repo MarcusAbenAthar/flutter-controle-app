@@ -16,7 +16,7 @@ concurrency:
 jobs:
   mlkit-instrumentation:
     name: ML Kit real OCR / 3 sanitized photos
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 25
     steps:
       - name: Checkout exact tested SHA
@@ -65,7 +65,7 @@ jobs:
         env:
           ANDROID_I_WANT_MY_TCG: 'yes'
         with:
-          api-level: 35
+          api-level: 30
           target: google_apis
           arch: x86_64
           profile: pixel_2

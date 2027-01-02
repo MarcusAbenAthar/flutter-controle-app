@@ -151,8 +151,8 @@ public final class OcrMlKitRegressionTest {
      */
     private Parsed parseOcrText(String raw, String app) {
         List<Integer> fares = new ArrayList<>();
-        Pattern money = Pattern.compile("R\\\\s*\\\\$\\\\s*([0-9]{1,3}(?:[.,][0-9]{1,2})?)", Pattern.CASE_INSENSITIVE);
-        for (String line : raw.split("\\\\r?\\\\n")) {
+        Pattern money = Pattern.compile("R\\s*\\$\\s*([0-9]{1,3}(?:[.,][0-9]{1,2})?)", Pattern.CASE_INSENSITIVE);
+        for (String line : raw.split("\\r?\\n")) {
             String normalized = normalize(line);
             if (normalized.contains("/km") || normalized.contains("por km")
                     || normalized.contains("espera") || normalized.contains("tarifa base")
@@ -169,7 +169,7 @@ public final class OcrMlKitRegressionTest {
         Integer fare = fares.size() == 1 ? fares.get(0) : null;
 
         List<Double> kms = new ArrayList<>();
-        Matcher kmMatcher = Pattern.compile("([0-9]+(?:[.,][0-9]+)?)\\\\s*km\\\\b", Pattern.CASE_INSENSITIVE).matcher(raw);
+        Matcher kmMatcher = Pattern.compile("([0-9]+(?:[.,][0-9]+)?)\\s*km\\b", Pattern.CASE_INSENSITIVE).matcher(raw);
         while (kmMatcher.find()) {
             try { kms.add(Double.parseDouble(kmMatcher.group(1).replace(',', '.'))); }
             catch (NumberFormatException ignored) { }

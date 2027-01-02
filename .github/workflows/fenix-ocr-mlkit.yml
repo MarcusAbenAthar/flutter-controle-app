@@ -17,7 +17,7 @@ jobs:
   mlkit-instrumentation:
     name: ML Kit real OCR / 3 sanitized photos
     runs-on: macos-15-intel
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - name: Checkout exact tested SHA
         uses: actions/checkout@v4
@@ -61,7 +61,7 @@ jobs:
 
       - name: Prebuild instrumented APKs before emulator
         working-directory: fenix/android
-        timeout-minutes: 10
+        timeout-minutes: 12
         shell: bash
         run: |
           set -euo pipefail

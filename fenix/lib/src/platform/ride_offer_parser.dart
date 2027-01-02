@@ -67,6 +67,9 @@ class PlatformRideOfferParser {
     }
 
     final lines = event.textLines;
+    final calculatorOverlay =
+        event.offerType == 'radar' && _hasCalculatorOverlay(lines);
+    final componentFareAmbiguous = _hasComponentFareQualifier(lines);
     final fareTokens = <String>[];
     for (final line in lines) {
       final matches = RegExp(
@@ -92,13 +95,17 @@ class PlatformRideOfferParser {
         parsedFares.length == 1 &&
         parsedFares.single.cents >= 300 &&
         parsedFares.single.cents <= 60000;
-    final fare = fareTokens.length == 1 && fareIsInRange
+    final fare =
+        !calculatorOverlay &&
+            !componentFareAmbiguous &&
+            fareTokens.length == 1 &&
+            fareIsInRange
         ? parsedFares.single
         : null;
 
     final durations = <int>[];
     final distances = <int>[];
-    for (final line in lines) {
+    for (final line in calculatorOverlay ? const <String>[] : lines) {
       for (final match in RegExp(
         r'([0-9]+(?:[.,][0-9]+)?)\s*(?:min|minuto|minutos)\b',
         caseSensitive: false,
@@ -129,7 +136,12 @@ class PlatformRideOfferParser {
     final localities = _extractLocalities(lines);
     final issues = <String>[];
     if (categoryResult.ambiguous) issues.add('category_ambiguous');
-    if (fareTokens.isEmpty) {
+    if (calculatorOverlay) issues.add('calculator_overlay_ambiguous');
+    if (componentFareAmbiguous) issues.add('fare_ambiguous');
+    if (calculatorOverlay || componentFareAmbiguous) {
+      // Fail closed: never let a component breakdown or calculator overlay
+      // become the card's primary fare.
+    } else if (fareTokens.isEmpty) {
       issues.add('fare_missing');
     } else if (fareTokens.length > 1) {
       issues.add('fare_ambiguous');
@@ -172,6 +184,39 @@ class PlatformRideOfferParser {
       offer: offer,
       issues: List.unmodifiable(issues),
     );
+  }
+
+  bool _hasComponentFareQualifier(List<String> lines) {
+    return lines.any(
+      (line) => RegExp(
+        r'\bcomponente\s+(?:inclus[oa]s?|adicional(?:is)?)\b',
+        caseSensitive: false,
+      ).hasMatch(line),
+    );
+  }
+
+  bool _hasCalculatorOverlay(List<String> lines) {
+    final normalized = lines.map((line) => line.trim()).toList();
+    if (normalized.any(
+      (line) => RegExp(
+        r'^(?:calculadora|calculator)$',
+        caseSensitive: false,
+      ).hasMatch(line),
+    )) {
+      return true;
+    }
+    final controls = normalized
+        .where(
+          (line) => RegExp(
+            r'^(?:[+\-−×÷*/=]|AC|CE|DEL|C|⌫)$',
+            caseSensitive: false,
+          ).hasMatch(line),
+        )
+        .length;
+    final numericButtons = normalized
+        .where((line) => RegExp(r'^\d+(?:[.,]\d+)?$').hasMatch(line))
+        .length;
+    return controls >= 2 && numericButtons >= 2;
   }
 
   bool _isRateSuffix(String suffix) {

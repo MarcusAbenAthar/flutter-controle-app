@@ -1,0 +1,78 @@
+name: Fenix quality
+
+on:
+  push:
+    branches:
+      - "fênix"
+      - "piloto/**"
+  pull_request:
+    branches:
+      - main
+      - "fênix"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fenix-quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: fenix
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.4"
+          channel: stable
+          cache: true
+      - name: Flutter version
+        run: flutter --version
+      - name: Resolve Flutter dependencies
+        run: flutter pub get
+      - name: Validate photos and evaluate parser against real-card labels
+        run: |
+          set -euo pipefail
+          cd ..
+          git fetch origin main
+          mkdir -p /tmp/base-leitor
+          git archive FETCH_HEAD docs/motores/base-leitor-fotos | tar -x -C /tmp/base-leitor
+          BASE=/tmp/base-leitor/docs/motores/base-leitor-fotos
+          for encoded in "$BASE"/imagens-sanitizadas/*.jpg.b64; do
+            base64 --decode "$encoded" > "${encoded%.b64}"
+          done
+          python3 "$BASE/ferramentas/validar.py"
+          cd fenix
+          dart run tool/evaluate_reader_photos.dart "$BASE/labels.jsonl" > /tmp/leitor-extracoes.jsonl
+          python3 "$BASE/ferramentas/avaliar.py" /tmp/leitor-extracoes.jsonl
+      - name: Format, analyze and test
+        run: bash tool/verify.sh
+      - name: Native Android unit tests
+        run: |
+          set -euo pipefail
+          cd android
+          GW="$(dirname "$(dirname "$(which flutter)")")/bin/cache/artifacts/gradle_wrapper"
+          cp "$GW/gradlew" ./gradlew
+          mkdir -p gradle/wrapper
+          cp "$GW/gradle/wrapper/gradle-wrapper.jar" gradle/wrapper/ 2>/dev/null \
+            || cp "$GW/gradle-wrapper.jar" gradle/wrapper/ 2>/dev/null \
+            || find "$GW" -name 'gradle-wrapper.jar' -exec cp {} gradle/wrapper/ \;
+          chmod +x ./gradlew
+          ./gradlew :core:reader-domain:test :app:testDiretaDebugUnitTest :app:testLojaDebugUnitTest
+      - name: Build Android debug flavors
+        run: |
+          flutter build apk --debug --flavor direta
+          flutter build apk --debug --flavor loja
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Firebase rules test dependencies
+        run: npm install --no-audit --no-fund
+      - name: Firestore security rules emulator tests
+        run: npx firebase-tools@13.29.2 emulators:exec --only firestore --project demo-controle-fenix "npm test"

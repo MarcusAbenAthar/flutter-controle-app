@@ -1,0 +1,169 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Voz no modo Dirigindo (reconhecimento de fala nativo) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Lembrete diário de encerramento (notificação local) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- v77: ligar a tela faltando 6 min pro fim previsto da
+         corrida (WakeLock breve, uma vez por corrida). -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Atualizacao automatica (v24): baixar o APK da versao nova
+         (HTTPS, SHA-256 conferido) e pedir instalacao somente
+         quando o motorista tocar em "Baixar e instalar". -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- v81: viés da busca de endereço do Orçamento pela região
+         do motorista (aproximada, só com toque dele). -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- Localizacao precisa do leitor (opt-in na Conta, padrao
+         desligada): captura pontual no embarque/paradas/
+         desembarque com monitoramento ativo, guardando so
+         bairro/cidade/UF; coordenada nunca gravada, sem
+         rastreio e sem background fora da leitura. Permissao
+         so pedida ao ligar a chave. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- v26: pedir bateria sem restricoes para o leitor nao ser
+         morto pelo HyperOS/MIUI em segundo plano (so com toque
+         do motorista na Conta). -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Bolinha flutuante opcional (desligada por padrão):
+         permissão só pedida quando o motorista liga na Conta. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <application
+        android:label="Controle"
+        android:name="${applicationName}"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:allowBackup="true"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/LaunchTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize">
+            <!-- Specifies an Android theme to apply to this Activity as soon as
+                 the Android process has started. This theme is visible to the user
+                 while the Flutter UI initializes. After that, this theme continues
+                 to determine the Window background behind the Flutter UI. -->
+            <meta-data
+              android:name="io.flutter.embedding.android.NormalTheme"
+              android:resource="@style/NormalTheme"
+              />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity>
+        <!-- Android Auto (base): servico de template + descricao -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+        <service
+            android:name=".ControleCarService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.POI" />
+            </intent-filter>
+        </service>
+        <!-- Don't delete the meta-data below.
+             This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
+        <meta-data
+            android:name="flutterEmbedding"
+            android:value="2" />
+        <!-- Leitura de corrida aceita (v14): somente registro,
+             desativado ate o motorista ativar na acessibilidade. -->
+        <service
+            android:name=".CorridaAccessibilityService"
+            android:label="@string/leitura_servico_nome"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/servico_leitura_corrida" />
+        </service>
+        <!-- Compartilha o APK baixado (cache interno) com o
+             instalador do Android na atualizacao automatica. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="br.com.marcusaben.controle.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+        <receiver
+            android:name=".MonitoramentoReceiver"
+            android:exported="false" />
+        <!-- Atualizacao automatica (v41): verificacao periodica
+             via JobScheduler (rede + bateria nao baixa), download
+             e hash em segundo plano, notificacao pronta fora de
+             corrida. Instalacao continua pedindo o toque e a
+             confirmacao do Android. -->
+        <!-- Vigia do leitor (v69): confere o sinal do servico
+             de acessibilidade em segundo plano e avisa com um
+             toque pra religar se ele parar. -->
+        <service
+            android:name=".LeitorWatchdogJobService"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service
+            android:name=".AtualizacaoJobService"
+            android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver
+            android:name=".AtualizacaoReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name=".DespertarTelaReceiver"
+            android:exported="false" />
+        <!-- Bolinha flutuante opcional: só roda se o motorista
+             ligar na Conta e liberar a sobreposição. -->
+        <service
+            android:name=".BolinhaService"
+            android:exported="false" />
+        <receiver
+            android:name=".LembreteReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+    </application>
+    <!-- Required to query activities that can process text, see:
+         https://developer.android.com/training/package-visibility and
+         https://developer.android.com/reference/android/content/Intent#ACTION_PROCESS_TEXT.
+
+         In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT"/>
+            <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- Visibilidade do serviço de reconhecimento de voz e do TTS
+             (Android 11+) para o modo Dirigindo -->
+        <intent>
+            <action android:name="android.speech.RecognitionService"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE"/>
+        </intent>
+    </queries>
+</manifest>

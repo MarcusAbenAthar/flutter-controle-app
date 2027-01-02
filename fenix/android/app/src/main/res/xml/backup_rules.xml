@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- A árvore bruta de acessibilidade pode conter nome e endereço
+         exibidos na tela; nunca deve entrar no backup automático. -->
+    <exclude domain="file" path="depurador_tela.log" />
+    <!-- A imagem temporária de OCR também é dado bruto da tela. -->
+    <exclude domain="file" path="feedback/" />
+</full-backup-content>

@@ -62,17 +62,20 @@ jobs:
       - name: Run real ML Kit OCR on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         timeout-minutes: 18
+        env:
+          ANDROID_I_WANT_MY_TCG: 'yes'
         with:
-          api-level: 35
+          api-level: 28
           target: google_apis
-          arch: x86_64
+          arch: x86
           profile: pixel_2
           cores: 4
-          emulator-boot-timeout: 180
-          disable-animations: false
+          emulator-boot-timeout: 240
+          disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics
           working-directory: fenix/android
           script: |
+            bash <<'BASH'
             set -uo pipefail
             mkdir -p ../build
             set +e
@@ -84,6 +87,7 @@ jobs:
             pull_status=${PIPESTATUS[0]}
             if [ "$test_status" -ne 0 ]; then exit "$test_status"; fi
             exit "$pull_status"
+            BASH
 
       - name: Upload raw OCR and instrumentation diagnostics
         if: always()

@@ -124,6 +124,7 @@ dependencies {
     implementation(project(":core:photo-vault"))
     implementation(project(":core:queue"))
     implementation(project(":feature:accessibility-control"))
+    implementation(project(":feature:window-reader"))
     // Teste nativo JVM das decisoes puras do leitor
     // (android/app/src/test) — nao entra no APK.
     testImplementation("junit:junit:4.13.2")

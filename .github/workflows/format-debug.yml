@@ -15,6 +15,9 @@ jobs:
           flutter-version: '3.50.4'
           channel: stable
           cache: true
+      - name: Resolve Flutter packages
+        working-directory: fenix
+        run: flutter pub get
       - name: Print canonical Dart formatting diff
         working-directory: fenix
         run: |

@@ -3,6 +3,9 @@ package br.com.marcusaben.controle;
 import br.com.marcusaben.controle.capture.state.Captura;
 import br.com.marcusaben.controle.capture.state.CaptureStatePort;
 import br.com.marcusaben.controle.capture.state.DefaultCaptureStateStore;
+import br.com.marcusaben.controle.diagnostics.store.DiagnosticsStorePort;
+import br.com.marcusaben.controle.diagnostics.store.FileDiagnosticsStore;
+import br.com.marcusaben.controle.diagnostics.store.PruneResult;
 import br.com.marcusaben.controle.reader.domain.ClassificadorFase;
 import br.com.marcusaben.controle.reader.domain.ContadoresVersaoV3;
 import br.com.marcusaben.controle.reader.domain.DepuradorTecnico;
@@ -1223,9 +1226,10 @@ public class CorridaAccessibilityService extends AccessibilityService {
     // 300 -> 900 snapshots, retencao 48h -> 144h,
     // 6 MiB -> 18 MiB. Custo maximo em disco: ~18 MiB de
     // dump local temporario + 36 mil caracteres de log.
-    static final int DIAG_MAX_SNAPSHOTS = 900;
-    static final long DIAG_RETENCAO_MS = 144L * 60 * 60 * 1000;
-    static final int DIAG_MAX_BYTES = 18 * 1024 * 1024;
+    static final int DIAG_MAX_SNAPSHOTS = FileDiagnosticsStore.DIAG_MAX_SNAPSHOTS;
+    static final long DIAG_RETENCAO_MS = FileDiagnosticsStore.DIAG_RETENCAO_MS;
+    static final int DIAG_MAX_BYTES = FileDiagnosticsStore.DIAG_MAX_BYTES;
+    private static final DiagnosticsStorePort diagnosticsStore = new FileDiagnosticsStore();
 
     private static final Set<String> PACOTES = new HashSet<>();
     static {
@@ -2696,27 +2700,10 @@ public class CorridaAccessibilityService extends AccessibilityService {
         return DepuradorTecnico.textoTecnicoDepurador(bruto);
     }
 
-    /** Expurga blocos legados sem marcador seguro (podem ter
-     *  texto bruto). Retorna quantos blocos sobraram. */
     static int expurgarDepuradorLegado(Context ctx) {
-        try {
-            java.io.File arquivo = new java.io.File(
-                    ctx.getFilesDir(), ARQUIVO_LOG_DEPURADOR);
-            if (!arquivo.exists()) return 0;
-            List<String> blocos = lerBlocosLog(arquivo);
-            List<String> seguros = new ArrayList<>();
-            for (String bloco : blocos) {
-                if (bloco.contains(MARCADOR_DEPURADOR_SEGURO)) {
-                    seguros.add(bloco);
-                }
-            }
-            if (seguros.size() != blocos.size()) {
-                escreverBlocosLog(arquivo, seguros);
-            }
-            return seguros.size();
-        } catch (Throwable ignored) {
-            return 0;
-        }
+        return diagnosticsStore.purgeLegacy(
+                new java.io.File(ctx.getFilesDir(), ARQUIVO_LOG_DEPURADOR),
+                MARCADOR_DEPURADOR_SEGURO);
     }
 
     /** Guarda o dump no arquivo de log se a tela e nova
@@ -2794,63 +2781,16 @@ public class CorridaAccessibilityService extends AccessibilityService {
             blocos.removeIf(b -> !b.contains(
                     MARCADOR_DEPURADOR_SEGURO));
             blocos.add(bloco);
-            List<String> antesDaPoda = new ArrayList<>(blocos);
-            blocos = podarBlocosLog(blocos, quando);
-            // v71: truncamento nunca silencioso — conta os
-            // snapshots que a poda derrubou e o periodo deles.
-            {
-                java.util.Map<String, Integer> restantes =
-                        new java.util.HashMap<>();
-                for (String b : blocos) {
-                    restantes.merge(b, 1, Integer::sum);
-                }
-                int descartados = 0;
-                long inicioDesc = 0;
-                long fimDesc = 0;
-                for (String b : antesDaPoda) {
-                    Integer n = restantes.get(b);
-                    if (n != null && n > 0) {
-                        restantes.put(b, n - 1);
-                    } else {
-                        descartados++;
-                        long q = quandoDoBloco(b);
-                        if (q > 0 && (inicioDesc == 0
-                                || q < inicioDesc)) {
-                            inicioDesc = q;
-                        }
-                        if (q > fimDesc) fimDesc = q;
-                    }
-                }
-                CapacidadeDiagnostico
-                        .registrarSnapshotsDescartados(
-                                this, descartados,
-                                inicioDesc, fimDesc);
-            }
+            PruneResult poda = diagnosticsStore.pruneBlocksWithStats(blocos, quando);
+            blocos = new ArrayList<>(poda.kept);
+            CapacidadeDiagnostico.registrarSnapshotsDescartados(
+                    this, poda.discardedCount,
+                    poda.discardedStartMs, poda.discardedEndMs);
             escreverBlocosLog(arquivo, blocos);
-            // v59: resumo de cobertura por fase — a proxima rua
-            // mostra de relance se oferta/aceite/fim entraram,
-            // sem abrir o dump. Repetidas colapsadas contam.
-            java.util.Map<String, Integer> porFase =
-                    new java.util.TreeMap<>();
-            for (String b : blocos) {
-                java.util.regex.Matcher mf = Pattern.compile(
-                        "\\[([a-z-]+)\\]").matcher(b);
-                if (mf.find()) {
-                    porFase.merge(mf.group(1), 1, Integer::sum);
-                }
-            }
-            StringBuilder cob = new StringBuilder()
-                    .append(blocos.size()).append("/" + DIAG_MAX_SNAPSHOTS + " telas");
-            for (java.util.Map.Entry<String, Integer> e
-                    : porFase.entrySet()) {
-                cob.append(", ").append(e.getKey()).append(' ')
-                        .append(e.getValue());
-            }
-            cob.append(", repetidas colapsadas ")
-                    .append(contDiagRepetidas);
+            String cob = diagnosticsStore.formatCoverageSummary(
+                    blocos, contDiagRepetidas);
             getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                    .edit().putString(KEY_DIAG_COBERTURA,
-                            cob.toString()).apply();
+                    .edit().putString(KEY_DIAG_COBERTURA, cob).apply();
             return "gravado";
         } catch (Throwable e) {
             registrarErro(e);
@@ -2859,96 +2799,28 @@ public class CorridaAccessibilityService extends AccessibilityService {
         }
     }
 
-    /** Blocos do log separados pelo cabecalho "=== <epochMs> ...". */
     static List<String> lerBlocosLog(java.io.File arquivo)
             throws java.io.IOException {
-        List<String> blocos = new ArrayList<>();
-        if (!arquivo.exists()) return blocos;
-        String conteudo = new String(java.nio.file.Files
-                .readAllBytes(arquivo.toPath()),
-                java.nio.charset.StandardCharsets.UTF_8);
-        for (String parte : conteudo.split("(?m)(?=^=== \\d+ )")) {
-            String bloco = parte.trim();
-            if (!bloco.isEmpty()) blocos.add(bloco);
-        }
-        return blocos;
+        return new ArrayList<>(diagnosticsStore.readBlocks(arquivo));
     }
 
     static long quandoDoBloco(String bloco) {
-        try {
-            String[] partes = bloco.split("\\s+");
-            return Long.parseLong(partes[1]);
-        } catch (Exception e) {
-            return 0;
-        }
+        return diagnosticsStore.blockTimestampMs(bloco);
     }
 
-    /** Rotacao: fora blocos com mais de 144h, no maximo
-     *  DIAG_MAX_SNAPSHOTS e DIAG_MAX_BYTES (os mais recentes). */
     static List<String> podarBlocosLog(List<String> blocos, long agora) {
-        long corte = agora - DIAG_RETENCAO_MS;
-        List<String> recentes = new ArrayList<>();
-        for (String bloco : blocos) {
-            if (quandoDoBloco(bloco) >= corte) recentes.add(bloco);
-        }
-        // v39: rotacao preserva sinal forte — o teto de 100
-        // apagou o inicio do turno 24/12 (so sobrou overlay e
-        // Abastece). Evicta fraco/sem-fase/ignorada primeiro.
-        // v59: cota por fase fraca — mesmo abaixo do teto,
-        // repeticao nao ocupa o log inteiro.
-        // v71: cotas por fase tambem triplicadas.
-        recentes = podarCota(recentes, "[andamento]", 45);
-        recentes = podarCota(recentes, "[andamento-fraco]", 45);
-        recentes = podarCota(recentes, "[sem-fase]", 90);
-        recentes = podarCota(recentes, "[ignorada]", 15);
-        while (recentes.size() > DIAG_MAX_SNAPSHOTS) {
-            int idx = 0;
-            for (int i = 0; i < recentes.size(); i++) {
-                String b = recentes.get(i);
-                if (b.contains("[andamento]")
-                        || b.contains("[andamento-fraco]")
-                        || b.contains("[sem-fase]")
-                        || b.contains("[ignorada]")) {
-                    idx = i;
-                    break;
-                }
-            }
-            recentes.remove(idx);
-        }
-        int total = 0;
-        for (String bloco : recentes) total += bloco.length() + 2;
-        while (total > DIAG_MAX_BYTES && recentes.size() > 1) {
-            total -= recentes.remove(0).length() + 2;
-        }
-        return recentes;
+        return new ArrayList<>(diagnosticsStore.pruneBlocks(blocos, agora));
     }
 
-
-    /** Mantem no maximo {@code cota} blocos da fase (os mais
-     *  recentes); o resto sai, do mais antigo pro mais novo. */
     static List<String> podarCota(List<String> blocos,
             String marca, int cota) {
-        int total = 0;
-        for (String b : blocos) if (b.contains(marca)) total++;
-        if (total <= cota) return blocos;
-        List<String> saida = new ArrayList<>();
-        int remover = total - cota;
-        for (String b : blocos) {
-            if (remover > 0 && b.contains(marca)) {
-                remover--;
-                continue;
-            }
-            saida.add(b);
-        }
-        return saida;
+        return new ArrayList<>(diagnosticsStore.pruneQuota(blocos, marca, cota));
     }
 
     static void escreverBlocosLog(java.io.File arquivo,
                                   List<String> blocos)
             throws java.io.IOException {
-        java.nio.file.Files.write(arquivo.toPath(),
-                String.join("\n\n", blocos)
-                        .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        diagnosticsStore.writeBlocks(arquivo, blocos);
     }
 
     private void adicionarBruta(CharSequence texto,

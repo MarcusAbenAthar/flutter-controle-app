@@ -64,7 +64,7 @@ jobs:
             || cp "$GW/gradle-wrapper.jar" gradle/wrapper/ 2>/dev/null \
             || find "$GW" -name 'gradle-wrapper.jar' -exec cp {} gradle/wrapper/ \;
           chmod +x ./gradlew
-          ./gradlew :core:reader-domain:test :core:capture-state:test :core:telemetry:test :core:diagnostics-store:test :core:photo-vault:test :core:queue:test :app:testDiretaDebugUnitTest :app:testLojaDebugUnitTest
+          ./gradlew :core:reader-domain:test :core:capture-state:test :core:telemetry:test :core:diagnostics-store:test :core:photo-vault:test :core:queue:test :feature:accessibility-control:test :app:testDiretaDebugUnitTest :app:testLojaDebugUnitTest
       - name: Build Android debug flavors
         run: |
           flutter build apk --debug --flavor direta

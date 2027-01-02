@@ -1,5 +1,7 @@
 package br.com.marcusaben.controle;
 
+import br.com.marcusaben.controle.accessibility.control.ControlPort;
+import br.com.marcusaben.controle.accessibility.control.DefaultControlEngine;
 import br.com.marcusaben.controle.capture.state.Captura;
 import br.com.marcusaben.controle.capture.state.CaptureStatePort;
 import br.com.marcusaben.controle.capture.state.DefaultCaptureStateStore;
@@ -1244,17 +1246,8 @@ public class CorridaAccessibilityService extends AccessibilityService {
     private String ultimoSinalForte = "";
     private long ultimoSinalForteMs = 0;
     private long ultimoFlushContadoresMs = 0;
-    // Throttle por pacote (sera extraido no Corte 7 :feature:accessibility-control).
-    private final java.util.Map<String, Long> ultimaColetaPacote =
-            new java.util.HashMap<>();
-    private final java.util.Map<String, String> ultimaChaveJanela =
-            new java.util.HashMap<>();
-    private final java.util.Map<String, Long> janelaTetoInicioMs =
-            new java.util.HashMap<>();
-    private final java.util.Map<String, Integer> coletasNaJanela =
-            new java.util.HashMap<>();
-    private final java.util.Map<String, Integer> retriesThrottlePorPacote =
-            new java.util.HashMap<>();
+    // Portao anti-throttle por janela/pacote (:feature:accessibility-control / porta V4).
+    private final ControlPort accessControl = new DefaultControlEngine();
 
     private static java.util.Map<String, Long> telemetryZeroedBase() {
         return new DefaultTelemetryEngine().zeroedCounterBase(CHAVES_BASE_CONT);
@@ -1762,49 +1755,22 @@ public class CorridaAccessibilityService extends AccessibilityService {
             // v39: throttle POR JANELA. Antes era por pacote: o
             // overlay de gravacao/km/h inundando eventos fazia a
             // janela principal (aceite/fim) cair no throttle.
-            Long ultimaColeta = ultimaColetaPacote.get(chaveJanela);
-            // v65 causa do card Uber sem valor (dump 11:31):
-            // nenhuma tela de oferta Uber entre espera 11:17:35
-            // e embarque 11:18:03. O card transitorio podia cair
-            // no throttle cego de 1 s da mesma janela (bottom
-            // sheet = contentChanged, nao window-state) ou
-            // nascer como overlay enquanto a 99 estava na frente
-            // (evento de um app so lia janelas dele). Sinal forte
-            // na subarvore do evento fura throttle/teto; a coleta
-            // abaixo varre janelas dos DOIS alvos.
             boolean sinalForteEvento = eventoTemSinalForte(event);
             boolean arvoreMinimaEvento =
                     (event.getText() == null
                             || event.getText().isEmpty())
                     && event.getContentDescription() == null;
-            long deltaColeta = ultimaColeta == null
-                    ? Long.MAX_VALUE : agoraEvento - ultimaColeta;
-            long tetoInicio = janelaTetoInicioMs
-                    .getOrDefault(pacote, 0L);
-            int coletasPacote = coletasNaJanela
-                    .getOrDefault(pacote, 0);
-            if (agoraEvento - tetoInicio >= 1000) {
-                janelaTetoInicioMs.put(pacote, agoraEvento);
-                coletasPacote = 0;
-            }
-            int retriesFeitos = retriesThrottlePorPacote
-                    .getOrDefault(pacote, 0);
-            PortaoColetaV3.Decisao portao = PortaoColetaV3.avaliar(
-                    mudancaJanela, sinalForteEvento,
-                    arvoreMinimaEvento, deltaColeta,
-                    coletasPacote, retriesFeitos);
+            PortaoColetaV3.Decisao portao = accessControl.evaluateGate(
+                    pacote, chaveJanela, mudancaJanela,
+                    sinalForteEvento, arvoreMinimaEvento, agoraEvento);
             if (portao.acao != PortaoColetaV3.Acao.COLETAR_DIRETO) {
                 TaxonomiaFalha.registrar(this, "ENT", pacote,
                         false, portao.motivo, chaveJanela);
                 if (portao.acao
                         == PortaoColetaV3.Acao.THROTTLE_COM_RETRY) {
-                    // So consome a cota quando a tarefa foi
-                    // realmente enfileirada no Handler. Rechecagem
-                    // ja pendente/na janela minima nao conta como retry.
                     if (agendarRechecagemComAtraso(
                             pacote, portao.delayMs, true)) {
-                        retriesThrottlePorPacote.put(
-                                pacote, retriesFeitos + 1);
+                        accessControl.markRetryScheduled(pacote);
                     }
                 } else {
                     agendarRechecagem(pacote);
@@ -1812,35 +1778,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
                 flushContadores(false);
                 return;
             }
-            retriesThrottlePorPacote.put(pacote, 0);
-            coletasNaJanela.put(pacote, coletasPacote + 1);
-            // Window IDs/classes podem mudar ao longo da sessão. O throttle
-            // só consulta o último segundo; retenção maior que 60 s não agrega
-            // precisão e deixa o mapa crescer sem necessidade.
-            java.util.Iterator<java.util.Map.Entry<String, Long>> coletasIt =
-                    ultimaColetaPacote.entrySet().iterator();
-            while (coletasIt.hasNext()) {
-                if (agoraEvento - coletasIt.next().getValue() >= 60000L) {
-                    coletasIt.remove();
-                }
-            }
-            if (ultimaColetaPacote.size() >= 128
-                    && !ultimaColetaPacote.containsKey(chaveJanela)) {
-                String chaveMaisAntiga = null;
-                long menorMs = Long.MAX_VALUE;
-                for (java.util.Map.Entry<String, Long> entrada
-                        : ultimaColetaPacote.entrySet()) {
-                    if (entrada.getValue() < menorMs) {
-                        menorMs = entrada.getValue();
-                        chaveMaisAntiga = entrada.getKey();
-                    }
-                }
-                if (chaveMaisAntiga != null) {
-                    ultimaColetaPacote.remove(chaveMaisAntiga);
-                }
-            }
-            ultimaColetaPacote.put(chaveJanela, agoraEvento);
-            ultimaChaveJanela.put(pacote, chaveJanela);
+            accessControl.recordCollected(pacote, chaveJanela, agoraEvento);
             if (agoraEvento - ultimoSinalVidaMs >= 5000) {
                 ultimoSinalVidaMs = agoraEvento;
                 getSharedPreferences(PREFS, Context.MODE_PRIVATE)

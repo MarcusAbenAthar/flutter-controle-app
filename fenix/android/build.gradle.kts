@@ -16,7 +16,7 @@ subprojects {
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
 subprojects {
-    if (!project.path.startsWith(":core:")) {
+    if (!project.path.startsWith(":core:") && !project.path.startsWith(":feature:")) {
         project.evaluationDependsOn(":app")
     }
 }

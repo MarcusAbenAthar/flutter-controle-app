@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: fenix-ocr-mlkit-\${{ github.ref }}
+  group: fenix-ocr-mlkit-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -84,7 +84,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: fenix-ocr-mlkit-\${{ github.sha }}
+          name: fenix-ocr-mlkit-${{ github.sha }}
           path: |
             fenix/android/app/build/reports/androidTests/
             fenix/android/app/build/outputs/androidTest-results/

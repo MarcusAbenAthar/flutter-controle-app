@@ -62,9 +62,23 @@ jobs:
           working-directory: fenix/android
           script: |
             set -euo pipefail
+            set +e
             ./gradlew :app:connectedDiretaDebugAndroidTest \
               -Pandroid.testInstrumentationRunnerArguments.class=br.com.marcusaben.controle.OcrMlKitRegressionTest \
               --stacktrace
+            test_status=$?
+            mkdir -p ../build
+            adb pull /sdcard/Android/data/br.com.marcusaben.controle/files/ocr-mlkit-results.jsonl ../build/ocr-mlkit-results.jsonl
+            pull_status=$?
+            if [ "$test_status" -ne 0 ]; then exit "$test_status"; fi
+            exit "$pull_status"
+
+      - name: Compare real OCR output with production Dart parser
+        if: always()
+        working-directory: fenix
+        env:
+          FENIX_OCR_RESULTS: build/ocr-mlkit-results.jsonl
+        run: flutter test --reporter expanded test/ocr_mlkit_parser_regression_test.dart
 
       - name: Upload OCR instrumentation reports
         if: always()
@@ -74,5 +88,6 @@ jobs:
           path: |
             fenix/android/app/build/reports/androidTests/
             fenix/android/app/build/outputs/androidTest-results/
+            fenix/build/ocr-mlkit-results.jsonl
           if-no-files-found: warn
           retention-days: 14

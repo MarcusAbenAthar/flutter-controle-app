@@ -1,5 +1,12 @@
 package br.com.marcusaben.controle;
 
+import br.com.marcusaben.controle.reader.domain.ContadoresVersaoV3;
+import br.com.marcusaben.controle.reader.domain.DetectorDerivaLayoutV3;
+import br.com.marcusaben.controle.reader.domain.OlhosV3;
+import br.com.marcusaben.controle.reader.domain.PoliticaCofreFotosV3;
+import br.com.marcusaben.controle.reader.domain.PortaoColetaV3;
+import br.com.marcusaben.controle.reader.domain.RegrasV3;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;

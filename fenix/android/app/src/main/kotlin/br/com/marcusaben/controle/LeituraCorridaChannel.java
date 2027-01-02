@@ -1,5 +1,8 @@
 package br.com.marcusaben.controle;
 
+import br.com.marcusaben.controle.reader.domain.LeitorDecisoes;
+import br.com.marcusaben.controle.reader.domain.PoliticaCofreFotosV3;
+
 import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Context;

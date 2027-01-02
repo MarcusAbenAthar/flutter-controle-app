@@ -117,6 +117,7 @@ flutter {
 }
 
 dependencies {
+    implementation(project(":core:reader-domain"))
     // Teste nativo JVM das decisoes puras do leitor
     // (android/app/src/test) — nao entra no APK.
     testImplementation("junit:junit:4.13.2")

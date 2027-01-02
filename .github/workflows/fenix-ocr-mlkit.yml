@@ -72,7 +72,7 @@ jobs:
           cores: 4
           emulator-boot-timeout: 360
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics
+          emulator-options: -accel off -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics
           working-directory: fenix/android
           script: |
             set -uo pipefail

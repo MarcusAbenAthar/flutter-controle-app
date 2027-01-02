@@ -59,15 +59,25 @@ jobs:
           mkdir -p ../build
           printf 'sha=%s\n' "$GITHUB_SHA" > ../build/instrumentation-metadata.txt
 
+      - name: Prebuild instrumented APKs before emulator
+        working-directory: fenix/android
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleDiretaDebug :app:assembleDiretaDebugAndroidTest --no-daemon --console=plain
+
       - name: Run real ML Kit OCR on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         timeout-minutes: 18
+        env:
+          ANDROID_I_WANT_MY_TCG: 'yes'
         with:
           api-level: 30
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          cores: 4
+          cores: 2
           emulator-boot-timeout: 360
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -memory 2048

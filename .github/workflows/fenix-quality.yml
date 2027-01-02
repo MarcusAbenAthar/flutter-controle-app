@@ -128,14 +128,48 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          cores: 2
+          cores: 4
           emulator-boot-timeout: 360
           disable-animations: true
-          emulator-options: -no-window -gpu off -no-snapshot -noaudio -no-boot-anim -no-metrics -memory 2048
+          emulator-options: -no-window -gpu off -no-snapshot -noaudio -no-boot-anim -no-metrics -memory 4096
           working-directory: fenix/android
           script: |
-            bash -c 'set -euo pipefail; mkdir -p ../build; ./gradlew :app:connectedDiretaDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=br.com.marcusaben.controle.OcrMlKitRegressionTest --no-daemon --console=plain; adb pull /sdcard/Android/data/br.com.marcusaben.controle/files/ocr-mlkit-results.jsonl ../build/ocr-mlkit-results.jsonl'
+            bash <<'BASH'
+            set -uo pipefail
+            mkdir -p ../build
+            package_ready=0
+            for attempt in $(seq 1 60); do
+              package_status="$(adb shell service check package 2>&1 | tr -d '\r' || true)"
+              if [[ "$package_status" == *"Service package: found"* ]] &&
+                 adb shell cmd package list packages >/dev/null 2>&1; then
+                package_ready=1
+                echo "Android PackageManager ready on attempt $attempt"
+                break
+              fi
+              echo "Waiting for Android PackageManager ($attempt/60): $package_status"
+              sleep 2
+            done
+            if [[ "$package_ready" -ne 1 ]]; then
+              echo "BLOCKER: Android PackageManager did not become ready within 120 seconds"
+              adb logcat -d -b all -t 1500 > ../build/emulator-logcat.txt || true
+              adb shell getprop > ../build/emulator-getprop.txt || true
+              exit 1
+            fi
+            set +e
+            timeout 12m ./gradlew :app:connectedDiretaDebugAndroidTest \
+              -Pandroid.testInstrumentationRunnerArguments.class=br.com.marcusaben.controle.OcrMlKitRegressionTest \
+              --no-daemon --console=plain --stacktrace 2>&1 | tee ../build/gradle-instrumentation.log
+            test_status=\${PIPESTATUS[0]}
+            adb pull /sdcard/Android/data/br.com.marcusaben.controle/files/ocr-mlkit-results.jsonl \
+              ../build/ocr-mlkit-results.jsonl 2>&1 | tee ../build/adb-pull.log
+            pull_status=\${PIPESTATUS[0]}
+            adb logcat -d -b all -t 1500 > ../build/emulator-logcat.txt || true
+            adb shell getprop > ../build/emulator-getprop.txt || true
+            if [[ "$test_status" -ne 0 ]]; then exit "$test_status"; fi
+            exit "$pull_status"
+            BASH
       - name: Verify production Dart parser against real OCR output
+        if: always()
         working-directory: fenix
         env:
           FENIX_OCR_RESULTS: build/ocr-mlkit-results.jsonl
@@ -145,5 +179,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: fenix-ocr-results-${{ github.sha }}
-          path: fenix/build/ocr-mlkit-results.jsonl
+          path: |
+            fenix/build/ocr-mlkit-results.jsonl
+            fenix/build/gradle-instrumentation.log
+            fenix/build/adb-pull.log
+            fenix/build/emulator-logcat.txt
+            fenix/build/emulator-getprop.txt
           if-no-files-found: warn

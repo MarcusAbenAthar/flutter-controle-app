@@ -22,9 +22,9 @@ void main() {
       final resultsById = <String, Map<String, dynamic>>{};
       final malformedLines = <String>[];
       if (resultsFile.existsSync()) {
-        for (final line in resultsFile
-            .readAsLinesSync()
-            .where((line) => line.trim().isNotEmpty)) {
+        for (final line in resultsFile.readAsLinesSync().where(
+          (line) => line.trim().isNotEmpty,
+        )) {
           try {
             final result = jsonDecode(line) as Map<String, dynamic>;
             final id = result['id'] as String;
@@ -116,8 +116,10 @@ void main() {
         print('OCR_RAW_BEGIN\n$raw\nOCR_RAW_END');
         // ignore: avoid_print
         print(
-          'PARSER_RESULT status=' + parsed.status.name + ' cents=$actualCents '
-          'km=$actualKm category=$actualCategory issues=' +
+          'PARSER_RESULT status=' +
+              parsed.status.name +
+              ' cents=$actualCents '
+                  'km=$actualKm category=$actualCategory issues=' +
               parsed.issues.toString(),
         );
         // ignore: avoid_print
@@ -128,9 +130,7 @@ void main() {
         // ignore: avoid_print
         print('DIVERGENCES=$divergences');
         // ignore: avoid_print
-        print(
-          'VERDICT=' + (divergences.isEmpty ? 'APROVADO' : 'REPROVADO'),
-        );
+        print('VERDICT=' + (divergences.isEmpty ? 'APROVADO' : 'REPROVADO'));
         if (divergences.isNotEmpty) failures.add('$id: $divergences');
       }
 

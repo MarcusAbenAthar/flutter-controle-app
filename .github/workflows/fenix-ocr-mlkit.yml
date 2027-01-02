@@ -72,8 +72,6 @@ jobs:
         timeout-minutes: 18
         env:
           ANDROID_I_WANT_MY_TCG: 'yes'
-        env:
-          ANDROID_I_WANT_MY_TCG: 'yes'
         with:
           api-level: 28
           target: default

@@ -117,18 +117,11 @@ flutter {
 }
 
 dependencies {
-    implementation(project(":core:reader-domain"))
-    // Stdlib Kotlin explicita: as classes do reader-domain
+    implementation(project(":core:coordinator"))
+    // Stdlib Kotlin explicita: as classes dos modulos Kotlin
     // referenciam kotlin.jvm.internal.Intrinsics em runtime;
     // nao depender so da transitividade do modulo JVM.
     implementation("org.jetbrains.kotlin:kotlin-stdlib:2.2.21")
-    implementation(project(":core:capture-state"))
-    implementation(project(":core:telemetry"))
-    implementation(project(":core:diagnostics-store"))
-    implementation(project(":core:photo-vault"))
-    implementation(project(":core:queue"))
-    implementation(project(":feature:accessibility-control"))
-    implementation(project(":feature:window-reader"))
     // Teste nativo JVM das decisoes puras do leitor
     // (android/app/src/test) — nao entra no APK.
     testImplementation("junit:junit:4.13.2")

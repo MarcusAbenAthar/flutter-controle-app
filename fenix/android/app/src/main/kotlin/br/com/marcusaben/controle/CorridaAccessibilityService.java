@@ -5,6 +5,7 @@ import br.com.marcusaben.controle.accessibility.control.DefaultControlEngine;
 import br.com.marcusaben.controle.capture.state.Captura;
 import br.com.marcusaben.controle.capture.state.CaptureStatePort;
 import br.com.marcusaben.controle.capture.state.DefaultCaptureStateStore;
+import br.com.marcusaben.controle.coordinator.ReaderCoordinator;
 import br.com.marcusaben.controle.diagnostics.store.DiagnosticsStorePort;
 import br.com.marcusaben.controle.diagnostics.store.FileDiagnosticsStore;
 import br.com.marcusaben.controle.diagnostics.store.PruneResult;
@@ -654,7 +655,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
                 ctx.getFilesDir(), ARQUIVO_IMAGEM_FEEDBACK);
     }
 
-    private static final PhotoVaultPort photoVault = new DefaultPhotoVault();
+    // photoVault fornecido pelo ReaderCoordinator.
 
     static java.io.File arquivoSlotFoto(Context ctx, String slot) {
         return photoVault.slotFile(ctx.getFilesDir(), slot);
@@ -1182,7 +1183,14 @@ public class CorridaAccessibilityService extends AccessibilityService {
     static final int DIAG_MAX_SNAPSHOTS = FileDiagnosticsStore.DIAG_MAX_SNAPSHOTS;
     static final long DIAG_RETENCAO_MS = FileDiagnosticsStore.DIAG_RETENCAO_MS;
     static final int DIAG_MAX_BYTES = FileDiagnosticsStore.DIAG_MAX_BYTES;
-    private static final DiagnosticsStorePort diagnosticsStore = new FileDiagnosticsStore();
+    private static final ReaderCoordinator coordinator = ReaderCoordinator.createDefault();
+    private static final DiagnosticsStorePort diagnosticsStore = coordinator.diagnosticsStore;
+    private static final PhotoVaultPort photoVault = coordinator.photoVault;
+    private static final QueuePort queuePolicy = coordinator.queuePolicy;
+    private static final WindowReaderPort windowReader = coordinator.windowReader;
+    private final CaptureStatePort captureState = coordinator.captureState;
+    private final TelemetryPort telemetry = coordinator.telemetry;
+    private final ControlPort accessControl = coordinator.accessControl;
 
     private static final Set<String> PACOTES = new HashSet<>();
     static {
@@ -1248,14 +1256,11 @@ public class CorridaAccessibilityService extends AccessibilityService {
     private String ultimoSinalForte = "";
     private long ultimoSinalForteMs = 0;
     private long ultimoFlushContadoresMs = 0;
-    // Portao anti-throttle por janela/pacote (:feature:accessibility-control / porta V4).
-    private final ControlPort accessControl = new DefaultControlEngine();
+    // accessControl e telemetry fornecidos pelo ReaderCoordinator.
 
     private static java.util.Map<String, Long> telemetryZeroedBase() {
-        return new DefaultTelemetryEngine().zeroedCounterBase(CHAVES_BASE_CONT);
+        return coordinator.telemetry.zeroedCounterBase(CHAVES_BASE_CONT);
     }
-
-    private final TelemetryPort telemetry = new DefaultTelemetryEngine();
 
     static String resumoDerivaLayout() {
         CorridaAccessibilityService s = instancia;
@@ -1356,7 +1361,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
         }
     }
 
-    private static final WindowReaderPort windowReader = new DefaultWindowReaderPolicy();
+    // windowReader fornecido pelo ReaderCoordinator.
 
     private static String nomeEvento(int tipo) {
         return windowReader.eventName(tipo);
@@ -2950,7 +2955,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
         }
     }
 
-    private static final QueuePort queuePolicy = new DefaultQueuePolicy();
+    // queuePolicy fornecido pelo ReaderCoordinator.
 
     private int prioridadeEventoFila(JSONObject evento) {
         JSONArray textos = evento.optJSONArray("textos");
@@ -3642,8 +3647,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
     private final java.util.Map<String, String>
             ultimoTipoOfertaPorPacote = new java.util.HashMap<>();
 
-    // Dono unico do ciclo de vida das capturas (:core:capture-state / porta V4).
-    private final CaptureStatePort captureState = new DefaultCaptureStateStore();
+    // Portas V4 fornecidas pelo ReaderCoordinator (dono unico do ciclo).
 
     private boolean faseForteDesdeCaptura(String pacote) {
         return captureState.hasStrongPhaseSinceCapture(pacote);

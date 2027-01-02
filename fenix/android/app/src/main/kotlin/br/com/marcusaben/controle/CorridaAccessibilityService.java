@@ -16,6 +16,10 @@ import br.com.marcusaben.controle.reader.domain.PoliticaCofreFotosV3;
 import br.com.marcusaben.controle.reader.domain.PortaoColetaV3;
 import br.com.marcusaben.controle.reader.domain.RegrasV3;
 import br.com.marcusaben.controle.reader.domain.SanitizadorTexto;
+import br.com.marcusaben.controle.telemetry.DefaultTelemetryEngine;
+import br.com.marcusaben.controle.telemetry.OfferSeenResult;
+import br.com.marcusaben.controle.telemetry.TaxonomyEvent;
+import br.com.marcusaben.controle.telemetry.TelemetryPort;
 
 import android.Manifest;
 import android.accessibilityservice.AccessibilityService;
@@ -366,7 +370,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
         try {
             org.json.JSONObject baseZero = new org.json.JSONObject();
             for (java.util.Map.Entry<String, Long> be
-                    : ContadoresVersaoV3.baseZerada(CHAVES_BASE_CONT).entrySet()) {
+                    : telemetryZeroedBase().entrySet()) {
                 baseZero.put(be.getKey(), be.getValue());
             }
             int atual = MarcaVersao.codigo(ctx);
@@ -391,7 +395,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
             s.contOfertaExclusiva = 0; s.contOfertaRadar = 0;
             s.contOfertaLista = 0; s.contOfertaAgendada = 0;
             s.ultimoSinalForte = ""; s.ultimoSinalForteMs = 0;
-            s.derivaLayout.limpar();
+            s.telemetry.resetDrift();
         }
     }
 
@@ -1287,33 +1291,27 @@ public class CorridaAccessibilityService extends AccessibilityService {
     private String ultimoSinalForte = "";
     private long ultimoSinalForteMs = 0;
     private long ultimoFlushContadoresMs = 0;
-    private String ultimoDescarteChave = "";
-    private long ultimoDescarteMs = 0;
-
-    // v26 throttle: ultima coleta por pacote + teto por segundo
-    // + executor sem fila infinita (ocupado = descarta o evento,
-    // a proxima mudanca de tela recoletada).
+    // Throttle por pacote (sera extraido no Corte 7 :feature:accessibility-control).
     private final java.util.Map<String, Long> ultimaColetaPacote =
             new java.util.HashMap<>();
     private final java.util.Map<String, String> ultimaChaveJanela =
             new java.util.HashMap<>();
-    // v82 (feedback id2: teto-coletas 34 no Uber): teto POR
-    // PACOTE — inundacao da 99 nao consome o teto da Uber
-    // (nem o contrario). 3/s por pacote continua teto serio.
     private final java.util.Map<String, Long> janelaTetoInicioMs =
             new java.util.HashMap<>();
     private final java.util.Map<String, Integer> coletasNaJanela =
             new java.util.HashMap<>();
-    // Motor V3: controle anti-throttle por pacote (Uber/99)
-    // e detector de deriva de layout (5 falhas seguidas).
     private final java.util.Map<String, Integer> retriesThrottlePorPacote =
             new java.util.HashMap<>();
-    private final DetectorDerivaLayoutV3 derivaLayout =
-            new DetectorDerivaLayoutV3();
+
+    private static java.util.Map<String, Long> telemetryZeroedBase() {
+        return new DefaultTelemetryEngine().zeroedCounterBase(CHAVES_BASE_CONT);
+    }
+
+    private final TelemetryPort telemetry = new DefaultTelemetryEngine();
 
     static String resumoDerivaLayout() {
         CorridaAccessibilityService s = instancia;
-        return s == null ? "" : s.derivaLayout.resumoFlags();
+        return s == null ? "" : s.telemetry.driftSummary();
     }
     private final java.util.concurrent.atomic.AtomicBoolean
             executorOcupado =
@@ -1721,30 +1719,15 @@ public class CorridaAccessibilityService extends AccessibilityService {
      *  (com throttle para nao inundar as preferencias). */
     private void registrarDescarte(String motivo, String pacote) {
         long agora = System.currentTimeMillis();
-        String chave = motivo + "|" + pacote;
-        if (chave.equals(ultimoDescarteChave)
-                && agora - ultimoDescarteMs < 5000) {
+        if (!telemetry.shouldRecordDiscard(motivo, pacote, agora)) {
             flushContadores(false);
             return;
         }
-        ultimoDescarteChave = chave;
-        ultimoDescarteMs = agora;
-        // v71 ENT: descarte de entrega ja existente ganha
-        // sigla; descarte de escolha/dedupe nao vira falha.
-        switch (motivo) {
-            case "janela-de-outro-app":
-            case "arvore-vazia":
-            case "sem-pacote":
-            case "erro-interno":
-            case "erro-ao-gravar":
-                TaxonomiaFalha.registrar(this, "ENT", pacote,
-                        false,
-                        "erro-ao-gravar".equals(motivo)
-                                ? "erro-interno" : motivo,
-                        chave);
-                break;
-            default:
-                break;
+        TaxonomyEvent tax = telemetry.taxonomyForDiscard(motivo);
+        if (tax != null) {
+            TaxonomiaFalha.registrar(this, tax.classe, pacote,
+                    tax.ocr, tax.codigo,
+                    motivo + "|" + (pacote == null ? "" : pacote));
         }
         getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putString(KEY_DESCARTE_MOTIVO, motivo)
@@ -1756,9 +1739,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
     }
 
     private void registrarErro(Throwable e) {
-        String detalhe = e.getClass().getSimpleName()
-                + (e.getMessage() == null ? "" : ": " + e.getMessage());
-        if (detalhe.length() > 200) detalhe = detalhe.substring(0, 200);
+        String detalhe = telemetry.formatError(e);
         try {
             getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                     .putString(KEY_ULTIMO_ERRO, detalhe)
@@ -2421,7 +2402,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
                                             .TYPE_APPLICATION,
                             captura);
         } else {
-            derivaLayout.registrarTentativaCard(pacoteOferta, true);
+            telemetry.recordDriftAttempt(pacoteOferta, true);
             registrarMotivoOferta(pacoteOferta,
                     "valor-na-arvore", agora, false);
         }
@@ -4102,7 +4083,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
     }
 
     private String appCurto(String pacote) {
-        return pacote.contains("uber") ? "Uber" : "99";
+        return telemetry.appShort(pacote);
     }
 
     /** Linha no log mascarado (so app/motivo/numero, nunca
@@ -4128,29 +4109,14 @@ public class CorridaAccessibilityService extends AccessibilityService {
     private long registrarOfertaVista(String pacote,
             List<String> linhas, Rect bounds, long agora) {
         carregarContadores();
-        long ultimaVista = ultimaOfertaVistaMsPorPacote
-                .getOrDefault(pacote, 0L);
-        long gapAnterior = ultimaVista == 0
-                ? Long.MAX_VALUE : agora - ultimaVista;
         String assinatura = assinaturaCard(pacote, linhas, bounds);
-        boolean nova = !assinatura.equals(
-                ultimaAssinaturaVistaPorPacote.get(pacote))
-                || agora - ultimaVista
-                        >= SILENCIO_NOVA_APARICAO_MS;
-        if (nova) {
-            // v64: contador conta no enfileirar (fonte unica,
-            // mesmo ponto do log); aqui so dedupe/tipo/motivo.
-            ultimoTipoOfertaPorPacote.put(pacote,
-                    tipoOferta(linhas));
-            ultimaAssinaturaVistaPorPacote.put(pacote,
-                    assinatura);
-            ultimaOfertaVistaMsPorPacote.put(pacote, agora);
-        }
-        return gapAnterior;
+        OfferSeenResult res = telemetry.recordOfferSeen(
+                pacote, assinatura, tipoOferta(linhas), agora,
+                SILENCIO_NOVA_APARICAO_MS);
+        ultimaOfertaVistaMsPorPacote.put(pacote, agora);
+        return res.gapAnteriorMs;
     }
 
-    /** v56: destino do valor do card, sem dado pessoal: motivo
-     *  curto + contador; log mascarado 1x por aparicao/motivo. */
     private void registrarMotivoOferta(String pacote, String motivo,
             long agora, boolean semCaptura) {
         carregarContadores();
@@ -4160,57 +4126,13 @@ public class CorridaAccessibilityService extends AccessibilityService {
                         motivo + " (" + appCurto(pacote) + ")")
                 .putLong(KEY_OFERTA_MOTIVO_MS, agora).apply();
         flushContadores(false);
-        // v71: falha de captura/OCR (ENT) e descarte pos-OCR
-        // sem discriminador (CLS) etiquetados no ponto que ja
-        // registrava o motivo. Sucesso/dedupe nao e falha.
-        switch (motivo) {
-            case "captura-vazia-valor-pendente":
-                TaxonomiaFalha.registrar(this, "ENT", pacote,
-                        true, "captura-vazia",
-                        assinaturaVista(pacote));
-                break;
-            case "captura-preta-valor-pendente":
-                TaxonomiaFalha.registrar(this, "ENT", pacote,
-                        true, "captura-preta",
-                        assinaturaVista(pacote));
-                break;
-            case "captura-indisponivel-valor-pendente":
-                TaxonomiaFalha.registrar(this, "ENT", pacote,
-                        true, "captura-indisponivel",
-                        assinaturaVista(pacote));
-                break;
-            case "ocr-sem-valor-reconhecido":
-                TaxonomiaFalha.registrar(this, "ENT", pacote,
-                        true, "ocr-sem-valor-reconhecido",
-                        assinaturaVista(pacote));
-                break;
-            case "mesma-aparicao-ja-capturada":
-                // v72 (item B): pulo por mesma aparicao aparece
-                // no placar (ENT), nao so como motivo interno.
-                TaxonomiaFalha.registrar(this, "ENT", pacote,
-                        true, "mesma-aparicao",
-                        assinaturaVista(pacote));
-                break;
-            case "ocr-sem-discriminador-descartado":
-                TaxonomiaFalha.registrar(this, "CLS", pacote,
-                        true, "ocr-sem-discriminador",
-                        assinaturaVista(pacote));
-                break;
-            case "ocr-conferir-sem-discriminador":
-                TaxonomiaFalha.registrar(this, "CLS", pacote,
-                        true, "ocr-conferir-sem-discriminador",
-                        assinaturaVista(pacote));
-                break;
-            default:
-                break;
+        TaxonomyEvent tax = telemetry.taxonomyForOfferReason(motivo);
+        if (tax != null) {
+            TaxonomiaFalha.registrar(this, tax.classe, pacote,
+                    tax.ocr, tax.codigo, assinaturaVista(pacote));
         }
-        String chave = pacote + "|" + motivo + "|"
-                + assinaturaVista(pacote);
-        if (!chave.equals(ultimaChaveMotivoPorPacote
-                .get(pacote))) {
-            ultimaChaveMotivoPorPacote.put(pacote, chave);
-            String tipoVista = ultimoTipoOfertaPorPacote
-                    .getOrDefault(pacote, "");
+        if (telemetry.shouldLogOfferReason(pacote, motivo)) {
+            String tipoVista = telemetry.offerTypeSeen(pacote);
             registrarLogMascarado("oferta "
                     + (tipoVista.isEmpty() ? "" : tipoVista + " ")
                     + "(" + appCurto(pacote) + "): " + motivo);
@@ -4218,23 +4140,13 @@ public class CorridaAccessibilityService extends AccessibilityService {
     }
 
     private String assinaturaVista(String pacote) {
-        return ultimaAssinaturaVistaPorPacote
-                .getOrDefault(pacote, "");
+        return telemetry.signatureSeen(pacote);
     }
 
-    private final java.util.Map<String, String>
-            ultimaChavePortaoOfertaPorPacote =
-            new java.util.HashMap<>();
-
-    /** v82: log mascarado 1x por aparicao/portao, sem PII
-     *  (so app, fase/farejo e hash da assinatura). */
     private void registrarPortaoOferta(String pacote,
             List<String> linhas, Rect bounds, String portao) {
-        String chave = pacote + "|" + portao + "|"
-                + assinaturaCard(pacote, linhas, bounds);
-        if (chave.equals(ultimaChavePortaoOfertaPorPacote
-                .get(pacote))) return;
-        ultimaChavePortaoOfertaPorPacote.put(pacote, chave);
+        if (!telemetry.shouldLogOfferGate(pacote, portao,
+                assinaturaCard(pacote, linhas, bounds))) return;
         registrarLogMascarado("oferta (" + appCurto(pacote)
                 + "): portao " + portao);
     }
@@ -5350,7 +5262,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
         }
         carregarContadores();
         if (r.valor > 0) contOfertaOcrValor++;
-        derivaLayout.registrarTentativaCard(pacote, r.valor > 0);
+        telemetry.recordDriftAttempt(pacote, r.valor > 0);
         flushContadores(true);
         registrarMotivoOferta(pacote,
                 r.valor > 0 ? "ocr-com-valor"

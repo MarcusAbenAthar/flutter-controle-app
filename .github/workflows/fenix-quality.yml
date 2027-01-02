@@ -52,6 +52,10 @@ jobs:
           cd fenix
           dart run tool/evaluate_reader_photos.dart "$BASE/labels.jsonl" > /tmp/leitor-extracoes.jsonl
           python3 "$BASE/ferramentas/avaliar.py" /tmp/leitor-extracoes.jsonl
+      - name: Diagnose OCR regression test formatter output
+        run: |
+          dart format --output=show test/ocr_mlkit_parser_regression_test.dart > /tmp/ocr-regression-test.formatted.dart
+          diff -u test/ocr_mlkit_parser_regression_test.dart /tmp/ocr-regression-test.formatted.dart || true
       - name: Format, analyze and test
         run: bash tool/verify.sh
       - name: Native Android unit tests
@@ -80,9 +84,9 @@ jobs:
 
   ocr-mlkit-regression:
     name: ML Kit real OCR / 3 canonical photos
-    runs-on: ubuntu-latest
+    runs-on: macos-15-intel
     if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/test/ocr-mlkit-regressao-3fotos'
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -109,6 +113,7 @@ jobs:
           cp "$BASE"/labels.jsonl fenix/android/app/src/androidTest/assets/ocr-regression/
       - name: Prepare Gradle wrapper and prebuild APKs
         working-directory: fenix/android
+        timeout-minutes: 20
         run: |
           set -euo pipefail
           GW="$(dirname "$(dirname "$(which flutter)")")/bin/cache/artifacts/gradle_wrapper"
@@ -121,8 +126,6 @@ jobs:
       - name: Run real ML Kit OCR on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         timeout-minutes: 18
-        env:
-          ANDROID_I_WANT_MY_TCG: 'yes'
         with:
           api-level: 30
           target: google_apis
@@ -131,7 +134,7 @@ jobs:
           cores: 4
           emulator-boot-timeout: 360
           disable-animations: true
-          emulator-options: -no-window -gpu off -no-snapshot -noaudio -no-boot-anim -no-metrics -memory 4096
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -memory 4096
           working-directory: fenix/android
           script: |
             bash <<'BASH'
@@ -156,13 +159,13 @@ jobs:
               exit 1
             fi
             set +e
-            timeout 12m ./gradlew :app:connectedDiretaDebugAndroidTest \
+            ./gradlew :app:connectedDiretaDebugAndroidTest \
               -Pandroid.testInstrumentationRunnerArguments.class=br.com.marcusaben.controle.OcrMlKitRegressionTest \
               --no-daemon --console=plain --stacktrace 2>&1 | tee ../build/gradle-instrumentation.log
-            test_status=\${PIPESTATUS[0]}
+            test_status=${PIPESTATUS[0]}
             adb pull /sdcard/Android/data/br.com.marcusaben.controle/files/ocr-mlkit-results.jsonl \
               ../build/ocr-mlkit-results.jsonl 2>&1 | tee ../build/adb-pull.log
-            pull_status=\${PIPESTATUS[0]}
+            pull_status=${PIPESTATUS[0]}
             adb logcat -d -b all -t 1500 > ../build/emulator-logcat.txt || true
             adb shell getprop > ../build/emulator-getprop.txt || true
             if [[ "$test_status" -ne 0 ]]; then exit "$test_status"; fi

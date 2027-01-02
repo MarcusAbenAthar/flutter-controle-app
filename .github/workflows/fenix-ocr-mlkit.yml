@@ -1,9 +1,6 @@
 name: Fenix OCR ML Kit regression
 
 on:
-  push:
-    branches:
-      - test/ocr-mlkit-regressao-3fotos
   pull_request:
     branches:
       - 'fênix'
@@ -13,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: fenix-ocr-mlkit-${{ github.ref }}
+  group: fenix-ocr-mlkit-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:

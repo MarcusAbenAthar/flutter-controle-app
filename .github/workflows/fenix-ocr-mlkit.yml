@@ -75,19 +75,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics
           working-directory: fenix/android
           script: |
-            bash <<'BASH'
-            set -uo pipefail
-            mkdir -p ../build
-            set +e
-            timeout 12m ./gradlew :app:connectedDiretaDebugAndroidTest \
-              -Pandroid.testInstrumentationRunnerArguments.class=br.com.marcusaben.controle.OcrMlKitRegressionTest \
-              --no-daemon --console=plain --stacktrace 2>&1 | tee ../build/gradle-instrumentation.log
-            test_status=${PIPESTATUS[0]}
-            adb pull /sdcard/Android/data/br.com.marcusaben.controle/files/ocr-mlkit-results.jsonl ../build/ocr-mlkit-results.jsonl 2>&1 | tee ../build/adb-pull.log
-            pull_status=${PIPESTATUS[0]}
-            if [ "$test_status" -ne 0 ]; then exit "$test_status"; fi
-            exit "$pull_status"
-            BASH
+            bash -c 'set -uo pipefail; mkdir -p ../build; set +e; timeout 12m ./gradlew :app:connectedDiretaDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=br.com.marcusaben.controle.OcrMlKitRegressionTest --no-daemon --console=plain --stacktrace 2>&1 | tee ../build/gradle-instrumentation.log; test_status=${PIPESTATUS[0]}; adb pull /sdcard/Android/data/br.com.marcusaben.controle/files/ocr-mlkit-results.jsonl ../build/ocr-mlkit-results.jsonl 2>&1 | tee ../build/adb-pull.log; pull_status=${PIPESTATUS[0]}; if [ "$test_status" -ne 0 ]; then exit "$test_status"; fi; exit "$pull_status"'
 
       - name: Upload raw OCR and instrumentation diagnostics
         if: always()

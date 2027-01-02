@@ -62,7 +62,7 @@ final class DetectorOferta {
         "reserva cancelada", "agendamento cancelado",
         "corrida agendada cancelada", "passageiro nao apareceu",
         "passageiro nao compareceu", "corrida cancelada",
-        "viagem cancelada", "taxa de cancelamento", "km/h",
+        "viagem cancelada", "taxa de cancelamento",
         "a gravacao inicia",
         "gravacao por seguranca", "preferencias de solicitacoes",
         "definir meu destino", "status da solicitacao",

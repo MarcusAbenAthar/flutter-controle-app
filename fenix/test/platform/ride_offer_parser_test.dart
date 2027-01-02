@@ -417,6 +417,41 @@ void main() {
     );
   });
 
+  test('single distance leg promotes to trip only when R\$/km proves it', () {
+    // Matches real fb13-uber-1390 OCR where pickup "2 min (648 m)" was omitted:
+    // 13.90 / 1.91 = 7.28 km; gap over 6.6 km is 0.68 km (plausible short pickup).
+    final proven = parser.parse(
+      event(
+        lines: const [
+          'Pgto. no app',
+          'R\$13,90 1,7x',
+          'R\$1,91/km',
+          '13 min (6.6 km)',
+        ],
+      ),
+    );
+    expect(proven.offer!.pickupDistanceMeters, isNull);
+    expect(proven.offer!.tripDistanceMeters, 6600);
+    expect(proven.offer!.pickupDurationSeconds, isNull);
+    expect(proven.offer!.tripDurationSeconds, 780);
+
+    // Pickup-only leg: 18.50 / 2.00 = 9.25 km; gap over 1.2 km is 8.05 km (> 4 km).
+    final pickupOnly = parser.parse(
+      event(
+        lines: const ['UberX', 'R\$ 18,50', 'R\$ 2,00/km', '4 min (1,2 km)'],
+      ),
+    );
+    expect(pickupOnly.offer!.pickupDistanceMeters, 1200);
+    expect(pickupOnly.offer!.tripDistanceMeters, isNull);
+
+    // Without R\$/km rate proof, never promote a lone leg.
+    final noRate = parser.parse(
+      event(lines: const ['UberX', 'R\$ 13,90', '13 min (6.6 km)']),
+    );
+    expect(noRate.offer!.pickupDistanceMeters, 6600);
+    expect(noRate.offer!.tripDistanceMeters, isNull);
+  });
+
   test('non-card identity cannot become an appearance', () {
     expect(
       parser.parse(event(identityOrigin: 'intencao-aceite')).status,

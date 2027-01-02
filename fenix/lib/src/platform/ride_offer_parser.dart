@@ -158,6 +158,39 @@ class PlatformRideOfferParser {
         ? CaptureSource.onDeviceOcr
         : CaptureSource.accessibilityTree;
 
+    final ratePerKmCents = _extractRatePerKmCents(lines);
+    final singleLegIsTripByRateProof =
+        !calculatorOverlay &&
+        distances.length == 1 &&
+        fare != null &&
+        ratePerKmCents != null &&
+        _isSingleLegConsistentWithTripFare(
+          legMeters: distances.single,
+          fareCents: fare.cents,
+          ratePerKmCents: ratePerKmCents,
+        );
+
+    final pickupDistanceMeters = distances.isEmpty
+        ? null
+        : singleLegIsTripByRateProof
+        ? null
+        : distances.first;
+    final tripDistanceMeters = distances.length > 1
+        ? distances[1]
+        : singleLegIsTripByRateProof
+        ? distances.single
+        : null;
+    final pickupDurationSeconds = durations.isEmpty
+        ? null
+        : singleLegIsTripByRateProof && durations.length == 1
+        ? null
+        : durations.first;
+    final tripDurationSeconds = durations.length > 1
+        ? durations[1]
+        : singleLegIsTripByRateProof && durations.length == 1
+        ? durations.single
+        : null;
+
     final offer = OfferSnapshot(
       captureId: captureId,
       appearanceId: appearanceId,
@@ -166,10 +199,10 @@ class PlatformRideOfferParser {
       capturedAtUtcMs: event.occurredAtUtcMs,
       source: source,
       fare: fare,
-      pickupDistanceMeters: distances.isNotEmpty ? distances.first : null,
-      tripDistanceMeters: distances.length > 1 ? distances[1] : null,
-      pickupDurationSeconds: durations.isNotEmpty ? durations.first : null,
-      tripDurationSeconds: durations.length > 1 ? durations[1] : null,
+      pickupDistanceMeters: pickupDistanceMeters,
+      tripDistanceMeters: tripDistanceMeters,
+      pickupDurationSeconds: pickupDurationSeconds,
+      tripDurationSeconds: tripDurationSeconds,
       category: category,
       pickupLocality: localities.isNotEmpty ? localities.first : null,
       destinationLocality: localities.length > 1 ? localities[1] : null,
@@ -184,6 +217,37 @@ class PlatformRideOfferParser {
       offer: offer,
       issues: List.unmodifiable(issues),
     );
+  }
+
+  int? _extractRatePerKmCents(List<String> lines) {
+    final pattern = RegExp(
+      r'R\s*\$\s*([0-9][0-9.,]*)\s*(?:/\s*km\b|por\s+km\b)',
+      caseSensitive: false,
+    );
+    for (final line in lines) {
+      final match = pattern.firstMatch(line);
+      if (match != null) {
+        final money = _moneyParser.parse('R\$ ${match.group(1)!}');
+        if (money != null && money.cents > 0) return money.cents;
+      }
+    }
+    return null;
+  }
+
+  /// Promotes a lone distance leg to trip distance only when the card's own
+  /// fare and displayed R$/km mathematically prove a missing short pickup leg:
+  /// impliedTotalKm = fare / ratePerKm must cover the leg within 15% and leave
+  /// at most 4.0 km for an omitted pickup leg.
+  bool _isSingleLegConsistentWithTripFare({
+    required int legMeters,
+    required int fareCents,
+    required int ratePerKmCents,
+  }) {
+    if (legMeters <= 0 || fareCents <= 0 || ratePerKmCents <= 0) return false;
+    final legKm = legMeters / 1000.0;
+    final impliedTotalKm = fareCents / ratePerKmCents;
+    final gapKm = impliedTotalKm - legKm;
+    return legKm <= impliedTotalKm * 1.15 && gapKm >= -0.5 && gapKm <= 4.0;
   }
 
   bool _hasComponentFareQualifier(List<String> lines) {

@@ -319,6 +319,9 @@ void main() {
     for (final componentLine in const [
       'Componente incluso',
       'Componente adicional',
+      'Adicional incluso',
+      'Incluso',
+      'Adicional',
     ]) {
       final result = parser.parse(
         event(

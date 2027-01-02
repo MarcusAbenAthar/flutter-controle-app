@@ -187,12 +187,14 @@ class PlatformRideOfferParser {
   }
 
   bool _hasComponentFareQualifier(List<String> lines) {
-    return lines.any(
-      (line) => RegExp(
-        r'\bcomponente\s+(?:inclus[oa]s?|adicional(?:is)?)\b',
-        caseSensitive: false,
-      ).hasMatch(line),
+    final qualifier = RegExp(
+      r'\bcomponente\s+(?:inclus[oa]s?|adicional(?:is)?)\b'
+      r'|\badicional\s+inclus[oa]s?\b'
+      r'|\b(?:valor|tarifa|taxa)\s+(?:inclus[oa]s?|adicional(?:is)?)\b'
+      r'|^(?:inclus[oa]s?|adicional(?:is)?)$',
+      caseSensitive: false,
     );
+    return lines.any((line) => qualifier.hasMatch(line.trim()));
   }
 
   bool _hasCalculatorOverlay(List<String> lines) {

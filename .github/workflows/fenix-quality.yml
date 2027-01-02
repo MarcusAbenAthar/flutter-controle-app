@@ -5,6 +5,7 @@ on:
     branches:
       - "fênix"
       - "piloto/**"
+      - "test/ocr-mlkit-regressao-3fotos"
   pull_request:
     branches:
       - main
@@ -76,3 +77,71 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Firestore security rules emulator tests
         run: npx firebase-tools@13.29.2 emulators:exec --only firestore --project demo-controle-fenix "npm test"
+
+  ocr-mlkit-regression:
+    name: ML Kit real OCR / 3 canonical photos
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/test/ocr-mlkit-regressao-3fotos'
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.4"
+          channel: stable
+          cache: true
+      - name: Resolve Flutter dependencies
+        working-directory: fenix
+        run: flutter pub get
+      - name: Hydrate canonical photo base (no repo duplication)
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          mkdir -p /tmp/base-leitor fenix/android/app/src/androidTest/assets/ocr-regression
+          git archive FETCH_HEAD docs/motores/base-leitor-fotos | tar -x -C /tmp/base-leitor
+          BASE=/tmp/base-leitor/docs/motores/base-leitor-fotos
+          cp "$BASE"/imagens-sanitizadas/*.jpg.b64 fenix/android/app/src/androidTest/assets/ocr-regression/
+          cp "$BASE"/labels.jsonl fenix/android/app/src/androidTest/assets/ocr-regression/
+      - name: Prepare Gradle wrapper and prebuild APKs
+        working-directory: fenix/android
+        run: |
+          set -euo pipefail
+          GW="$(dirname "$(dirname "$(which flutter)")")/bin/cache/artifacts/gradle_wrapper"
+          cp "$GW/gradlew" ./gradlew
+          mkdir -p gradle/wrapper
+          cp "$GW/gradle/wrapper/gradle-wrapper.jar" gradle/wrapper/ 2>/dev/null \
+            || find "$GW" -name 'gradle-wrapper.jar' -exec cp {} gradle/wrapper/ \;
+          chmod +x ./gradlew
+          ./gradlew :app:assembleDiretaDebug :app:assembleDiretaDebugAndroidTest --no-daemon --console=plain
+      - name: Run real ML Kit OCR on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 18
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          cores: 2
+          emulator-boot-timeout: 360
+          disable-animations: true
+          emulator-options: -no-window -gpu off -no-snapshot -noaudio -no-boot-anim -no-metrics -memory 2048
+          working-directory: fenix/android
+          script: |
+            bash -c 'set -euo pipefail; mkdir -p ../build; ./gradlew :app:connectedDiretaDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=br.com.marcusaben.controle.OcrMlKitRegressionTest --no-daemon --console=plain; adb pull /sdcard/Android/data/br.com.marcusaben.controle/files/ocr-mlkit-results.jsonl ../build/ocr-mlkit-results.jsonl'
+      - name: Verify production Dart parser against real OCR output
+        working-directory: fenix
+        env:
+          FENIX_OCR_RESULTS: build/ocr-mlkit-results.jsonl
+        run: flutter test test/ocr_mlkit_parser_regression_test.dart
+      - name: Upload raw OCR JSONL artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fenix-ocr-results-${{ github.sha }}
+          path: fenix/build/ocr-mlkit-results.jsonl
+          if-no-files-found: warn

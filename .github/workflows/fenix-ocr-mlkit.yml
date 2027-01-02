@@ -51,7 +51,10 @@ jobs:
           test -x "$GW/gradlew"
           cp "$GW/gradlew" ./gradlew
           mkdir -p gradle/wrapper
-          cp "$GW/gradle/wrapper/gradle-wrapper.jar" gradle/wrapper/
+          cp "$GW/gradle/wrapper/gradle-wrapper.jar" gradle/wrapper/ 2>/dev/null || \
+            cp "$GW/gradle-wrapper.jar" gradle/wrapper/ 2>/dev/null || \
+            find "$GW" -name 'gradle-wrapper.jar' -exec cp {} gradle/wrapper/ \;
+          test -s gradle/wrapper/gradle-wrapper.jar
           chmod +x ./gradlew
 
       - name: Run real ML Kit OCR on Android emulator

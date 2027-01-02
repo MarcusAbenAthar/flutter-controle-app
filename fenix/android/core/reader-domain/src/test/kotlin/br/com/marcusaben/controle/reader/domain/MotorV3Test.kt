@@ -23,6 +23,10 @@ class MotorV3Test {
             RegrasV3.maiorValorPrincipal(listOf("Parabens! Voce ganhou R$ 28,00", "Missao 7/7 viagens")),
             0.001,
         )
+        assertEquals(
+            "ignorada",
+            ClassificadorFase.faseDaTela(listOf("Parabens! Voce ganhou R$ 28,00", "Missao concluida", "7/7 viagens")),
+        )
     }
 
     @Test
@@ -42,6 +46,15 @@ class MotorV3Test {
                 listOf("Exclusivo", "R$ 13,90 • Dinamico 1,7x", "R$ 1,91/km", "R$ 1,02 por espera", "Aceitar"),
             ),
             0.001,
+        )
+        assertEquals(
+            "oferta",
+            ClassificadorFase.faseDaTela(
+                listOf(
+                    "Exclusivo", "Comfort", "R$ 8.63", "Est. de R$2,78/km",
+                    "Preco dinamico 1,5x", "3 min (0,7 km)", "6 min (2,4 km)", "Aceitar",
+                ),
+            ),
         )
     }
 
@@ -155,6 +168,12 @@ class MotorV3Test {
 
     @Test
     fun canceladaEhFasePropriaENuncaAceite() {
+        assertEquals("cancelada", ClassificadorFase.faseDaTela(listOf("Reserva cancelada")))
+        assertEquals("cancelada", ClassificadorFase.faseDaTela(listOf("Corrida cancelada")))
+        assertEquals(
+            "encerrada",
+            ClassificadorFase.faseDaTela(listOf("Corrida cancelada", "Taxa de cancelamento R$ 5,00")),
+        )
         val olho = OlhosV3.avaliar("com.ubercab.driver", listOf("Agendamento cancelado"), false, false, 0.0, false)
         assertEquals("cancelada", olho.fase)
         val aceita = OlhosV3.avaliar("com.app99.driver", listOf("Corrida aceita", "A caminho do passageiro"), false, false, 0.0, false)
@@ -205,6 +224,32 @@ class MotorV3Test {
         assertTrue(PoliticaCofreFotosV3.ehIdProvaDeclarado(prova))
         assertFalse(PoliticaCofreFotosV3.ehIdProvaDeclarado("cap-provado"))
         assertFalse(PoliticaCofreFotosV3.ehIdProvaDeclarado("prova-encerrada-"))
+    }
+
+    @Test
+    fun faseComOlhoVenceLegadoEmAceiteECancelada() {
+        assertEquals(
+            "aceita",
+            ClassificadorFase.classificarFaseComOlho(
+                "com.ubercab.driver",
+                listOf("A caminho do passageiro", "Aceitar", "R$ 20,00", "5 min (2,0 km)"),
+            ),
+        )
+        assertEquals(
+            "cancelada",
+            ClassificadorFase.classificarFaseComOlho("com.ubercab.driver", listOf("Passageiro cancelou")),
+        )
+        assertEquals(
+            "cancelada",
+            ClassificadorFase.classificarFaseComOlho("com.app99.driver", listOf("Cancelada pelo passageiro")),
+        )
+        assertEquals(
+            "ignorada",
+            ClassificadorFase.classificarFaseComOlho(
+                "com.ubercab.driver",
+                listOf("Parabens! Voce ganhou R$ 28,00", "Missao concluida", "7/7 viagens"),
+            ),
+        )
     }
 
     @Test

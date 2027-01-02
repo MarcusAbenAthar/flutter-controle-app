@@ -129,9 +129,80 @@ class LeitorDecisoesTest {
     }
 
     @Test
+    fun aceitarNaoProvaExclusiva() {
+        assertEquals(
+            "desconhecida",
+            ClassificadorFase.tipoOferta(listOf("R$ 18,50", "5 min (2,5 km)", "Aceitar", "Recusar")),
+        )
+    }
+
+    @Test
+    fun card99SemBotaoNaoProvaExclusiva() {
+        assertEquals(
+            "desconhecida",
+            ClassificadorFase.tipoOferta(listOf("R$ 18,50", "R$ 2,20 por km", "5 min (2,5 km)")),
+        )
+    }
+
+    @Test
+    fun seloExclusivoComValorETempoKmProva() {
+        assertEquals(
+            "exclusiva",
+            ClassificadorFase.tipoOferta(listOf("Exclusivo", "R$ 18,50", "5 min (2,5 km)")),
+        )
+        assertEquals(
+            "desconhecida",
+            ClassificadorFase.tipoOferta(listOf("Exclusivo")),
+        )
+        assertEquals(
+            "lista",
+            ClassificadorFase.tipoOferta(listOf("Exclusivo", "R$ 18,50", "5 min (2,5 km)", "Escolher")),
+        )
+    }
+
+    @Test
+    fun depuradorBarraNumeroIsolado() {
+        assertFalse(DepuradorTecnico.textoTecnicoDepurador("191").contains("191"))
+        assertFalse(DepuradorTecnico.textoTecnicoDepurador("12345678").contains("12345678"))
+    }
+
+    @Test
+    fun depuradorBarraTelefoneECep() {
+        assertFalse(DepuradorTecnico.textoTecnicoDepurador("(19) 98765-4321").contains("98765"))
+        assertFalse(DepuradorTecnico.textoTecnicoDepurador("98765-4321").contains("98765"))
+        assertFalse(DepuradorTecnico.textoTecnicoDepurador("13184-000").contains("13184"))
+        assertFalse(DepuradorTecnico.textoTecnicoDepurador("Entrega 98765-4321").contains("98765"))
+    }
+
+    @Test
+    fun depuradorBarraFragmentoEndereco() {
+        assertFalse(DepuradorTecnico.textoTecnicoDepurador("191 - Centro").contains("191"))
+        assertFalse(DepuradorTecnico.textoTecnicoDepurador("Apto 42").contains("42"))
+        assertFalse(DepuradorTecnico.textoTecnicoDepurador("Entrega 191").contains("191"))
+        assertFalse(DepuradorTecnico.textoTecnicoDepurador("Rua Duarte da Costa, 191").contains("Duarte"))
+    }
+
+    @Test
+    fun depuradorMantemTecnicoFechado() {
+        assertEquals("R$ 18,50", DepuradorTecnico.textoTecnicoDepurador("R$ 18,50"))
+        assertEquals("5 min (2,5 km)", DepuradorTecnico.textoTecnicoDepurador("5 min (2,5 km)"))
+        assertEquals("Aceitar", DepuradorTecnico.textoTecnicoDepurador("Aceitar"))
+        assertEquals("Exclusivo", DepuradorTecnico.textoTecnicoDepurador("Exclusivo"))
+        assertTrue(DepuradorTecnico.restoTecnicoDepurador("r$ 2,20 por km"))
+        assertFalse(DepuradorTecnico.restoTecnicoDepurador("191"))
+        assertFalse(DepuradorTecnico.restoTecnicoDepurador("98765-4321"))
+    }
+
+    @Test
     fun aceitarComfortEhBotaoEExcluirDinheiro() {
         assertTrue(DetectorOferta.ehBotaoAceitar(DetectorOferta.norm("Aceitar Comfort")))
+        assertTrue(ClassificadorFase.temAceitar(listOf("Aceitar Comfort")))
+        assertEquals(
+            "oferta",
+            ClassificadorFase.faseDaTela(listOf("Comfort", "R$ 36,18", "24 min (21,12 km)", "Aceitar Comfort")),
+        )
         assertFalse(DetectorOferta.ehBotaoAceitar(DetectorOferta.norm("Aceitar dinheiro")))
+        assertFalse(ClassificadorFase.temAceitar(listOf("Aceitar dinheiro")))
         assertTrue(DetectorOferta.temBotaoOferta(listOf("Aceitar Comfort")))
         assertFalse(DetectorOferta.temBotaoOferta(listOf("Aceitar dinheiro")))
     }
@@ -178,6 +249,7 @@ class LeitorDecisoesTest {
     @Test
     fun velocidadeKmPorHoraNaoProvaDistanciaDeCard() {
         val linhas = listOf("UberX", "R$ 18,50", "4 min", "30 km/h")
+        assertFalse(ClassificadorFase.temMinKm(linhas))
         assertFalse(LeitorDecisoes.ocrAlternativaAprovada(linhas, 18.50))
         assertEquals(DetectorOferta.Farejo.SEM_FAREJO, DetectorOferta.farejar(listOf("UberX", "30 km/h")))
     }

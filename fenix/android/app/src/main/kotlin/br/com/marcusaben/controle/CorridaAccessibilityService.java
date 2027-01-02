@@ -6,10 +6,13 @@ import br.com.marcusaben.controle.reader.domain.DepuradorTecnico;
 import br.com.marcusaben.controle.reader.domain.DetectorDerivaLayoutV3;
 import br.com.marcusaben.controle.reader.domain.DetectorOferta;
 import br.com.marcusaben.controle.reader.domain.LeitorDecisoes;
+import br.com.marcusaben.controle.reader.domain.LocalizacaoTexto;
+import br.com.marcusaben.controle.reader.domain.MetricasTexto;
 import br.com.marcusaben.controle.reader.domain.OlhosV3;
 import br.com.marcusaben.controle.reader.domain.PoliticaCofreFotosV3;
 import br.com.marcusaben.controle.reader.domain.PortaoColetaV3;
 import br.com.marcusaben.controle.reader.domain.RegrasV3;
+import br.com.marcusaben.controle.reader.domain.SanitizadorTexto;
 
 import android.Manifest;
 import android.accessibilityservice.AccessibilityService;
@@ -1226,46 +1229,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
         PACOTES.add("com.didiglobal.driver");
     }
 
-    private static final Pattern RE_RUA = Pattern.compile(
-            "(?i)(\\b(rua|avenida|av\\.|rodovia|estrada|alameda|travessa)\\b"
-            + "|^(r\\.|rod\\.|av\\.)\\s"
-            + "|^(sa[ií]da|embarque|destino|coleta|entrega)\\s*:\\s*\\S)");
-    // Numero de endereco apos virgula: com espaco (", 191")
-    // ou 3+ digitos colados (",191"). Decimal monetario
-    // (",50" de R$ 18,50) NAO e numero de casa — o padrao
-    // antigo omitia valor do depurador como endereco.
-    private static final Pattern RE_NUMERO_ENDERECO =
-            Pattern.compile(",\\s+\\d{1,6}\\b|,\\d{3,6}\\b");
-    private static final Pattern RE_NOME = Pattern.compile(
-            "^[A-ZÀ-Ú][a-zà-ú]+( [A-ZÀ-Ú][a-zà-ú]+){1,2}$");
-    // v19: vocabulario ampliado — telas reais da Uber/99 variam
-    // ("Ganhos da viagem", "Cheguei ao local", "Finalizar", tarifa,
-    // preco, total...). Linha sem palavra de interesse era descartada
-    // aqui e o parser Dart nunca via a tela.
-    private static final Pattern RE_INTERESSE = Pattern.compile(
-            "(?i)(r\\$|\\br[§s5]\\s*\\d|\\bkm\\b|\\bmin\\b|parada|aceitar|recusar|"
-            + "a caminho|embarque|destino|passageiro|corrida|viagem|"
-            + "conclu[ií]da|finaliz|encerrar|iniciar|cheguei|chegando|"
-            + "ganho|recebid|coleta|entrega|solicita|tarifa|pre[çc]o|"
-            + "total|aguardando|confirmar|resumo|avalie|obrigado|"
-            + "solicita[çc][õo]es pausadas|interromper|comfort|uberx|"
-            + "99pop|99plus|[úu]ltima viagem|atualizando ganhos|"
-            + "como foi a viagem|destino de|"
-            // v27: sinais reais do log 23/12 a noite.
-            + "corrida aceita|viagem aceita|km/h|grava|encontro com|"
-            // v40 pesquisa motoristas: card Radar/lista, fases
-            // 99 exatas e tela de detalhes final.
-            + "selecionar|escolher|radar de viagens|"
-            + "embarcando passageiro|chegue antes de|"
-            + "detalhes da corrida|seus ganhos|duracao|distancia|"
-            + "op[çc][õo]es de corridas|definir meu destino|"
-            + "prefer[êe]ncias de solicita[çc][õo]es|status da solicita[çc][ãa]o|"
-            + "pico de ganhos|pre[çc]o din[âa]mico|conclua|ganhe|"
-            // v61 agendada: reserva/agendamento/fique online.
-            + "reserva|agendada|agendamento|fique online|cancelad|"
-            // v62: nota/selos so pra casar candidato x aceite
-            // na fila transitoria; fora do log/registro.
-            + "verificado|★)");
+    // RE_RUA, RE_NUMERO_ENDERECO, RE_NOME e RE_INTERESSE moram em :core:reader-domain.
 
     // Fases e telas ignoradas moram em ClassificadorFase (:core:reader-domain).
 
@@ -3003,259 +2967,46 @@ public class CorridaAccessibilityService extends AccessibilityService {
                         .getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
-    /** v62: linha bruta da tela, so em memoria para
-     *  classificar/extrair. Nunca vai direto pra fila/log. */
     private void adicionarBruta(CharSequence texto,
             List<String> linhas) {
-        if (texto == null) return;
-        String linha = texto.toString().trim()
-                .replaceAll("\\s+", " ");
-        if (linha.isEmpty() || linha.length() > 500) return;
-        if (!linhas.contains(linha)) linhas.add(linha);
+        SanitizadorTexto.adicionarBruta(texto, linhas);
     }
 
     private static final java.util.Set<String> UFS =
-            new java.util.HashSet<>(java.util.Arrays.asList(
-                    "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES",
-                    "GO", "MA", "MT", "MS", "MG", "PA", "PB", "PR",
-                    "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC",
-                    "SP", "SE", "TO"));
+            LocalizacaoTexto.UFS;
 
     static String extrairLocalTrecho(String linha) {
-        return extrairLocalTrecho(linha, false);
+        return LocalizacaoTexto.extrairLocalTrecho(linha, false);
     }
 
-    /** v62: trecho final "Bairro, Cidade - UF" de endereco
-     *  completo — extrai o util e descarta rua/numero.
-     *  Formatos da 99 ampliados (30/12, bairro vazio na rua):
-     *  CEP/Brasil no fim, "Cidade/UF", UF minuscula, hifen no
-     *  lugar da virgula ("123 - Centro - Campinas"), bairro
-     *  com numero no nome ("Jardim 31 de Marco") e, so em tela
-     *  de corrida ja classificada (contextoCorrida), a linha
-     *  seca "Bairro, Cidade" sem endereco — texto livre fora
-     *  de corrida continua fora (anti-lixo da v20). Nome de
-     *  passageiro e endereco completo nunca saem daqui. */
     static String extrairLocalTrecho(String linha,
                                      boolean contextoCorrida) {
-        String limpa = linha.trim()
-                .replaceAll("[,\\s-]*\\d{5}-\\d{3}\\s*$", "")
-                .replaceAll("(?i)[,\\s-]+brasil\\s*$", "")
-                .trim();
-        // Com UF: "Bairro, Cidade - UF", "Bairro, Cidade/UF",
-        // "Bairro - Cidade/UF" (UF maiuscula ou minuscula).
-        String[] padroesUf = {
-            "([^,;|]{2,60}),\\s*([^,;|]{2,60})\\s*[-/]\\s*([A-Za-z]{2})\\b",
-            "([^,;|]{2,60})\\s+-\\s+([^,;|]{2,60})/([A-Za-z]{2})\\b"};
-        for (String padrao : padroesUf) {
-            java.util.regex.Matcher m =
-                    Pattern.compile(padrao).matcher(limpa);
-            String achado = null;
-            while (m.find()) {
-                String bairro = m.group(1).trim()
-                        .replaceAll("^.*[-•|]\\s*", "").trim();
-                String cidade = m.group(2).trim();
-                String uf = m.group(3).toUpperCase(Locale.ROOT);
-                if (!UFS.contains(uf)
-                        || !localPlausivel(bairro)
-                        || !localPlausivel(cidade)) {
-                    continue;
-                }
-                achado = bairro + ", " + cidade + " - " + uf;
-            }
-            if (achado != null) return achado;
-        }
-        // v75 (Marcus 28/12): endereco completo e usado no
-        // processo e descartado em seguida. Card da 99 traz
-        // endereco sem UF ("Rua X, 123 - Centro, Campinas" ou
-        // "Rua X, 123, Centro, Campinas") e o bairro morria na
-        // mascara. So de linha com cara de endereco (rua e/ou
-        // numero) sai o trecho "Local: Bairro, Cidade" — o
-        // prefixo marca pro parser Dart que veio de endereco,
-        // nao de texto livre (anti-lixo da v20 preservado).
-        // Rua/numero nunca saem daqui.
-        boolean caraEndereco = RE_RUA.matcher(limpa).find()
-                || limpa.matches(".*\\d.*")
-                || limpa.toLowerCase().contains("s/n");
-        if (caraEndereco || contextoCorrida) {
-            java.util.regex.Matcher semUf = Pattern.compile(
-                    "([^,;|]{2,40}),\\s*([^,;|]{2,40})$")
-                    .matcher(limpa);
-            if (semUf.find()) {
-                String bairro = semUf.group(1).trim()
-                        .replaceAll("^.*[-•|]\\s*", "").trim();
-                String cidade = semUf.group(2).trim()
-                        .replaceAll("\\s*[-•|].*$", "").trim();
-                // Sem cara de endereco, so a linha seca inteira
-                // "Bairro, Cidade" em tela de corrida entra;
-                // linha longa com virgula continua fora.
-                boolean linhaSeca = semUf.start() == 0
-                        && limpa.length() <= 60;
-                if ((caraEndereco || linhaSeca)
-                        && localPlausivel(bairro)
-                        && localPlausivel(cidade)) {
-                    return "Local: " + bairro + ", " + cidade;
-                }
-            }
-        }
-        if (!caraEndereco) return null;
-        // Hifen no lugar da virgula: "Rua X, 123 - Centro -
-        // Campinas" (ultimos dois trechos sao bairro/cidade).
-        String[] trechos = limpa.split("\\s+-\\s+");
-        if (trechos.length >= 3) {
-            String bairro = trechos[trechos.length - 2].trim()
-                    .replaceAll("^.*,\\s*", "").trim();
-            String cidade = trechos[trechos.length - 1].trim();
-            if (localPlausivel(bairro) && localPlausivel(cidade)) {
-                return "Local: " + bairro + ", " + cidade;
-            }
-        }
-        // So bairro apos o numero: "Rua X, 123 - Centro".
-        java.util.regex.Matcher soBairro = Pattern.compile(
-                "\\d\\s*-\\s*([^,;|]{2,40})$").matcher(limpa);
-        if (soBairro.find()) {
-            String bairro = soBairro.group(1).trim();
-            if (localPlausivel(bairro)) return "Local: " + bairro;
-        }
-        return null;
+        return LocalizacaoTexto.extrairLocalTrecho(linha, contextoCorrida);
     }
 
     private static boolean localPlausivel(String trecho) {
-        String t = trecho.trim();
-        if (t.isEmpty() || t.split("\\s+").length > 5) return false;
-        // Bairro com numero no nome entra ("Jardim 31 de
-        // Marco"); numero de casa/CEP (3+ digitos seguidos ou
-        // trecho comecando por numero) nao.
-        if (!Character.isLetter(t.charAt(0))) return false;
-        if (Pattern.compile("\\d{3,}").matcher(t).find()) {
-            return false;
-        }
-        if (RE_RUA.matcher(t).find()) return false;
-        // Palavra inteira: substring barraria bairro legitimo
-        // ("Caminho das Arvores" contem "min").
-        String l = " " + norm(t) + " ";
-        return !l.contains(" aceitar ") && !l.contains(" cancelar ")
-                && !l.contains(" corrida ") && !l.contains(" passageiro ")
-                && !l.contains(" parada ") && !l.contains(" destino ")
-                && !l.contains(" embarque ") && !l.contains(" min ")
-                && !l.contains(" km ")
-                // "Hoje, mais tarde" e data da tela, nao bairro
-                // (print Marcus 30/12 11:53).
-                && !l.contains(" hoje ") && !l.contains(" amanha ")
-                && !l.contains(" ontem ") && !l.contains(" agora ")
-                && !l.contains(" mais tarde ");
+        return LocalizacaoTexto.localPlausivel(trecho);
     }
 
-    /** v62 mascara de SAIDA: o que vai pra fila/log/registro
-     *  passa pelo filtro+mascara (adicionar) e ganha so o
-     *  trecho bairro/cidade/UF extraido do endereco bruto.
-     *  Nome/endereco completo morrem aqui, apos o uso. */
     private List<String> linhasParaSaida(List<String> brutas) {
-        return linhasParaSaida(brutas, null);
+        return SanitizadorTexto.linhasParaSaida(brutas, null);
     }
 
-    /** [fase] ja classificada da tela: em tela de corrida
-     *  (oferta/aceita/andamento/embarque/encerrada), a linha
-     *  seca "Bairro, Cidade" sem endereco tambem e local —
-     *  fora de corrida, texto livre continua fora (v20). */
     private List<String> linhasParaSaida(List<String> brutas,
                                          String fase) {
-        List<String> saida = new ArrayList<>();
-        boolean ocr = brutas.contains("Valor lido da tela");
-        if (ocr) saida.add("Valor lido da tela");
-        boolean contextoCorrida = fase != null
-                && !"sem-fase".equals(fase)
-                && !"ignorada".equals(fase)
-                && !"espera".equals(fase)
-                && !"andamento-fraco".equals(fase);
-        for (String l : brutas) {
-            if ("Valor lido da tela".equals(l)) continue;
-            // Marcadores estruturais tecnicos atravessam a
-            // mascara (sem dado pessoal, sao a proveniencia).
-            if (MARCADOR_OCR_CONFERIR.equals(l)
-                    || "Lista de corridas sem texto exposto".equals(l)
-                    || "Card Uber sem texto exposto".equals(l)
-                    || "Card desenhado sem texto exposto"
-                            .equals(l)) {
-                if (!saida.contains(l)) saida.add(l);
-                continue;
-            }
-            adicionar(l, saida, ocr);
-            String local = extrairLocalTrecho(l, contextoCorrida);
-            if (local != null && !saida.contains(local)) {
-                saida.add(local);
-            }
-        }
-        return saida;
+        return SanitizadorTexto.linhasParaSaida(brutas, fase);
     }
 
-    // ---- Localizacao precisa do leitor (opt-in) ----
-    // Captura PONTUAL, so com monitoramento ligado + opt-in +
-    // permissao precisa, e so no momento do embarque, da
-    // parada ou do desembarque. Le a ultima posicao conhecida
-    // fresca (a Uber/99 ja usam GPS na corrida; nao ligamos
-    // rastreio nosso, nao ha background fora da leitura) e
-    // converte com o Geocoder do Android (gratuito, no
-    // aparelho). Sai daqui so "Embarque/Parada/Destino:
-    // Bairro, Cidade - UF" pra fila; a coordenada vive numa
-    // variavel local e nunca e gravada, logada ou enviada.
-    // Posicao velha/imprecisa ou Geocoder sem bairro = nada
-    // (nao inventa bairro), e recusar a permissao nao quebra
-    // o leitor: os bairros seguem vindo da tela.
     private final java.util.Map<String, Long>
             ultimaCapturaBairroMs = new java.util.HashMap<>();
 
-    /** Papel do bairro nesta tela, ou null fora dos momentos
-     *  de captura. Encerrada revisitada ("ultima viagem" na
-     *  tela inicial, ja longe do destino) NAO captura. */
     static String papelLocalizacao(List<String> linhas,
                                    String fase) {
-        List<String> n = new ArrayList<>();
-        for (String l : linhas) n.add(norm(l));
-        if (contem(n, new String[]{
-                "chegou a parada", "chegou na parada",
-                "chegou ao local da parada", "confirmar parada",
-                "aguardando na parada", "parada concluida"})) {
-            return "parada";
-        }
-        if (contem(n, new String[]{
-                "cheguei", "aguardando passageiro",
-                "aguardando o passageiro", "aguardando usuario",
-                "aguardando o usuario", "confirmar embarque",
-                "chegou ao local", "embarcando passageiro",
-                "encontro com "})) {
-            return "embarque";
-        }
-        if ("encerrada".equals(fase) && contem(n, new String[]{
-                "voce ganhou", "como foi a viagem",
-                "corrida finalizada", "viagem finalizada",
-                "corrida concluida", "viagem concluida",
-                "corrida encerrada", "viagem encerrada",
-                "avalie o passageiro", "obrigado por dirigir"})) {
-            return "destino";
-        }
-        return null;
+        return LocalizacaoTexto.papelLocalizacao(linhas, fase);
     }
 
     private static final java.util.Map<String, String> UF_POR_NOME =
-            new java.util.HashMap<>();
-    static {
-        String[][] ufs = {
-            {"acre", "AC"}, {"alagoas", "AL"}, {"amapa", "AP"},
-            {"amazonas", "AM"}, {"bahia", "BA"}, {"ceara", "CE"},
-            {"distrito federal", "DF"}, {"espirito santo", "ES"},
-            {"goias", "GO"}, {"maranhao", "MA"},
-            {"mato grosso", "MT"}, {"mato grosso do sul", "MS"},
-            {"minas gerais", "MG"}, {"para", "PA"},
-            {"paraiba", "PB"}, {"parana", "PR"},
-            {"pernambuco", "PE"}, {"piaui", "PI"},
-            {"rio de janeiro", "RJ"},
-            {"rio grande do norte", "RN"},
-            {"rio grande do sul", "RS"}, {"rondonia", "RO"},
-            {"roraima", "RR"}, {"santa catarina", "SC"},
-            {"sao paulo", "SP"}, {"sergipe", "SE"},
-            {"tocantins", "TO"}};
-        for (String[] uf : ufs) UF_POR_NOME.put(uf[0], uf[1]);
-    }
+            LocalizacaoTexto.UF_POR_NOME;
 
     /** Linha rotulada do bairro atual, ou null. Nunca lanca. */
     private String capturarBairroAtual(String papel, long quando) {
@@ -3327,155 +3078,28 @@ public class CorridaAccessibilityService extends AccessibilityService {
     }
 
     private void adicionar(CharSequence texto, List<String> linhas) {
-        adicionar(texto, linhas, false);
+        SanitizadorTexto.adicionarSaida(texto, linhas, false);
     }
 
-    /** v59: no OCR, parcial monetario ("R$" solto, "18,50" sem
-     *  simbolo, "RS 18,50") nao pode cair no filtro de
-     *  interesse — era assim que o valor do card sumia antes
-     *  do parser. Privacidade igual: rua/nome continuam fora. */
-    /** v61: linha composta com valor/km/min ("R$ 37,08,
-     *  16.6 km Comfort", card real Uber 26/12 07:53) nao pode
-     *  cair no filtro anti-endereco: ", 16" casava com numero
-     *  de endereco e a oferta inteira virava sem-fase. Mesmo
-     *  padrao de furo ja mordeu em "hoje", banner e degradado:
-     *  filtro de privacidade nao decide sobre linha monetaria;
-     *  ele mascara o trecho pessoal e preserva o sinal. */
     private static boolean linhaComSinalCorrida(String linha) {
-        return RE_VALOR.matcher(linha).find()
-                || RE_KM.matcher(linha).find()
-                || Pattern.compile("(?i)\\d+\\s*min\\b")
-                        .matcher(linha).find();
+        return SanitizadorTexto.linhaComSinalCorrida(linha);
     }
 
-    /** Remove trecho de rua/numero de linha composta,
-     *  preservando valor/km/min e categoria. Sem sinal, o
-     *  chamador descarta a linha inteira como antes. */
     private static String sanitizarComposta(String linha) {
-        String saida = linha;
-        // Endereco antes do sinal: corta ate o sinal.
-        Matcher sinal = Pattern.compile(
-                "(?i)(r\\s*(?:\\$|§|s|5)\\s*\\d|\\d+(?:[.,]\\d+)?\\s*(?:km|min)\\b)")
-                .matcher(saida);
-        if (RE_RUA.matcher(saida).find() && sinal.find()
-                && sinal.start() > 0) {
-            saida = saida.substring(sinal.start()).trim();
-        }
-        // Endereco depois do sinal: corta a partir da rua.
-        Matcher rua = Pattern.compile(
-                "(?i)\\b(rua|avenida|av\\.|rodovia|estrada|alameda|travessa)\\b")
-                .matcher(saida);
-        if (rua.find() && rua.start() > 0
-                && linhaComSinalCorrida(saida.substring(0, rua.start()))) {
-            saida = saida.substring(0, rua.start())
-                    .replaceAll("[\\s,•|\\-]+$", "").trim();
-        }
-        // Rotulo com endereco ("Embarque: Rua X, 2 min"):
-        // fica so o sinal, sem rotulo nem endereco.
-        if (Pattern.compile(
-                "(?i)^(saida|embarque|destino|coleta|entrega)\\s*:")
-                .matcher(saida).find()) {
-            Matcher s2 = Pattern.compile(
-                    "(?i)(r\\s*(?:\\$|§|s|5)\\s*\\d.*|\\d+(?:[.,]\\d+)?\\s*(?:km|min)\\b.*)")
-                    .matcher(saida);
-            if (s2.find()) saida = s2.group(1).trim();
-        }
-        return saida;
+        return SanitizadorTexto.sanitizarComposta(linha);
     }
 
     private void adicionar(CharSequence texto, List<String> linhas,
                            boolean ocr) {
-        if (texto == null) return;
-        String linha = texto.toString().trim().replaceAll("\\s+", " ");
-        if (linha.isEmpty()) return;
-        boolean sinalCorrida = linhaComSinalCorrida(linha);
-        if (linha.length() > 140) {
-            // v61 auditoria: no composto longo com valor/km
-            // nao some inteiro; janela em torno do sinal.
-            if (!sinalCorrida) return;
-            Matcher sinal = Pattern.compile(
-                    "(?i)(r\\s*(?:\\$|§|s|5)\\s*\\d|\\d+(?:[.,]\\d+)?\\s*(?:km|min)\\b)")
-                    .matcher(linha);
-            if (!sinal.find()) return;
-            int ini = Math.max(0, sinal.start() - 40);
-            int fim = Math.min(linha.length(), sinal.start() + 100);
-            linha = linha.substring(ini, fim).trim();
-            sinalCorrida = linhaComSinalCorrida(linha);
-        }
-        // v21 PRIVACIDADE: "Destino de <nome>" e afins sao
-        // mascarados AQUI, na origem — o nome nunca entra na
-        // fila, no log nem em qualquer exibicao. v61: tambem
-        // "Encontro com <nome>" (Uber); sufixo com km/min/R$
-        // sobrevive a mascara.
-        linha = linha.replaceAll(
-                "(?i)^(destino|embarque|coleta|entrega)\\s+de\\s+"
-                + ".+?(?=\\s*[•|]\\s*(?:\\d|R\\$)|$)",
-                "$1 de [nome]");
-        linha = linha.replaceAll(
-                "(?i)^(encontro)\\s+com\\s+"
-                + ".+?(?=\\s*[•|]\\s*(?:\\d|R\\$)|$)",
-                "$1 com [nome]");
-        linha = linha.replaceAll(
-                "(?i)(compartilhad[oa] com)\\s+.+?(?=\\s*[•|]\\s*(?:\\d|R\\$)|$)",
-                "$1 [nome]");
-        linha = linha.replaceAll(
-                "(?i)^passageiro\\s*:\\s*.+?(?=\\s*[•|]\\s*(?:\\d|R\\$)|$)",
-                "Passageiro: [nome]");
-        sinalCorrida = linhaComSinalCorrida(linha);
-        // Privacidade: endereco completo e nome nunca sao gravados.
-        // v28: abreviacao (R./Rod.), rotulo de saida com endereco e
-        // padrao "rua, bairro, cidade" (2+ virgulas) tambem caem;
-        // so "Bairro, Cidade - UF" validado fica.
-        // v61: linha com R$/km/min e isenta da queda — o trecho
-        // de endereco e sanitizado e o sinal fica.
-        boolean localValidado = linha.matches("^[^,]+,\\s*[^,]+ - [A-Z]{2}$");
-        long virgulas = linha.chars().filter(c -> c == ',').count();
-        String ln = norm(linha);
-        // v68 (feedback 16:39): endereco OCR "<logradouro>,
-        // s/n - <bairro>" escapava da mascara — sem prefixo
-        // de rua e "parada" no nome casava palavra de
-        // interesse. s/n apos virgula e endereco.
-        boolean pareceEndereco = RE_RUA.matcher(linha).find()
-                || RE_NUMERO_ENDERECO.matcher(linha).find()
-                || Pattern.compile("(?i),\\s*s/n\\b")
-                        .matcher(linha).find()
-                || (virgulas >= 2 && !ln.contains("r$")
-                        && !ln.contains("km") && !ln.contains("min"));
-        if (!localValidado && pareceEndereco) {
-            if (!sinalCorrida) return;
-            linha = sanitizarComposta(linha);
-            if (linha.isEmpty() || !linhaComSinalCorrida(linha)) return;
-            // Sanitizada ainda com rua/numero solto nao entra:
-            // privacidade vence sinal parcial.
-            if (RE_RUA.matcher(linha).find()
-                    || Pattern.compile(",\\s+\\d{1,6}\\s*$")
-                            .matcher(linha).find()) return;
-            localValidado = linha.matches("^[^,]+,\\s*[^,]+ - [A-Z]{2}$");
-        }
-        if (!RE_INTERESSE.matcher(linha).find()) {
-            boolean parcialMonetario = ocr
-                    && (RE_SIMBOLO_SOLTO.matcher(linha).matches()
-                        || RE_DECIMAL_SOLTO.matcher(linha).matches());
-            boolean possivelLocal = localValidado;
-            if (!possivelLocal && !parcialMonetario) return;
-        }
-        if (RE_NOME.matcher(linha).matches()
-                && !RE_INTERESSE.matcher(linha).find()) return;
-        if (!linhas.contains(linha)) linhas.add(linha);
+        SanitizadorTexto.adicionarSaida(texto, linhas, ocr);
     }
 
     private static String norm(String s) {
-        return s.toLowerCase(Locale.getDefault())
-                .replaceAll("[áàâã]", "a").replaceAll("[éê]", "e")
-                .replaceAll("[í]", "i").replaceAll("[óôõ]", "o")
-                .replaceAll("[ú]", "u").replace("ç", "c").trim();
+        return MetricasTexto.norm(s);
     }
 
     private static boolean contem(List<String> linhasNorm, String[] chaves) {
-        for (String l : linhasNorm) {
-            for (String c : chaves) if (l.contains(c)) return true;
-        }
-        return false;
+        return MetricasTexto.contem(linhasNorm, chaves);
     }
 
     private static final Pattern RE_MIN =
@@ -3512,42 +3136,16 @@ public class CorridaAccessibilityService extends AccessibilityService {
         return ClassificadorFase.tipoOferta(linhas);
     }
 
-    /** v56 assinatura estavel da aparicao: contagem regressiva
-     *  ("0:12", "12 s", numero solto) nao muda a assinatura —
-     *  mesmo card nao recaptura; card novo (valor/km/destino
-     *  diferentes) muda e captura. */
     static String assinaturaCard(String pacote, List<String> linhas) {
-        return assinaturaCard(pacote, linhas, null);
+        return MetricasTexto.assinaturaCard(pacote, linhas, null);
     }
 
-    /** v61: lista 99 tem linhas identicas entre aparicoes
-     *  (so o marcador estrutural) — bounds da janela entram
-     *  na assinatura quando conhecidos. */
     static String assinaturaCard(String pacote, List<String> linhas,
                                  Rect bounds) {
-        StringBuilder b = new StringBuilder(pacote);
-        if (bounds != null) {
-            b.append("|b=").append(bounds.left).append(',')
-                    .append(bounds.top).append(',')
-                    .append(bounds.width()).append('x')
-                    .append(bounds.height());
-        }
-        for (String l : linhas) {
-            // v62 mapa de cards: contagem regressiva (barra
-            // amarela 99 / preenchimento do botao Uber) muda
-            // a foto a cada instante — fora da assinatura.
-            String n = norm(l)
-                    .replaceAll("\\b\\d{1,2}:\\d{2}\\b", "")
-                    .replaceAll("\\b\\d+\\s*(s|seg|segundos)\\b", "")
-                    .replaceAll("\\b(expira|restam?|faltam?)\\s*(em\\s*)?\\d*\\b", "")
-                    .trim();
-            if (n.isEmpty() || n.matches("\\d+")) continue;
-            b.append('|').append(n);
-        }
-        // v62: assinatura e hash — texto bruto (nome/
-        // endereco) nao fica retido em campo do servico.
-        return Integer.toHexString(b.toString().hashCode())
-                + "-" + b.length();
+        String boundsKey = bounds == null ? null
+                : bounds.left + "," + bounds.top + ","
+                        + bounds.width() + "x" + bounds.height();
+        return MetricasTexto.assinaturaCard(pacote, linhas, boundsKey);
     }
 
     /**
@@ -3579,21 +3177,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
     }
 
     private static double maiorKm(List<String> linhas) {
-        double maior = 0;
-        for (String l : linhas) {
-            Matcher m = RE_KM.matcher(l);
-            while (m.find()) {
-                // v27: "32 km/h" e velocidade, nao distancia.
-                if (l.substring(m.end()).startsWith("/h")) continue;
-                try {
-                    double v = Double.parseDouble(
-                            m.group(1).replace(",", "."));
-                    if (v > 0 && v <= 500 && v > maior) maior = v;
-                } catch (Exception ignored) {
-                }
-            }
-        }
-        return maior;
+        return MetricasTexto.maiorKm(linhas);
     }
 
     private static String categoriaDaTela(List<String> linhas) {
@@ -3601,8 +3185,7 @@ public class CorridaAccessibilityService extends AccessibilityService {
     }
 
     private static String brl(double v) {
-        return String.format(Locale.forLanguageTag("pt-BR"),
-                "R$ %.2f", v).replace(".", ",");
+        return MetricasTexto.brl(v);
     }
 
     private final java.util.Map<String, Long> ultimoEnfileirado =
@@ -4037,77 +3620,20 @@ public class CorridaAccessibilityService extends AccessibilityService {
     // em snapshotAprovado/LeitorDecisoes, nao em quem projeta.
     static final long JANELA_CARD_AVISO_MS = 10 * 60 * 1000L;
 
-    /** Conta linhas distintas com distancia, evitando que
-     *  texto repetido em pai/filho da arvore simule duas pernas. */
     private static int quantidadeLinhasComKm(List<String> linhas) {
-        Set<String> encontradas = new HashSet<>();
-        for (String linha : linhas) {
-            Matcher m = RE_KM.matcher(linha);
-            if (m.find() && !linha.substring(m.end()).startsWith("/h")) {
-                encontradas.add(norm(linha));
-            }
-        }
-        return encontradas.size();
+        return MetricasTexto.quantidadeLinhasComKm(linhas);
     }
 
-    /** Conta estimativas de tempo em linhas distintas; uma perna
-     *  so nao prova que ida e viagem foram coletadas. */
     private static int quantidadeLinhasComTempo(List<String> linhas) {
-        Pattern reMin = Pattern.compile("(?i)\\d+\\s*min\\b");
-        Set<String> encontradas = new HashSet<>();
-        for (String linha : linhas) {
-            if (reMin.matcher(linha).find()) encontradas.add(norm(linha));
-        }
-        return encontradas.size();
+        return MetricasTexto.quantidadeLinhasComTempo(linhas);
     }
 
-    /** Km do card: soma das ate duas pernas distintas (ida +
-     *  destino), como o parser Dart; perna repetida nao dobra.
-     *  Limitacao declarada: ida == destino em km colapsa numa
-     *  perna so no snapshot; o registro Dart continua mandando. */
     private static double kmDoCard(List<String> linhas) {
-        java.util.List<Double> pernas = new java.util.ArrayList<>();
-        for (String l : linhas) {
-            Matcher m = RE_KM.matcher(l);
-            while (m.find()) {
-                if (l.substring(m.end()).startsWith("/h")) continue;
-                try {
-                    double v = Double.parseDouble(
-                            m.group(1).replace(",", "."));
-                    if (v <= 0 || v > 500) continue;
-                    boolean repetida = false;
-                    for (double p : pernas) {
-                        if (Math.abs(p - v) < 0.05) repetida = true;
-                    }
-                    if (!repetida && pernas.size() < 2) pernas.add(v);
-                } catch (Exception ignored) {
-                }
-            }
-        }
-        double soma = 0;
-        for (double p : pernas) soma += p;
-        return soma;
+        return MetricasTexto.kmDoCard(linhas);
     }
 
-    /** Tempo total do card (ida + viagem): soma os dois
-     *  primeiros "N min" plausíveis, como o parser Dart sem
-     *  contexto. Um só = ele mesmo. Zero = sem tempo no card. */
     private static int tempoTotalDoCard(List<String> linhas) {
-        java.util.List<Integer> tempos = new java.util.ArrayList<>();
-        Pattern reMin = Pattern.compile("(?i)(\\d+)\\s*min\\b");
-        for (String l : linhas) {
-            Matcher m = reMin.matcher(l);
-            while (m.find() && tempos.size() < 2) {
-                try {
-                    int v = Integer.parseInt(m.group(1));
-                    if (v > 0 && v <= 360) tempos.add(v);
-                } catch (Exception ignored) {
-                }
-            }
-        }
-        int soma = 0;
-        for (int v : tempos) soma += v;
-        return soma;
+        return MetricasTexto.tempoTotalDoCard(linhas);
     }
 
     private void salvarSnapshotCard(String pacote,

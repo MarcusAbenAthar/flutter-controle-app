@@ -123,6 +123,7 @@ dependencies {
     // nao depender so da transitividade do modulo JVM.
     implementation("org.jetbrains.kotlin:kotlin-stdlib:2.2.21")
     implementation(project(":core:capture-state"))
+    implementation(project(":core:telemetry"))
     // Teste nativo JVM das decisoes puras do leitor
     // (android/app/src/test) — nao entra no APK.
     testImplementation("junit:junit:4.13.2")

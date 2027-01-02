@@ -27,3 +27,4 @@ plugins {
 include(":app")
 include(":core:reader-domain")
 include(":core:capture-state")
+include(":core:telemetry")
